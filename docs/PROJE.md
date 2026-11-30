@@ -59,7 +59,7 @@ API'ye 25 Kasım 10:20'de sorulur:
 
 | Seçim | Neden | Elenen alternatif |
 | --- | --- | --- |
-| Node 22 + yerleşik `node:sqlite` | Pusula, Diyalog ve Destek ile aynı yığın. Güvenlik temeli, Dockerfile ve Caddy kalıpları birebir kullanılır. Ek veritabanı paketi yok. | Python/FastAPI. Kapsam dokümanında bunu yazmıştık. Diğer projelerle kalıp birliği bozulacağı için vazgeçtik. |
+| Node 26 (LTS) + yerleşik `node:sqlite` | Pusula, Diyalog ve Destek ile aynı yığın. Güvenlik temeli, Dockerfile ve Caddy kalıpları birebir kullanılır. Ek veritabanı paketi yok. | Python/FastAPI. Kapsam dokümanında bunu yazmıştık. Diğer projelerle kalıp birliği bozulacağı için vazgeçtik. |
 | Çerçevesiz HTTP (`node:http`) | Az bağımlılık, her satır okunur, CSP ve başlıklar elde | Express, Fastify |
 | Saf fonksiyon üretici + tarihten türeyen tohum | Aynı gün hep aynı çıktıyı verir, testler tekrarlanabilir, geçmiş tek döngüyle dolar | Veritabanında "durum" tutan, adım adım ilerleyen simülasyon. Bir gün kaçarsa zincir bozulurdu. |
 | Sunucu içi saatlik zamanlayıcı | Sunucu bir gece kapalı kalsa da açılınca eksikleri tamamlar. Host'ta cron ayarı gerekmez. | Host cron + `docker exec`. Kapsam dokümanında bu vardı. |
