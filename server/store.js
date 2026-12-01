@@ -32,6 +32,7 @@ export function openStore(dosya) {
       gun TEXT NOT NULL, vardiya INTEGER NOT NULL, ekipman TEXT NOT NULL, kaynak TEXT NOT NULL,
       planli_dk INTEGER NOT NULL, durus_dk INTEGER NOT NULL, uretilen INTEGER NOT NULL, hatali INTEGER NOT NULL,
       PRIMARY KEY (gun, vardiya, ekipman, kaynak));
+    CREATE TABLE IF NOT EXISTS tekrar_anahtari (anahtar TEXT PRIMARY KEY, istek TEXT NOT NULL, yanit TEXT NOT NULL, durum INTEGER NOT NULL, zaman INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS aylik_ozet (
       ay TEXT NOT NULL, kaynak TEXT NOT NULL, ekipman TEXT NOT NULL, tur TEXT NOT NULL, adet INTEGER NOT NULL, durus_dk INTEGER NOT NULL,
       PRIMARY KEY (ay, kaynak, ekipman, tur));
@@ -45,6 +46,10 @@ export function openStore(dosya) {
   const gorunur = (satir, simdi) => (satir.bitis != null && satir.bitis > simdi
     ? { ...satir, bitis: null, sure_dk: null, cozen: null, islem: null }
     : { ...satir });
+
+  // --- Idempotency-Key: aynı anahtarla gelen tekrar isteğe ilk yanıt döner (GH-012) ---------------
+  const tekrarOku = db.prepare('SELECT istek, yanit, durum FROM tekrar_anahtari WHERE anahtar = ?');
+  const tekrarYaz = db.prepare('INSERT INTO tekrar_anahtari (anahtar, istek, yanit, durum, zaman) VALUES (?, ?, ?, ?, ?)');
 
   function islem(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -89,6 +94,22 @@ export function openStore(dosya) {
 
     sonUretim() {
       return db.prepare('SELECT gun, zaman, kayit, surum FROM uretim ORDER BY zaman DESC, gun DESC LIMIT 1').get() ?? null;
+    },
+    /** Daha önce görülmüş anahtar: { istek, yanit, durum } ya da null. */
+    tekrarBul(anahtar) {
+      const r = tekrarOku.get(anahtar);
+      return r ? { istek: r.istek, yanit: JSON.parse(r.yanit), durum: r.durum } : null;
+    },
+    /** İşlem ve anahtar kaydı aynı veritabanı işleminde: yarıda kalırsa ikisi de yazılmaz. */
+    tekrarIleYaz(anahtar, istek, fn, zaman = Date.now()) {
+      return islem(() => {
+        const sonuc = fn();
+        tekrarYaz.run(anahtar, istek, JSON.stringify(sonuc.veri), sonuc.durum, zaman);
+        return sonuc;
+      });
+    },
+    tekrarTemizle(sinir) {
+      return Number(db.prepare('DELETE FROM tekrar_anahtari WHERE zaman < ?').run(sinir).changes);
     },
 
     /**

@@ -124,10 +124,23 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
     if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: 'Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).' });
     const govde = await readJson(req);
-    if (path === '/v1/arizalar') return json(res, 201, servis.arizaBildir(govde));
     const m = /^\/v1\/arizalar\/([^/]+)\/kapat$/.exec(path);
-    if (m) return json(res, 200, servis.arizaKapat(m[1], govde));
-    return json(res, 404, { hata: 'Bulunamadı.' });
+    const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde) })
+      : m ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde) }) : null;
+    if (!yap) return json(res, 404, { hata: 'Bulunamadı.' });
+    // Idempotency-Key (GH-012): yanıtı kaybolan istek aynı anahtarla tekrar gelirse işlem yinelenmez, ilk yanıt döner.
+    const anahtar = req.headers['idempotency-key'];
+    if (anahtar === undefined) { const r = yap(); return json(res, r.durum, r.veri); }
+    if (typeof anahtar !== 'string' || !/^[A-Za-z0-9._:-]{8,100}$/.test(anahtar)) return json(res, 400, { hata: 'Idempotency-Key 8-100 karakter olmalı (harf, rakam, . _ : -).' });
+    const istek = createHash('sha256').update(path + '\n' + JSON.stringify(govde)).digest('hex');
+    const onceki = store.tekrarBul(anahtar);
+    if (onceki) {
+      if (onceki.istek !== istek) return json(res, 422, { hata: 'Bu Idempotency-Key başka bir istekle kullanılmış.' });
+      res.setHeader('Idempotent-Replayed', 'true');
+      return json(res, onceki.durum, onceki.yanit);
+    }
+    const r = store.tekrarIleYaz(anahtar, istek, yap);
+    return json(res, r.durum, r.veri);
   }
 
   async function handle(req, res) {

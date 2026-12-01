@@ -109,6 +109,31 @@ test('yazma: anahtarsız 401, yabancı kaynak 403, büyük gövde 413, anahtarla
   } finally { await kapat(); }
 });
 
+test('Idempotency-Key (GH-012): yanıtı kaybolan istek tekrar gelince çift kayıt olmaz, kapatma tekrarı 409 değil ilk yanıt', async () => {
+  const { iste, kapat, saat } = await kur();
+  const json = (govde, ek = {}) => ({ method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${YAZMA}`, ...ek }, body: JSON.stringify(govde) });
+  try {
+    const govde = { ekipman: 'FL-01', tur: 'FL-HID', bildiren: 'K-O01', aciklama: 'Yağ kaçağı' };
+    const a = await iste('/v1/arizalar', json(govde, { 'idempotency-key': 'nabiz-giden-41' }));
+    const b = await iste('/v1/arizalar', json(govde, { 'idempotency-key': 'nabiz-giden-41' }));
+    assert.equal(a.durum, 201);
+    assert.equal(b.durum, 201);
+    assert.equal(b.govde.id, a.govde.id, 'aynı kayıt döner');
+    assert.equal((await iste('/v1/arizalar?gun=1&kaynak=gercek')).govde.kayitlar.length, 1, 'tek kayıt');
+    assert.equal((await iste('/v1/arizalar', json({ ...govde, aciklama: 'başka' }, { 'idempotency-key': 'nabiz-giden-41' }))).durum, 422, 'aynı anahtar başka istekle');
+    assert.equal((await iste('/v1/arizalar', json(govde, { 'idempotency-key': 'kisa' }))).durum, 400);
+    saat(SIMDI + 30 * 60_000);
+    const kg = { cozen: 'K-SAYDIN', islem: 'Hortum değiştirildi' };
+    const k1 = await iste(`/v1/arizalar/${a.govde.id}/kapat`, json(kg, { 'idempotency-key': 'nabiz-giden-42' }));
+    const k2 = await iste(`/v1/arizalar/${a.govde.id}/kapat`, json(kg, { 'idempotency-key': 'nabiz-giden-42' }));
+    assert.equal(k1.durum, 200);
+    assert.equal(k2.durum, 200, 'tekrar 409 değil, ilk yanıt');
+    assert.deepEqual(k2.govde, k1.govde);
+    // Hatalı istek saklanmaz: düzeltilip aynı anahtarla tekrar gönderilebilir.
+    assert.equal((await iste('/v1/arizalar', json({ ekipman: 'FL-01', tur: 'SR-OKU' }, { 'idempotency-key': 'nabiz-giden-43' }))).durum, 400);
+  } finally { await kapat(); }
+});
+
 test('hız sınırı 429', async () => {
   const { iste, kapat } = await kur({ DAKIKALIK_ISTEK: '5' });
   try {
