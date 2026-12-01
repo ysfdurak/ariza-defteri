@@ -12,8 +12,8 @@ Son güncelleme: 24 Kasım 2026 (V0).
 | --- | --- |
 | **Ne** | Depo ekipmanı için ortak arıza kayıt servisi ve hikâyeli sentetik veri üreticisi. Web panosu, `/v1` API'si ve MCP kapısı var. |
 | **Kimin için** | Üç uygulama okur. Nabız (TPM uygulaması) duruş ve kayıp analizi için, Usta çağrıyı doğru teknisyene yönlendirmek için, Emanet tek kişiye bağımlılığı göstermek için. İnsan olarak bakım şefi ve depo yöneticisi panoya bakar. |
-| **Canlı adres** | https://ariza.ysfdurak.com **[doğrulanacak: henüz kurulmadı]** |
-| **Depo** | github.com/ysfdurak/ariza-defteri **[doğrulanacak: henüz gönderilmedi]** |
+| **Canlı adres** | https://ariza.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
+| **Depo** | github.com/ysfdurak/ariza-defteri (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Durum** | V0 bitti: çekirdek, üretici, API, MCP, pano, testler, Docker. Sırada Nabız V1 var. |
 | **Kapsam dokümanı** | "Arıza Defteri + Nabız — Kapsam Dokümanı" (Claude Docs) |
 
@@ -159,7 +159,7 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 | `/v1/arizalar/S-<yarın>-001` | 404 | 404 | ✓ |
 | Anahtarsız POST | 401 | 401 | ✓ |
 | Güvenlik taraması (`tara.py --audit`) | Temiz | Temiz | ✓ |
-| Canlı adres | Açılır, başlıklar gelir | **[doğrulanacak: kurulumdan sonra]** | – |
+| Canlı adres | Açılır, başlıklar gelir | Açılıyor (1 Aralık 2026) | – |
 
 Ekran görüntüleri: `docs/ekranlar/pano.png`, `pano-koyu.png`, `pano-telefon.png`.
 
