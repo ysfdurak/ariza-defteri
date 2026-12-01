@@ -24,6 +24,7 @@ export function uretimiTamamla({ store, simdi = Date.now(), gecmisGun = 180, sen
     uretilenGun++;
   }
   const silinen = store.temizle(gunEkle(bugun, -senaryo.saklamaGun));
+  store.tekrarTemizle(simdi - 7 * 86_400_000); // Idempotency-Key kayıtları 7 gün tutulur
   if (uretilenGun || silinen) log(`Üretim: ${uretilenGun} gün, ${kayit} kayıt yazıldı${silinen ? `; ${silinen} eski kayıt özetlenip silindi` : ''}.`);
   return { uretilenGun, kayit, silinen };
 }

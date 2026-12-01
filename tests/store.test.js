@@ -53,3 +53,36 @@ test('zamanlayıcı eksik günleri tamamlar, ikinci çalıştırmada bir şey ya
   assert.ok(s.aylikOzet().length > 0);
   assert.equal(s.kayitlar({ simdi: anMs('2030-03-10', 12), bit: anMs('2026-12-01') }).length, 0);
 });
+
+test('görünürlük sınırları (GH-013): eşit an, açık arıza özetlere girmez, gün sınırı İstanbul saatiyle', async () => {
+  const { servisOlustur } = await import('../server/servis.js');
+  const s = yeniDepo();
+  const gun = '2026-11-20';
+  const bas = anMs(gun, 10);
+  s.gercekEkle({ gun, ekipman: 'FL-01', tur: 'FL-HID', kayip: 'ariza', vardiya: 1, baslangic: bas, onem: 'yuksek' });
+  const id = s.kayitlar({ simdi: bas }).find((k) => k.kaynak === 'gercek').id;
+  // baslangic == simdi: görünür (başlamış). Bir ms önce: görünmez.
+  assert.ok(s.kayitBul(id, bas));
+  assert.equal(s.kayitBul(id, bas - 1), null);
+  s.gercekKapat(id, { bitis: bas + 60 * 60_000, cozen: 'K-SAYDIN', islem: 'Hortum' });
+  // bitis == simdi: kapanmış görünür; bir ms önce: açık, çözen ve işlem gizli.
+  assert.equal(s.kayitBul(id, bas + 60 * 60_000).cozen, 'K-SAYDIN');
+  const once = s.kayitBul(id, bas + 60 * 60_000 - 1);
+  assert.deepEqual([once.bitis, once.sure_dk, once.cozen, once.islem], [null, null, null, null]);
+  // Özetler: arıza bitmeden MTTR ve "kim çözüyor" listesine girmez.
+  let saat = bas + 30 * 60_000;
+  const servis = servisOlustur({ store: s, simdi: () => saat });
+  const json = (v) => JSON.stringify(v);
+  assert.ok(!json(servis.cozenler({ gun: '30', kaynak: 'gercek' })).includes('K-SAYDIN'), 'çözülmemiş arızanın çözeni sızmaz');
+  assert.ok(!json(servis.ariza(id)).includes('Hortum'), 'tek kayıtta işlem sızmaz');
+  saat = bas + 61 * 60_000;
+  assert.ok(json(servis.ariza(id)).includes('Hortum'), 'bitince görünür');
+  // Gün sınırı: 23:59 İstanbul → aynı gün; 00:00 → ertesi gün (UTC'ye göre değil).
+  const { istanbulGunu } = await import('../src/cekirdek/zaman.js');
+  assert.equal(istanbulGunu(anMs('2026-11-20', 23, 59)), '2026-11-20');
+  assert.equal(istanbulGunu(anMs('2026-11-21', 0, 0)), '2026-11-21');
+  assert.equal(istanbulGunu(Date.parse('2026-11-20T21:30:00Z')), '2026-11-21', 'UTC 21:30 = İstanbul 00:30');
+  // Türkiye 2016'dan beri yaz saati uygulamıyor: 31 Mart ve 27 Ekim'de saat atlaması yok.
+  assert.equal(anMs('2026-03-29', 3) - anMs('2026-03-29', 2), 3_600_000);
+  assert.equal(anMs('2026-10-25', 3) - anMs('2026-10-25', 2), 3_600_000);
+});
