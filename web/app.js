@@ -29,6 +29,15 @@ function el(etiket, ozellik = {}, ...cocuklar) {
 }
 
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
+// Denetim 2026-12-02: akış günlere yayılır; yalnız saat yazınca sıra karışık görünüyordu ("09:18, 00:23, 10:29…")
+const gunTR = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+const akisZamani = (iso) => {
+  if (!iso) return '';
+  const g = iso.slice(0, 10), s = saat(iso);
+  if (g === gunTR(Date.now())) return `Bugün ${s}`;
+  if (g === gunTR(Date.now() - 864e5)) return `Dün ${s}`;
+  return `${g.slice(8, 10)}.${g.slice(5, 7)} ${s}`;
+};
 const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
 const sure = (dk) => (dk == null ? '–' : dk >= 120 ? `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa` : `${dk} dk`);
 const yuzde = (x, b = 0) => (x == null ? '–' : `%${(x * 100).toLocaleString('tr-TR', { minimumFractionDigits: b, maximumFractionDigits: b })}`);
@@ -44,7 +53,7 @@ function bar(oran, sinif = '') {
 
 function akis(kayitlar) {
   $('akis').replaceChildren(...kayitlar.map((k) => el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
-    el('time', { datetime: k.baslangic, class: 'akis-saat' }, saat(k.baslangic)),
+    el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic)),
     el('div', { class: 'akis-govde' },
       el('div', { class: 'akis-ust' }, el('strong', {}, k.ekipman.kod), ' ', el('span', {}, k.tur.ad)),
       el('div', { class: 'akis-alt' },

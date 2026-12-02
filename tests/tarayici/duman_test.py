@@ -23,6 +23,14 @@ with sync_playwright() as p:
         assert sayfa.locator("#k-adet").inner_text() != "–", "KPI dolmadı"
         assert sayfa.locator("#ekipman tr").count() == 18, "ekipman tablosu eksik"
         assert sayfa.locator("#pareto li").count() > 0, "pareto boş"
+        # Denetim 2026-12-02: akış günlere yayılıyor; bugün olmayan kayıtta gün de yazmalı (önce yalnız saat vardı, sıra karışık görünüyordu)
+        etiketler = sayfa.eval_on_selector_all("#akis .akis-saat", "els => els.map(e => [e.getAttribute('datetime'), e.innerText])")
+        bugun = sayfa.evaluate("new Date().toLocaleDateString('sv-SE', {timeZone: 'Europe/Istanbul'})")
+        for iso, metin in etiketler:
+            if not iso.startswith(bugun):
+                assert not metin.strip().replace(':', '').isdigit(), f"{ad}: {iso} için yalnız saat yazıyor: {metin}"
+        # Kaydırılabilir akış klavyeyle de kaydırılabilir; 'canlı' işareti okunur kontrastta (axe ile doğrulandı)
+        assert sayfa.evaluate("document.getElementById('akis').tabIndex") == 0, "akış odaklanamıyor"
         sayfa.screenshot(path=str(cikti / f"{ad}.png"), full_page=True)
         sayfa.close()
     tarayici.close()

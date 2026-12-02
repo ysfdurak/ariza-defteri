@@ -1,6 +1,6 @@
 {
   "name": "ariza-defteri",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Arıza Defteri: depo ekipmanı için ortak arıza kayıt servisi + hikâyeli sentetik veri üreticisi (web + API + MCP). Nabız, Usta ve Emanet buradan okur.",

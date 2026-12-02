@@ -163,6 +163,18 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 
 Ekran görüntüleri: `docs/ekranlar/pano.png`, `pano-koyu.png`, `pano-telefon.png`.
 
+## 7b. Pilot çıkışı denetimi (2 Aralık 2026)
+
+Nabız ve Nabız Analiz ile birlikte çalıştırıldı; pano telefonda ve masaüstünde incelendi. TPM'in pilot bitiş ölçütleri Nabız deposunda (`docs/PROJE.md` §7e).
+
+| Bulgu | Düzeltme | Test |
+| --- | --- | --- |
+| "Canlı akış"ta yalnız saat yazıyordu; kayıtlar günlere yayıldığı için sıra karışık görünüyordu ("09:18, 00:23, 10:29, 10:28, 04:04…") | "Bugün 09:18", "Dün 00:23", "01.12 10:29" | Tarayıcı duman testi |
+| "Sentetik veri · canlı" işareti (4,47), uyarı rengi (4,45) ve "düşük risk" rozeti (3,89) AA altında | Renkler koyulaştırıldı | `tests/erisilebilirlik.test.js`, axe |
+| Kaydırılan akış ve telefonda yana kayan ekipman tablosu klavyeyle odaklanamıyordu | Odaklanabilir, adlı bölgeler | Tarayıcı duman testi, axe |
+
+Kapasite notu: hız sınırı (dakikada 60) iç ağdan gelen Nabız, Emanet ve Nabız Analiz isteklerine uygulanmıyor; değişiklik gerekmedi.
+
 ## 8. Bilinen sınırlar ve sonraki adımlar
 
 - Bulguları üreten desenler önceden bilinen desenler. Gerçek veride ayar gerekir (en az örnek sayısı, test eşiği).
@@ -219,6 +231,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7b): canlı akışta gün etiketi; kontrast; odaklanabilir akış ve tablo |
 | 26.11.2026 | surum 6: gerçek sıklık. Veri sahadakinin 10-20 katıydı (`yogunluk: 3` + yüksek oranlar); tür başına gerekçeli yıllık sıklık, `yogunluk` 1, RT-03 deseni ayda 1-2. Geçmiş 3 yıl (`GECMIS_GUN=1095`), ekipman devreye girmeden veri yok; bulgular ve çözenler 180 gün. Desen testleri 15 kat yoğun senaryoyla, gerçekçilik ayrı testle. 24 test. |
 | 26.11.2026 | surum 5: akü şarjının bitmesi arıza sayılmıyor; FL-AKU/RT-AKU artık "akü soketi / kablosu hasarlı" (seyrek, teknisyen). Veri açılışta yeniden üretilir. 23 test. |
 | 26.11.2026 | V3 (surum 4): kullanım. Vardiyada kullanılan süre sezon, gün ve vardiyaya göre değişir; arıza olasılığı kullanımla orantılı, aşınma bakımdan beri çalışılan süreyle ilerler. Bakım durumuna sayaç (`bakimdanBeriSaat`, `periyotSaat`). Planlı süre = kullanım. 23 test (kullanım deseni eklendi; aşınma testi çalışma saatine göre). |
