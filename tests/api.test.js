@@ -176,3 +176,19 @@ test('MCP kapalıyken 404; zayıf anahtar ayarı reddedilir', async () => {
     assert.equal((await iste('/mcp', { method: 'POST', body: '{}' })).durum, 404);
   } finally { await kapat(); }
 });
+
+test('dışa aktarma: dönem özeti Excel CSV olarak iner (ekipman başına MTTR, MTBF)', async () => {
+  const { kok, kapat } = await kur();
+  try {
+    const r = await fetch(kok + '/v1/disa/ozet.csv?gun=30');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /^text\/csv; charset=utf-8/);
+    assert.match(r.headers.get('content-disposition'), /ariza-defteri-ozet-30gun-\d{4}-\d{2}-\d{2}\.csv/);
+    const bayt = Buffer.from(await r.arrayBuffer());
+    assert.deepEqual([...bayt.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 BOM');
+    const satirlar = bayt.subarray(3).toString('utf8').split('\r\n');
+    assert.ok(satirlar[0].startsWith('Kod;Ekipman;Tip;Bölge;Dönem (gün);Arıza sayısı'));
+    assert.ok(satirlar.length > 10, 'her ekipman bir satır');
+    assert.match(satirlar[1], /^[A-Z]{2}-\d{2};/);
+  } finally { await kapat(); }
+});

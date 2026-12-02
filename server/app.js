@@ -6,6 +6,8 @@ import { extname, join } from 'node:path';
 import { gercekIp, icAgMi } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
+import { csv, csvGonder } from './csv.js';
+import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const GOVDE_SINIRI = 8 * 1024;
@@ -110,6 +112,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q));
       if (path.startsWith('/v1/arizalar/')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length)));
       if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
+      // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+      if (path === '/v1/disa/ozet.csv') {
+        const { donemGun, basliklar, satirlar } = servis.disaOzet(q);
+        return csvGonder(res, `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
+      }
       if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q));
       if (path === '/v1/cozenler') return json(res, 200, servis.cozenler(q));
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));

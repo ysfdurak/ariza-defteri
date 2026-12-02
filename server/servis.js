@@ -119,6 +119,18 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       return { donemGun: n, ekipmanlar: ekipmanOzeti(k, n, bugun()), pareto: pareto(k, { tip: q.tip, ekipman: q.ekipman }), kayiplar: kayipDagilimi(k) };
     },
 
+    /** Dışa aktarma (Excel'de açılan CSV): dönem özeti, ekipman başına. */
+    disaOzet(q = {}) {
+      const o = this.ozet(q);
+      const yuzde = (x) => (x == null ? null : Math.round(x * 1000) / 10);
+      return {
+        donemGun: o.donemGun,
+        basliklar: ['Kod', 'Ekipman', 'Tip', 'Bölge', 'Dönem (gün)', 'Arıza sayısı', 'Diğer kayıp', 'Açık kayıt', 'Duruş (dk)', 'MTTR (dk)', 'MTBF (saat)', 'Kullanılabilirlik (%)', 'En sık arıza', 'En sık adet', 'Son bakım', 'Sonraki plan', 'Bakım gecikmede', 'Gecikme (gün)'],
+        satirlar: o.ekipmanlar.map((e) => [e.kod, e.ad, e.tipAd, e.bolge, o.donemGun, e.arizaSayisi, e.digerKayipSayisi, e.acik, e.durusDk, e.mttrDk, e.mtbfSaat, yuzde(e.kullanilabilirlik),
+          e.enSikTur?.ad ?? '', e.enSikTur?.adet ?? '', e.bakim.sonBakim ?? '', e.bakim.sonrakiPlan ?? '', e.bakim.gecikmede ?? false, e.bakim.gecikmeGun ?? '']),
+      };
+    },
+
     ekipmanDetayi(kod, q = {}) {
       const e = ekipmanBul(kod);
       if (!e) throw new KuralHatasi('Ekipman kodu tanınmıyor.', { durum: 404, kod: 'yok' });
