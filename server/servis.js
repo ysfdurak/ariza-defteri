@@ -2,7 +2,7 @@
 import { EKIPMANLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
 import { anaVeriler, bulgular, cozenDagilimi, ekipmanOzeti, kayipDagilimi, kayitGorunumu, pareto } from '../src/cekirdek/analiz.js';
 import { bakimDurumu, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
-import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
+import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -201,7 +201,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (!t || (t.tip && t.tip !== e.tip) || (!t.tip && turKod !== planliKod(e.tip))) throw new KuralHatasi('Arıza türü bu ekipman tipine ait değil.');
       const baslangic = zamanOku(g.baslangic, 'baslangic', an);
       const gun = istanbulGunu(baslangic);
-      const saat = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(baslangic)));
+      const saat = istanbulSaati(baslangic);
       const id = store.gercekEkle({
         gun, ekipman, tur: turKod, kayip: t.kayip, vardiya: saat < 8 ? 3 : saat < 16 ? 1 : 2, baslangic,
         bildiren: kisiKodu(g.bildiren, 'bildiren', false), aciklama: metin(g.aciklama, 'aciklama'), onem: t.onem,
