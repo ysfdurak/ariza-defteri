@@ -13,6 +13,14 @@ export const KAYIPLAR = {
   planli: 'Planlı bakım',
 };
 
+/**
+ * Kullanılabilirliği düşüren kayıplar (duruş): arıza, kurulum/ayar, küçük duruş, başlangıç. Hız ve kalite kayıpları
+ * performans ve kalite oranındadır (OEE); süreleri duruşa da eklenirse aynı kayıp iki kez düşülür.
+ * Kayıtlı küçük duruşun kullanılabilirlikte sayılması bir tercihtir (Nakajima onu hız kaybı sayar; kayıt altına alınan
+ * küçük duruşu duruş sayan tesisler de çoktur). Nabız'ın OEE tanımıyla aynıdır: docs/KIYAS.md.
+ */
+export const DURUS_KAYIPLARI = new Set(['ariza', 'ayar', 'kucuk_durus', 'baslangic']);
+
 /** Vardiyalar (Türkiye saati). 3. vardiya aynı takvim gününün sabahıdır. */
 export const VARDIYALAR = [
   { no: 1, ad: '1. vardiya', basSaat: 8, bitSaat: 16 },

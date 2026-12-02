@@ -1,10 +1,15 @@
 // Analiz: kayıtlardan TPM göstergeleri. Saf fonksiyonlar (veritabanı yok), web, MCP ve testler aynı kodu çağırır.
 //
-//   MTTR (ortalama onarım süresi)       = toplam onarım süresi / arıza sayısı
+//   MTTR (ortalama onarım süresi)       = arızaların toplam onarım süresi / biten arıza sayısı
 //   MTBF (arızalar arası ortalama süre) = (planlı çalışma süresi - duruş) / arıza sayısı
 //   Kullanılabilirlik                   = (planlı çalışma süresi - duruş) / planlı çalışma süresi
-// Planlı bakım duruş sayılmaz (TPM'de planlı süre çalışma süresinden düşülür), arıza sayısına da girmez.
-import { ARIZA_TURLERI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, turBul } from './katalog.js';
+// "Arıza" yalnız kayip = 'ariza' olan kayıttır (EN 13306: gereken işlevi yerine getirme yeteneğinin sona ermesi;
+// IEC 60050-192 de MTBF/MTTR'yi arıza üzerinden tanımlar). Küçük duruş, ayar ve başlangıç kayıpları
+// duruştur (kullanılabilirliği düşürür, MTBF'nin payını azaltır) ama arıza sayısına girmez; hız ve kalite kayıpları
+// duruş da değildir (OEE'nin performans ve kalite oranındadır). Planlı bakım planlı süreden düşülür.
+// Önceden kayıp türü ayrılmıyordu: 90 günlük veride 19 arızaya 41 küçük duruş eklenince MTBF üçte birine iniyordu
+// (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
+import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, turBul } from './katalog.js';
 import { bakimDurumu } from './uretici.js';
 import { haftaGunu, isoTr } from './zaman.js';
 
@@ -42,21 +47,23 @@ export function kayitGorunumu(k) {
 export function ekipmanOzeti(kayitlar, gunSayisi, bugun) {
   return EKIPMANLAR.map((e) => {
     const kendi = kayitlar.filter((k) => k.ekipman === e.kod);
-    const arizalar = kendi.filter(kayipMi);
-    const biten = arizalar.filter(kapali);
-    const durusDk = biten.reduce((t, k) => t + k.sure_dk, 0);
+    const arizalar = kendi.filter((k) => k.kayip === 'ariza');
+    const bitenAriza = arizalar.filter(kapali);
+    const durusDk = kendi.filter((k) => DURUS_KAYIPLARI.has(k.kayip) && kapali(k)).reduce((t, k) => t + k.sure_dk, 0);
+    const arizaDk = bitenAriza.reduce((t, k) => t + k.sure_dk, 0);
     const planliDk = kendi.filter((k) => !kayipMi(k) && kapali(k)).reduce((t, k) => t + k.sure_dk, 0);
     const calisma = calismaSaati(e, gunSayisi) - planliDk / 60;
     const turler = {};
-    for (const k of arizalar) turler[k.tur] = (turler[k.tur] || 0) + 1;
+    for (const k of kendi.filter(kayipMi)) turler[k.tur] = (turler[k.tur] || 0) + 1;
     const enSik = Object.entries(turler).sort((a, b) => b[1] - a[1])[0];
     const b = bakimDurumu(e, bugun);
     return {
       kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge,
       arizaSayisi: arizalar.length,
+      digerKayipSayisi: kendi.filter((k) => kayipMi(k) && k.kayip !== 'ariza').length,
       acik: kendi.filter((k) => !kapali(k)).length,
       durusDk,
-      mttrDk: biten.length ? yuvarla(durusDk / biten.length) : null,
+      mttrDk: bitenAriza.length ? yuvarla(arizaDk / bitenAriza.length) : null,
       mtbfSaat: arizalar.length ? yuvarla((calisma - durusDk / 60) / arizalar.length) : null,
       kullanilabilirlik: calisma > 0 ? yuvarla(Math.max(0, 1 - durusDk / 60 / calisma), 3) : null,
       enSikTur: enSik ? { kod: enSik[0], ad: turBul(enSik[0])?.ad, adet: enSik[1] } : null,

@@ -96,7 +96,7 @@ test('desen: aşınan türler bakım yaklaştıkça ve bakım gecikince sıklaş
 
 test('vardiya üretimi tutarlı: duruş ≤ planlı süre, hatalı ≤ üretilen, performans makul', async () => {
   const { vardiyaUretimi } = await import('../src/cekirdek/uretici.js');
-  const { TIPLER } = await import('../src/cekirdek/katalog.js');
+  const { TIPLER, DURUS_KAYIPLARI } = await import('../src/cekirdek/katalog.js');
   for (const g of yil('2026-10-01', 20)) {
     const k = gunuUret(g);
     const u = vardiyaUretimi(g, k);
@@ -107,7 +107,9 @@ test('vardiya üretimi tutarlı: duruş ≤ planlı süre, hatalı ≤ üretilen
       const perf = r.planli_dk > r.durus_dk ? r.uretilen / ((tip.idealHiz / 60) * (r.planli_dk - r.durus_dk)) : 0;
       if (r.planli_dk - r.durus_dk >= 30) assert.ok(perf <= 0.89, `${r.ekipman} perf ${perf}`); // kısa sürede yuvarlama oynatır
     }
-    const durus = k.filter((x) => x.kayip !== 'planli').reduce((t, x) => t + x.sure_dk, 0);
+    // Duruş = arıza, ayar, küçük duruş, başlangıç. Hız ve kalite kaybının süresi duruşa girmez (performans ve kalitede
+    // düşer; ikisine birden girerse aynı kayıp iki kez sayılır, docs/KIYAS.md).
+    const durus = k.filter((x) => DURUS_KAYIPLARI.has(x.kayip)).reduce((t, x) => t + x.sure_dk, 0);
     // Vardiyadaki duruş, ekipmanın o vardiyada kullanılan süresiyle sınırlı (surum 4): toplam biraz azalabilir, artamaz
     const ud = u.reduce((t, r) => t + r.durus_dk, 0);
     assert.ok(ud <= durus && ud >= durus * 0.8, `duruşlar vardiyalara dağıtılmış: ${ud} / ${durus}`);

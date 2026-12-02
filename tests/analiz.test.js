@@ -22,6 +22,26 @@ test('MTTR, MTBF, kullanılabilirlik elle hesaplananla aynı', () => {
   assert.equal(fl1.kullanilabilirlik, Math.round((1 - 3 / 236) * 1000) / 1000);
 });
 
+test('MTBF ve MTTR yalnız arızadan hesaplanır; küçük duruş duruştur ama arıza değildir; hız ve kalite duruş değildir', () => {
+  // Referans tanımlar: EN 13306 (arıza = işlevin yitirilmesi), IEC 60050-192 (MTBF = çalışma süresi / arıza sayısı,
+  // MTTR = arıza onarım süresi / arıza sayısı). Elle: planlı süre 236 sa (önceki testle aynı).
+  const kayitlar = [
+    k({ id: 'a', ekipman: 'FL-01', tur: 'FL-HID', bitis: 1, sure_dk: 60 }),
+    k({ id: 'b', ekipman: 'FL-01', tur: 'FL-LAS', bitis: 1, sure_dk: 120 }),
+    k({ id: 'c', ekipman: 'FL-01', tur: 'FL-PLN', kayip: 'planli', bitis: 1, sure_dk: 240 }),
+    ...Array.from({ length: 6 }, (_, i) => k({ id: `d${i}`, ekipman: 'FL-01', tur: 'FL-AKU', kayip: 'kucuk_durus', bitis: 1, sure_dk: 10 })),
+    k({ id: 'e', ekipman: 'FL-01', tur: 'FL-HIZ', kayip: 'hiz', bitis: 1, sure_dk: 90 }),
+    k({ id: 'f', ekipman: 'FL-01', tur: 'FL-HAS', kayip: 'kalite', bitis: 1, sure_dk: 30 }),
+  ];
+  const fl1 = ekipmanOzeti(kayitlar, 10, '2026-11-10').find((e) => e.kod === 'FL-01');
+  assert.equal(fl1.arizaSayisi, 2);                       // önceden 10 sayılıyordu (6 küçük duruş + hız + kalite)
+  assert.equal(fl1.digerKayipSayisi, 8);
+  assert.equal(fl1.durusDk, 180 + 60);                    // arıza + küçük duruş; hız ve kalite girmez
+  assert.equal(fl1.mttrDk, 90);                           // küçük duruşlar ortalamayı 10 dakikaya doğru çekmez
+  assert.equal(fl1.mtbfSaat, Math.round(((236 - 4) / 2) * 10) / 10);
+  assert.equal(fl1.kullanilabilirlik, Math.round((1 - 4 / 236) * 1000) / 1000);
+});
+
 test('Pareto büyükten küçüğe, kümülatif 1\'de biter, planlı bakım ve açık arıza girmez', () => {
   const p = pareto([
     k({ ekipman: 'FL-01', tur: 'FL-HID', bitis: 1, sure_dk: 30 }),

@@ -74,7 +74,7 @@ API'ye 25 Kasım 10:20'de sorulur:
 | `src/cekirdek/katalog.js` | 18 ekipman, 24 arıza türü, 23 kişi. `oran` vardiya başı olasılık, `mttr` medyan onarım süresi, `operator: true` basit duruşu operatörün kendisinin giderdiğini belirtir. | Kod silinmez, yeni kod eklenir (eski kayıtlar bağlı). |
 | `src/cekirdek/rastgele.js` | FNV-1a özet + mulberry32 üreteci. Poisson, normal ve ağırlıklı seçim. | Kriptografik değil, yalnız simülasyon için. |
 | `src/cekirdek/uretici.js` | `gunuUret(gun)` bir günün kayıtlarını, `vardiyaUretimi` vardiya üretimini üretir. `bakimDurumu`, `izinde`, `carpanlar`, `asinmaCarpani` hepsi tarihten hesaplanır. | Döngü sırası sabit (vardiya → ekipman → tür). Sıra değişirse aynı tohum farklı veri üretir. |
-| `src/cekirdek/analiz.js` | `ekipmanOzeti` (MTTR, MTBF, kullanılabilirlik), `pareto`, `kayipDagilimi`, `cozenDagilimi`, `bulgular` | Planlı bakım duruş sayılmaz ve çalışma süresinden düşülür. |
+| `src/cekirdek/analiz.js` | `ekipmanOzeti` (MTTR, MTBF, kullanılabilirlik), `pareto`, `kayipDagilimi`, `cozenDagilimi`, `bulgular` | Planlı bakım duruş sayılmaz ve çalışma süresinden düşülür. MTBF/MTTR yalnız arızadan; duruş = arıza, ayar, küçük duruş, başlangıç (docs/KIYAS.md). |
 | `server/store.js` | SQLite. `gunuYaz` önce o günün sentetiklerini siler, sonra yazar (çift kayıt olmaz). `kayitlar` görünürlük kuralını uygular. | Bütün SQL parametreli. |
 | `server/servis.js` | Web ve MCP'nin çağırdığı kurallar: girdi denetimi, dönem, pano önbelleği (dakikada bir), gerçek kayıt bildir ve kapat. | Kişi kodu, ekipman kodu ve tür-ekipman uyumu burada denetlenir. |
 | `server/app.js` | Yollar, güvenlik başlıkları, CSP, hız sınırı, Origin ve Sec-Fetch-Site denetimi, gövde sınırı, anahtar karşılaştırması (sabit sürede). | Kural içermez. |
@@ -175,6 +175,22 @@ Nabız ve Nabız Analiz ile birlikte çalıştırıldı; pano telefonda ve masa�
 
 Kapasite notu: hız sınırı (dakikada 60) iç ağdan gelen Nabız, Emanet ve Nabız Analiz isteklerine uygulanmıyor; değişiklik gerekmedi.
 
+## 7c. Kıyas: standart tanımlar ve bakım yazılımları (2 Aralık 2026)
+
+Ayrıntı: [KIYAS.md](KIYAS.md). İki tanım hatası bulundu ve düzeltildi:
+
+```
+Önce                                             Şimdi
+MTBF paydası = planlı bakım dışı HER kayıt        yalnız arıza (EN 13306)
+MTTR'ye 5-10 dk'lık küçük duruşlar giriyor         yalnız arızanın onarım süresi
+Hız ve kalite kaydının süresi duruşa ekleniyor     duruş = arıza, ayar, küçük duruş, başlangıç
+  (performans oranında da düşüyordu → iki kez)       (DURUS_KAYIPLARI, Nabız'la aynı tanım)
+```
+
+Üretici sürümü 6 → 7: sunucuda saklanan sentetik günler yeni kuralla kendiliğinden yeniden üretilir; gerçek kayıtlar
+değişmez. Rakip bakım yazılımlarıyla özellik kıyası ve kararını bekleyen "operatör sorumlu seçebilsin mi?" sorusu
+KIYAS.md §2'de.
+
 ## 8. Bilinen sınırlar ve sonraki adımlar
 
 - Bulguları üreten desenler önceden bilinen desenler. Gerçek veride ayar gerekir (en az örnek sayısı, test eşiği).
@@ -189,7 +205,7 @@ Kapasite notu: hız sınırı (dakikada 60) iç ağdan gelen Nabız, Emanet ve N
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
 2. **Sentetik veri nasıl "canlı" görünüyor?** Yarın önceden yazılıyor, API yalnız saati gelen kaydı gösteriyor. Başlamış ama bitmemiş arıza açık görünüyor. Sürekli çalışan süreç yok.
 3. **Aynı gün iki kez üretilirse?** Tohum tarihten türüyor, çıktı birebir aynı. Yazmadan önce o günün sentetikleri siliniyor, gerçek kayıtlara dokunulmuyor.
-4. **MTBF'yi nasıl hesapladın?** (Planlı çalışma − planlı bakım − duruş) / arıza sayısı. Planlı bakım arıza değildir, TPM'de çalışma süresinden düşülür.
+4. **MTBF'yi nasıl hesapladın?** (Planlı çalışma − planlı bakım − duruş) / arıza sayısı. Planlı bakım arıza değildir, TPM'de çalışma süresinden düşülür. Arıza yalnız işlevin yitirildiği kayıttır (EN 13306): küçük duruş, ayar, hız ve kalite kaybı MTBF'nin paydasına girmez. Önceden giriyordu ve FL-03'ün MTBF'si 2.147 yerine 716 saat görünüyordu; standart tanımla yan yana koyunca bulundu (docs/KIYAS.md).
 5. **"Cuma deseni"ni nasıl buldun, neden basit eşik değil?** Her ekipman-tür çifti için o günün payı, deponun genel gün dağılımıyla binom testinden geçiyor ve çoklu karşılaştırma için düzeltiliyor. Basit eşik 90 günde 4 yanlış alarm verdi, test yalnız gerçeğini buluyor.
 6. **Tek kişiye bağımlılığı nasıl ölçüyorsun?** Ekipman tipi başına teknisyenlerin onarım payı. Operatörün kendi giderdiği basit duruşlar hariç. %70'in üstü yüksek risk.
 7. **Güvenlik?** Okuma açık ama hız sınırlı. Yazma ve MCP için ayrı anahtarlar var, bellekte yalnız özetleri tutuluyor ve sabit sürede karşılaştırılıyor. Origin ve Sec-Fetch-Site denetimi, gövde sınırı, parametreli SQL, CSP `default-src 'self'`, konteyner salt okunur ve yetkisiz.
@@ -239,3 +255,4 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 | 24.11.2026 | V2 için: türlere gizli aşınma β'sı (eski "gecikmede ×1,8 / bakım sonrası ×0,7" yerine sürekli Weibull yoğunluğu), vardiya üretimi ve `/v1/uretim` + MCP `vardiya_uretimi`, varsayılan geçmiş 360 gün (Nabız Analiz en az 180 ister), üretici sürümü değişince otomatik yeniden üretim, RT-03 cuma olasılığı %55 → %65 (aşınmayla birlikte deseni korumak için), sayfaya meta CSP. Bu turda fark edilen: güvenlik taraması `git ls-files` okuyor; dosyalar eklenmemiş yeni depoda boş tarayıp "temiz" demişti. Dosyalar eklenip yeniden tarandı, CSP bulgusu düzeltildi. |
 | 24.11.2026 | Nabız için: `/v1/ana-veriler` artık ekipman tiplerinin çalıştığı vardiyaları (`tipler`) ve vardiya saatlerini (`vardiyalar`) da veriyor. Nabız kontrol uyumunu buradan hesaplar. |
 | 24.11.2026 | V0: katalog, tohumlu hikâyeli üretici, analiz (MTTR, MTBF, Pareto, 6 büyük kayıp, kim çözüyor, binom testli bulgular), SQLite deposu ve görünürlük kuralı, `/v1` API (okuma açık, yazma anahtarlı), 8 araçlı salt okuma MCP, pano (açık/koyu/telefon), 21 test + tarayıcı duman testi, Docker/compose sertleştirmesi, ysfdurak.com kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Kapsamdan sapmalar: Python yerine Node, cron yerine iç zamanlayıcı, YAML yerine JSON. |
+| 02.12.2026 | 0.2.0 · Kıyas: MTBF/MTTR yalnız arızadan (EN 13306), duruşta hız ve kalite çift sayımı kaldırıldı (`DURUS_KAYIPLARI`), üretici sürümü 7, ekipman tablosunda "küçük kayıp" sayısı; docs/KIYAS.md |
