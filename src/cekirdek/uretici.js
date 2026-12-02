@@ -14,7 +14,7 @@
 // ve vardiyaya göre değişir (kullanimDk). Arıza olasılığı kullanılan süreyle orantılıdır ve aşınma, bakımdan beri geçen
 // GÜNE değil, bakımdan beri ÇALIŞILAN SÜREYE göre artar (kullanim sayacı). Bu yüzden kasım-aralıkta ekipman bakım
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
-import { ARIZA_TURLERI, EKIPMANLAR, KISILER, PLANLI_BAKIM, TIPLER, VARDIYALAR, planliKod } from './katalog.js';
+import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KISILER, PLANLI_BAKIM, TIPLER, VARDIYALAR, planliKod } from './katalog.js';
 import { ozet32, uretec } from './rastgele.js';
 import { anMs, ay, gunEkle, gunFarki, haftaGunu } from './zaman.js';
 import varsayilanSenaryo from './senaryo.json' with { type: 'json' };
@@ -251,7 +251,9 @@ export function gunuUret(gun, senaryo = varsayilanSenaryo) {
 
 /**
  * Vardiya üretimi (OEE için): her ekipman ve çalıştığı her vardiya için planlı süre, duruş, iş adedi ve hatalı adet.
- * Duruş o vardiyada BAŞLAYAN arızaların toplamıdır (planlı bakım hariç; planlı bakım planlı süreden düşülür).
+ * Duruş o vardiyada BAŞLAYAN duruş kayıplarının (arıza, ayar, küçük duruş, başlangıç) toplamıdır. Planlı bakım planlı
+ * süreden düşülür; hız ve kalite kayıplarının süresi duruşa eklenmez, çünkü onlar performans ve kalite oranında düşer
+ * (eklenirse aynı kayıp iki kez sayılır).
  * Performans: ideal hızın %68-88'i (bekleme, yol, arama: depo ekipmanında ideal hıza nadiren çıkılır); o vardiyada "hız" kaybı varsa ayrıca düşer. Kalite: binde 4 + her "kalite" arızası için %1.
  * Saf fonksiyon: aynı gün aynı kayıtlarla hep aynı sonuç.
  */
@@ -266,7 +268,7 @@ export function vardiyaUretimi(gun, kayitlar, senaryo = varsayilanSenaryo) {
       const planliBakimDk = bu.filter((k) => k.kayip === 'planli').reduce((t, k) => t + k.sure_dk, 0);
       // Planlı üretim süresi = ekipmanın o vardiyada kullanıldığı süre (boşta beklediği süre OEE'ye girmez)
       const planliDk = Math.max(0, kullanimDk(e, gun, v.no, senaryo) - planliBakimDk);
-      const durusDk = Math.min(planliDk, bu.filter((k) => k.kayip !== 'planli').reduce((t, k) => t + k.sure_dk, 0));
+      const durusDk = Math.min(planliDk, bu.filter((k) => DURUS_KAYIPLARI.has(k.kayip)).reduce((t, k) => t + k.sure_dk, 0));
       const hizKaybi = bu.filter((k) => k.kayip === 'hiz').length;
       const kaliteKaybi = bu.filter((k) => k.kayip === 'kalite').length;
       const performans = (0.68 + r.sayi() * 0.2) * 0.85 ** hizKaybi;

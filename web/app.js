@@ -100,7 +100,7 @@ function pareto(satirlar, kayiplar) {
 function ekipman(liste) {
   $('ekipman').replaceChildren(...liste.map((e) => el('tr', {},
     el('th', { scope: 'row' }, el('code', {}, e.kod), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, ''))),
-    el('td', { class: 'sag' }, e.arizaSayisi + (e.acik ? ` (+${e.acik} açık)` : '')),
+    el('td', { class: 'sag' }, e.arizaSayisi + (e.acik ? ` (+${e.acik} açık)` : ''), e.digerKayipSayisi ? el('div', { class: 'kucuk' }, `+${e.digerKayipSayisi} küçük kayıp`) : ''),
     el('td', { class: 'sag' }, sure(e.durusDk)),
     el('td', { class: 'sag' }, e.mttrDk == null ? '–' : `${sayi(e.mttrDk)} dk`),
     el('td', { class: 'sag' }, e.mtbfSaat == null ? '–' : `${sayi(e.mtbfSaat)} sa`),
