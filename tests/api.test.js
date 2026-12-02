@@ -144,7 +144,9 @@ test('hız sınırı 429', async () => {
     assert.deepEqual(sonuclar.slice(-2), [429, 429]);
     // İç ağdan doğrudan gelen servis (Nabız): X-Forwarded-For yok, sınıra girmez
     for (let i = 0; i < 7; i++) assert.equal((await iste('/v1/durum')).durum, 200, 'iç ağ servisi sınırsız');
-    assert.equal((await iste('/healthz')).durum, 200, 'sağlık denetimi sınırsız');
+    const saglik = await iste('/healthz');
+    assert.equal(saglik.durum, 200, 'sağlık denetimi sınırsız');
+    assert.match(saglik.govde.surum, /^\d+\.\d+\.\d+$/, 'izleme için sürüm');
   } finally { await kapat(); }
 });
 

@@ -20,7 +20,10 @@ const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; s
  * @param {ReturnType<import('./config.js').loadConfig>} o.config
  * @param {ReturnType<import('./store.js').openStore>} o.store
  */
+const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
+  const BASLANGIC = simdi();
   const servis = servisOlustur({ store, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
@@ -161,7 +164,8 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     }
     const path = url.pathname;
     try {
-      if (path === '/healthz') return json(res, 200, { ok: true });
+      // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
+      if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       // İç ağdaki servisler (Nabız, Nabız Analiz) sınıra girmez: kullanıcıların hepsi onlar üzerinden aynı adresten
       // gelir ve yoğun anda dakikada 60 istekte kesilirlerdi (28 Kasım 2026 yük testi bulgusu).
       if (!icAgMi(req) && !hizSiniri(ziyaretci(req))) {
