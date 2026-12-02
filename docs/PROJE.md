@@ -200,6 +200,27 @@ KIYAS.md §2'de.
 - Pano tek dil (Türkçe).
 - Sırada: Nabız V1 (QR, otonom bakım kontrolü, etiket, Pusula'ya iş). Sonra Usta ve Emanet'in buradan okuması.
 
+## 8b. Kuruma hazır paket ve yük testi (0.3.0, Aralık 2026)
+
+Ortak parçalar `ysfdurak.com/sablonlar/kurum-paketi`'den (README'si öğretici: OIDC akışı, CSV enjeksiyonu, VACUUM INTO, yük
+testi tasarımı). Kurulum komutları: `docs/SUNUCU_KURULUMU.md` → "Kuruma hazır paket".
+
+Excel'e aktarma (dönem özeti: arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım gecikmesi; `/v1/disa/ozet.csv`), yedek aracı
+(`tools/yedek.mjs`), 0.2.0 → 0.3.0 sürüm geçişi testi, `/healthz` sürüm. Nabız'ın yük testinde birlikte çalıştı (500 kullanıcı,
+en çok 136/256 MB). Nabız'da bulunan `Intl` bellek birikmesi burada da vardı (`istanbulGunu`, vardiya saati); düzeltildi ve
+`tests/zaman.test.js` ile korunuyor.
+
+
+**Burada bir test daha yapalım:** yük testi **demo kipinde** yapıldı (her sanal kullanıcı ayrı deneme alanı = en kötü bellek durumu).
+Kurum kipinde (tek veritabanı, girişli oturumlar, eşzamanlı yazma) ölçülmedi: SQLite'ın tek yazar kilidi orada belirleyici olur.
+Pilot verisiyle `DEMO_MODE=false` + oturum açan senaryoyla bir tur önerilir.
+**Şöyle daha iyi olur:** web kancası kuyruğu bellekte; sunucu yeniden başlarsa bekleyen olay kaybolur. Kurum kayıp kabul etmiyorsa
+veritabanında "giden kutusu" (outbox) tablosu + yeniden deneme. OIDC şu an sahte ve sertifikalı sağlayıcıyla denendi; gerçek Entra/Keycloak
+ile CI testi (Docker'da Keycloak) bir sonraki adım.
+
+**Mülakatta sorulabilir:**
+- Arıza Defteri'nde neden OIDC yok? (kullanıcısı insanlar değil, sistemler: anahtarlı API)
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -247,6 +268,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-02 | 0.3.0 · Excel'e aktarma, yedek, sürüm geçişi testi, /healthz sürüm; Intl bellek birikmesi düzeltildi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7b): canlı akışta gün etiketi; kontrast; odaklanabilir akış ve tablo |
 | 26.11.2026 | surum 6: gerçek sıklık. Veri sahadakinin 10-20 katıydı (`yogunluk: 3` + yüksek oranlar); tür başına gerekçeli yıllık sıklık, `yogunluk` 1, RT-03 deseni ayda 1-2. Geçmiş 3 yıl (`GECMIS_GUN=1095`), ekipman devreye girmeden veri yok; bulgular ve çözenler 180 gün. Desen testleri 15 kat yoğun senaryoyla, gerçekçilik ayrı testle. 24 test. |
 | 26.11.2026 | surum 5: akü şarjının bitmesi arıza sayılmıyor; FL-AKU/RT-AKU artık "akü soketi / kablosu hasarlı" (seyrek, teknisyen). Veri açılışta yeniden üretilir. 23 test. |

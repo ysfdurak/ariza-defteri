@@ -31,3 +31,42 @@ Veri `ariza-defteri_ariza-data` biriminde (`/data/ariza-defteri.db`) durur. Sent
 ## Kurum içi kurulum
 
 Docker olan herhangi bir sunucuda `deploy/docker-compose.ortak.yml` kullanılabilir. `web` ağı yoksa `docker network create web` ile oluşturulur. Gerçek veriyle kullanırken `.env` içinde `SENTETIK=false` yap.
+
+## Kuruma hazır paket (Aralık 2026)
+
+Ortak parçalar `ysfdurak.com/sablonlar/kurum-paketi`'den kopyalandı; nasıl çalıştıkları ve neden böyle yapıldıkları oradaki
+README'de (öğretici). Burada yalnız Arıza Defteri'a özgü olanlar.
+
+### Kurum hesabıyla giriş (OIDC)
+
+Yok: Arıza Defteri'ni insanlar değil sistemler (Nabız, Nabız Analiz, kurumun CMMS'i) API ile kullanır; pano salt okumadır.
+
+### Excel'e aktarma
+
+Dönem özeti, ekipman başına arıza sayısı, duruş, MTTR, MTBF, kullanılabilirlik, bakım gecikmesi (**Ekipman → Excel'e aktar**, `/v1/disa/ozet.csv?gun=30`). Dosya Türkçe Excel'de çift tıkla doğru açılır (UTF-8 BOM, noktalı virgül, ondalık virgül); `=`, `+`, `-`, `@` ile başlayan metin formül olarak çalışmaz.
+
+### Yedek ve geri yükleme
+
+```bash
+docker exec ariza-defteri node tools/yedek.mjs al /data/yedek          # çalışırken alınır; en yeni 14 yedek kalır
+docker exec ariza-defteri node tools/yedek.mjs dogrula /data/yedek/<dosya>
+cd deploy && docker compose -f docker-compose.ortak.yml stop ariza-defteri
+docker compose -f docker-compose.ortak.yml run --rm ariza-defteri node tools/yedek.mjs geri-yukle /data/yedek/<dosya>
+docker compose -f docker-compose.ortak.yml start ariza-defteri
+```
+
+Geri yükleme mevcut veriyi silmez, `/data/ariza-defteri.db.eski-<zaman>` olarak saklar. Her gece için sunucunun cron'una:
+`15 3 * * * docker exec ariza-defteri node tools/yedek.mjs al /data/yedek`. Yedek klasörünü sunucu dışına da kopyalayın.
+
+### Sürüm yükseltme
+
+`tests/surum-gecisi.test.js` canlıdaki sürümün kendi koduyla ürettiği veritabanını (`tests/veri/surum-0.2.0.db`) her commit'te
+açar; göçlerin satır kaybettirmediğini ve yedek → geri yükleme döngüsünü denetler. Yükseltmeden önce yine de yedek alın.
+
+### İzleme
+
+`/healthz` → `{"ok":true,"surum":"0.3.0","calismaSn":…}`. Uptime Kuma'da "HTTP(s) - Anahtar kelime" izleyicisi, anahtar `"ok":true`.
+
+### Kapasite
+
+Nabız yük testinde birlikte ölçüldü (en çok 136 / 256 MB). Nabız'daki `Intl` bellek birikmesi burada da vardı (`istanbulGunu`, vardiya saati); düzeltildi.
