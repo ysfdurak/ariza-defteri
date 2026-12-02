@@ -39,7 +39,7 @@
       <section class="kart" aria-labelledby="b-akis">
         <h2 id="b-akis">Canlı akış</h2>
         <p class="aciklama">Son kayıtlar. Gelecek saatlerin kaydı önceden yazılı ama saati gelmeden görünmez.</p>
-        <ol class="akis" id="akis"></ol>
+        <ol class="akis" id="akis" tabindex="0" aria-label="Canlı akış: son arıza ve bakım kayıtları"></ol>
       </section>
 
       <div class="yan">
@@ -67,7 +67,7 @@
     <section class="kart" aria-labelledby="b-ekipman">
       <h2 id="b-ekipman">Ekipman · son 30 gün</h2>
       <p class="aciklama">MTTR: ortalama onarım süresi. MTBF: arızalar arası ortalama çalışma süresi. Planlı bakım arıza sayılmaz.</p>
-      <div class="tablo-kap">
+      <div class="tablo-kap" tabindex="0" role="region" aria-labelledby="b-ekipman">
         <table>
           <thead>
             <tr><th scope="col">Ekipman</th><th scope="col" class="sag">Arıza</th><th scope="col" class="sag">Duruş</th><th scope="col" class="sag">MTTR</th><th scope="col" class="sag">MTBF</th><th scope="col" class="sag">Kullanılabilirlik</th><th scope="col">En sık</th><th scope="col">Bakım</th></tr>

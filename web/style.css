@@ -5,10 +5,10 @@
   --cizgi: #e3e0d8;
   --yazi: #1d1f21;
   --soluk: #62676d;
-  --vurgu: #c2410c;
+  --vurgu: #b93d0b; /* denetim 2026-12-02: #c2410c açık zeminde 4,47 */
   --vurgu-acik: #fdebe1;
   --iyi: #2f7a4f;
-  --uyari: #a16207;
+  --uyari: #945a06; /* denetim 2026-12-02: #a16207 açık zeminde 4,45 */
   --uyari-acik: #fdf3d8;
   --kotu: #b42318;
   --kotu-acik: #fde7e4;
@@ -64,7 +64,7 @@ h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
 @media (prefers-reduced-motion: reduce) { .nokta { animation: none; } }
 .risk-yuksek { background: var(--kotu-acik); color: var(--kotu); }
 .risk-orta { background: var(--uyari-acik); color: var(--uyari); }
-.risk-dusuk { background: var(--bar); color: var(--soluk); }
+.risk-dusuk { background: var(--bar); color: var(--yazi); } /* denetim 2026-12-02: soluk yazı 3,89 */
 
 main { padding-top: 20px; padding-bottom: 8px; }
 .hata { background: var(--kotu-acik); color: var(--kotu); padding: 10px 14px; border-radius: 8px; }
@@ -85,7 +85,7 @@ h2 { margin: 0; font-size: 1.05rem; }
 
 .akis { list-style: none; margin: 0; padding: 0; max-height: 640px; overflow: auto; }
 @media (max-width: 900px) { .akis { max-height: 420px; } }
-.akis-satir { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--cizgi); }
+.akis-satir { display: grid; grid-template-columns: 82px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--cizgi); }
 .akis-satir:first-child { border-top: 0; }
 .akis-saat { font-variant-numeric: tabular-nums; color: var(--soluk); font-size: 0.9rem; padding-top: 1px; }
 .akis-alt { color: var(--soluk); font-size: 0.84rem; }
