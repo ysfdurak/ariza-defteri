@@ -7,3 +7,5 @@ data/
 .env.*
 !.env.example
 *.log
+# Sürüm geçişi testinin fikstürleri (canlıdaki sürümün ürettiği veritabanı) depoda durur
+!tests/veri/surum-*.db

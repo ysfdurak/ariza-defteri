@@ -9,6 +9,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server ./server
 COPY src ./src
 COPY web ./web
+COPY tools/yedek.mjs ./tools/yedek.mjs
 COPY tools/uret.js ./tools/uret.js
 RUN mkdir -p /data && chown node:node /data
 USER node

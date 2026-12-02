@@ -2,8 +2,12 @@
 export const GUN_MS = 86_400_000;
 const OFSET = '+03:00';
 
-/** Türkiye saatine göre gün (YYYY-AA-GG). */
-export const istanbulGunu = (zaman = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(zaman));
+/** Türkiye saatine göre gün (YYYY-AA-GG). Sabit UTC+3 ile hesaplanır: her çağrıda yeni Intl.DateTimeFormat açmak
+ *  (ICU nesnesi, yerel bellek) yük testinde geri verilmeyen bellek birikmesine yol açıyordu (Aralık 2026). */
+export const istanbulGunu = (zaman = Date.now()) => new Date(Number(zaman) + 3 * 3600e3).toISOString().slice(0, 10);
+
+/** Türkiye saatine göre saat (0-23). */
+export const istanbulSaati = (zaman = Date.now()) => new Date(Number(zaman) + 3 * 3600e3).getUTCHours();
 
 /** Gün + saat + dakika (Türkiye saati) → epoch ms. saat 24 = ertesi gün 00:00. */
 export const anMs = (gun, saat = 0, dakika = 0) => Date.parse(`${gun}T00:00:00${OFSET}`) + (saat * 60 + dakika) * 60_000;

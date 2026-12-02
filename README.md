@@ -12,6 +12,7 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 
 - **Canlı görünür, arkada sürekli süreç yoktur.** Üretici yarının kayıtlarını önceden yazar. API yalnız saati gelmiş kaydı gösterir. Başlamış ama bitmemiş arıza "açık" görünür, sonucu gizlidir.
 - **Tekrarlanabilir.** Her günün tohumu tarihten türer. Aynı gün kaç kez üretilirse üretilsin aynı kayıtlar çıkar.
+- **Excel'e aktarma (0.3.0):** Dönem özeti ekipman başına (arıza, duruş, MTTR, MTBF, bakım gecikmesi) Türkçe Excel'de doğrudan açılır. Yedek aracı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **TPM göstergeleri:** MTTR, MTBF, kullanılabilirlik, arıza Pareto'su, 6 büyük kayıp dağılımı ve planlı bakım durumu.
 - **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir.
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.

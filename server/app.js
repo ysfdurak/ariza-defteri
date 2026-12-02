@@ -6,6 +6,8 @@ import { extname, join } from 'node:path';
 import { gercekIp, icAgMi } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
+import { csv, csvGonder } from './csv.js';
+import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const GOVDE_SINIRI = 8 * 1024;
@@ -18,7 +20,10 @@ const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; s
  * @param {ReturnType<import('./config.js').loadConfig>} o.config
  * @param {ReturnType<import('./store.js').openStore>} o.store
  */
+const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
+  const BASLANGIC = simdi();
   const servis = servisOlustur({ store, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
@@ -110,6 +115,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q));
       if (path.startsWith('/v1/arizalar/')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length)));
       if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
+      // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+      if (path === '/v1/disa/ozet.csv') {
+        const { donemGun, basliklar, satirlar } = servis.disaOzet(q);
+        return csvGonder(res, `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
+      }
       if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q));
       if (path === '/v1/cozenler') return json(res, 200, servis.cozenler(q));
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));
@@ -154,7 +164,8 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     }
     const path = url.pathname;
     try {
-      if (path === '/healthz') return json(res, 200, { ok: true });
+      // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
+      if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       // İç ağdaki servisler (Nabız, Nabız Analiz) sınıra girmez: kullanıcıların hepsi onlar üzerinden aynı adresten
       // gelir ve yoğun anda dakikada 60 istekte kesilirlerdi (28 Kasım 2026 yük testi bulgusu).
       if (!icAgMi(req) && !hizSiniri(ziyaretci(req))) {
