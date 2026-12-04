@@ -32,7 +32,10 @@ setInterval(() => { uret(); app.bakim(); }, 3600e3).unref();
 const server = createServer(app.handle);
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
-server.listen(config.port, config.host, () => {
+// Boşta bağlantı 65 sn açık kalır (Node varsayılanı 5 sn): Caddy ve tarayıcı bağlantıyı yeniden kullanır. 5 sn'de
+// kapanınca yük altında her istek yeni bağlantı açıyor, kabul kuyruğu taşıyordu (Zimmet yük testi, Aralık 2026).
+server.keepAliveTimeout = 65_000;
+server.listen({ port: config.port, host: config.host, backlog: 2048 }, () => {
   log(`Arıza Defteri: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · sentetik: ${config.sentetik ? `açık (geçmiş ${config.gecmisGun} gün)` : 'kapalı'} · yazma: ${config.yazmaAnahtarlari.length ? 'anahtarla' : 'kapalı'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'}`);
 });
 
