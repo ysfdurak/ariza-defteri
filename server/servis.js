@@ -180,6 +180,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const k90 = k180.filter((k) => k.baslangic >= anMs(gunEkle(bugun(), -89)));
       const k30 = k90.filter((k) => k.baslangic >= anMs(gunEkle(bugun(), -29)));
       const son24 = k90.filter((k) => k.baslangic >= an - GUN_MS && k.kayip !== 'planli');
+      // 24 saat sakin geçince kartlar "0 / 0 / 0 dk" gösterir; yanında 7 günlük sayı bağlam verir (Aralık 2026 taraması)
+      const son7 = k90.filter((k) => k.baslangic >= an - 7 * GUN_MS && k.kayip !== 'planli');
       const ozet30 = ekipmanOzeti(k30, 30, bugun());
       const toplamCalisma = ozet30.reduce((t, e) => t + (e.kullanilabilirlik != null ? 1 : 0), 0);
       const veri = {
@@ -189,6 +191,10 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
           adet: son24.length,
           acik: son24.filter((k) => k.bitis == null).length,
           durusDk: son24.filter((k) => k.bitis != null).reduce((t, k) => t + k.sure_dk, 0),
+        },
+        son7: {
+          adet: son7.length,
+          durusDk: son7.filter((k) => k.bitis != null).reduce((t, k) => t + k.sure_dk, 0),
         },
         kullanilabilirlik30: toplamCalisma ? Math.round((ozet30.reduce((t, e) => t + (e.kullanilabilirlik ?? 0), 0) / toplamCalisma) * 1000) / 1000 : null,
         akis: k90.slice(0, 25).map(kayitGorunumu),
