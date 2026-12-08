@@ -139,3 +139,6 @@ tbody th { font-weight: 600; white-space: nowrap; }
   .pareto-satir .bar { grid-column: 1 / -1; grid-row: 2; }
   .ust-sag { align-items: flex-start; }
 }
+
+/* hidden özniteliği bileşen display kuralına ezilmesin (hata defteri: "CSS display, hidden özniteliğini ezdi") */
+[hidden] { display: none !important; }
