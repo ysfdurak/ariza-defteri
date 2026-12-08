@@ -1,0 +1,61 @@
+"""Arıza Defteri yük ve ajan senaryosu: panoyu izleyenler.
+
+Arıza Defteri'nin arayüzü salt okunur bir panodur; kayıtlar Nabız ve diğer uygulamalardan API ile gelir. Sahadaki
+kullanım (alan uzmanı gözüyle): bakım şefi ve vardiya şefi panoyu masaüstünde açık tutar (dakikada bir kendini
+yeniler), teknisyen telefondan "kim çözüyor" ve açık arızaya bakar, yönetici haftada birkaç kez ekipman tablosunu
+Excel'e aktarır. Yükün asıl kaynağı açık duran panoların periyodik /v1/pano isteğidir.
+Çalıştırma: python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --senaryo tests/yuk/senaryo.py ...
+Ajan da aynı dosyayla girer (yuk/ajan.py), sonra uç durumları kendisi dener.
+"""
+import random
+
+ROLLER = {"sef": 4, "teknisyen": 4, "yonetici": 1}
+ROL_EKRAN = {"sef": 1280, "teknisyen": 390, "yonetici": 1280}
+ADRES = {}
+
+
+def basla(sayfa, adres, rol):
+    ADRES[id(sayfa)] = adres
+    sayfa.goto(adres)
+    sayfa.wait_for_selector("#ekipman tr")
+
+
+def pano(sayfa):
+    # Açık duran pano: yeniden yükleme, 60 sn'lik yenilemenin yük karşılığı
+    sayfa.reload()
+    sayfa.wait_for_selector("#ekipman tr")
+    sayfa.wait_for_function("document.getElementById('k-adet').textContent.trim() !== '–'")
+
+
+def akis(sayfa):
+    sayfa.locator("#akis").scroll_into_view_if_needed()
+    sayfa.wait_for_selector("#akis li")
+
+
+def kim_cozuyor(sayfa):
+    sayfa.locator("#b-kim").scroll_into_view_if_needed()
+    sayfa.wait_for_selector("#kimler")
+
+
+def pareto(sayfa):
+    sayfa.locator("#b-pareto").scroll_into_view_if_needed()
+    sayfa.wait_for_selector("#pareto li")
+
+
+def ekipman(sayfa):
+    sayfa.locator("#b-ekipman").scroll_into_view_if_needed()
+    satir = sayfa.locator("#ekipman tr")
+    satir.nth(random.randrange(satir.count())).scroll_into_view_if_needed()
+
+
+def excel(sayfa):
+    with sayfa.expect_download() as indirme:
+        sayfa.get_by_role("link", name="Excel'e aktar (son 30 gün)").click()
+    assert indirme.value.suggested_filename.endswith(".csv")
+
+
+ADIMLAR = {
+    "sef": [("pano", pano), ("pano", pano), ("akis", akis), ("pareto", pareto)],
+    "teknisyen": [("pano", pano), ("kim_cozuyor", kim_cozuyor), ("akis", akis)],
+    "yonetici": [("pano", pano), ("ekipman", ekipman), ("excel", excel)],
+}
