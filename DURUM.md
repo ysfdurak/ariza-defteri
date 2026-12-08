@@ -6,7 +6,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | Alan | Değer |
 |---|---|
 | **Sürüm** | 0.3.0 (canlıda 0.2.0; pilot bitince yayınlanır) |
-| **Son doğrulama** | 2026-12-02 · kurum paketi: Excel'e aktarma (dönem özeti), yedek ve 0.2.0 → 0.3.0 geçiş testi, Intl bellek birikmesi düzeltildi; Nabız yük testinde 500 kullanıcı altında en çok 136/256 MB; 35 test |
+| **Son doğrulama** | 2026-12-08 · üst kartlar 24 saatle birlikte son 7 günü de söylüyor (sakin bir günde '0 / 0 dk' yalnız kalmıyordu); 35 test; 0.3.0 ile birlikte yayınlanır (pilot 16 Aralık'tan sonra) · önceki: 2026-12-02 · kurum paketi: Excel'e aktarma (dönem özeti), yedek ve 0.2.0 → 0.3.0 geçiş testi, Intl bellek birikmesi düzeltildi; Nabız yük testinde 500 kullanıcı altında en çok 136/256 MB; 35 test |
 | **Test** | `npm test` (API, depolama, idempotency anahtarı yeniden oynatma) |
 | **Demo** | https://ariza.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |

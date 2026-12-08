@@ -120,6 +120,10 @@ async function yukle() {
     $('k-adet').textContent = sayi(veri.son24.adet);
     $('k-acik').textContent = sayi(veri.son24.acik);
     $('k-durus').textContent = sure(veri.son24.durusDk);
+    if (veri.son7) {
+      $('k-adet-not').textContent = `planlı bakım hariç · son 7 günde ${sayi(veri.son7.adet)}`;
+      $('k-durus-not').textContent = `kapanan arızalar · son 7 günde ${sure(veri.son7.durusDk)}`;
+    }
     $('k-kul').textContent = yuzde(veri.kullanilabilirlik30, 1);
     $('guncel').textContent = `Güncellendi ${gunSaat(veri.simdi)}`;
     akis(veri.akis);

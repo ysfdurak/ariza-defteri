@@ -51,6 +51,8 @@ test('okuma API\'si: durum, liste, tek kayıt, pano, güvenlik başlıkları', a
     assert.equal(p.durum, 200);
     assert.equal(p.govde.ekipmanlar30.length, 18);
     assert.ok(p.govde.bulgular180.some((b) => b.ekipman === 'RT-03'));
+    // 24 saatlik kartların yanında 7 günlük bağlam (Aralık 2026): 7 gün 24 saatten az olamaz
+    assert.ok(p.govde.son7.adet >= p.govde.son24.adet && p.govde.son7.durusDk >= p.govde.son24.durusDk, JSON.stringify(p.govde.son7));
 
     for (const yol of ['/v1/uretim?gun=3', '/v1/ozet?gun=7', '/v1/cozenler', '/v1/bulgular', '/v1/ana-veriler', '/v1/ekipman', '/v1/ekipman/RT-03']) assert.equal((await iste(yol)).durum, 200, yol);
 
