@@ -33,6 +33,15 @@ with sync_playwright() as p:
         assert sayfa.evaluate("document.getElementById('akis').tabIndex") == 0, "akış odaklanamıyor"
         sayfa.screenshot(path=str(cikti / f"{ad}.png"), full_page=True)
         sayfa.close()
+    # Gece ajanı 8 Aralık 2026: bağlantı kopunca panoda ham "Failed to fetch" yazıyordu. İstek düşürülünce anlaşılır ileti olmalı.
+    sayfa = tarayici.new_page(viewport={"width": 1280, "height": 900})
+    sayfa.route("**/v1/pano**", lambda r: r.abort("internetdisconnected"))
+    sayfa.goto(adres)
+    sayfa.wait_for_function("document.getElementById('hata').textContent.trim().length > 0")
+    ileti = sayfa.locator("#hata").inner_text()
+    assert "Failed to fetch" not in ileti and "TypeError" not in ileti, f"ham ağ hatası görünüyor: {ileti}"
+    assert "bağlantı" in ileti.lower(), f"kullanıcıya ne yapacağı söylenmiyor: {ileti}"
+    sayfa.close()
     tarayici.close()
     if hatalar:
         print("\n".join(hatalar))
