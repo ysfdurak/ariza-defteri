@@ -10,3 +10,4 @@ data/
 # Sürüm geçişi testinin fikstürleri (canlıdaki sürümün ürettiği veritabanı) depoda durur
 !tests/veri/surum-*.db
 __pycache__/
+!kurulum/.env.ornek
