@@ -228,5 +228,9 @@ window.CEVIRI_EN = {
  "Forklift {0}": "Forklift {0}",
  "Konveyör hattı {0}": "Conveyor line {0}",
  "Reach truck {0}": "Reach truck {0}",
- "Streç makinesi {0}": "Stretch wrapper {0}"
+ "Streç makinesi {0}": "Stretch wrapper {0}",
+ "(operatör)": "(operator)",
+ "operatör": "operator",
+ "{0} · {1} kez": "{0} · {1}×",
+ "{0} gerekli.": "{0} is required."
 };
