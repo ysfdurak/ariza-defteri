@@ -23,7 +23,7 @@ import sys
 
 TR = re.compile(r'[çğıöşüÇĞİÖŞÜ]')
 HARF = re.compile(r'[A-Za-zÇĞİÖŞÜçğıöşü]')
-KOD = re.compile(r'=>|;(?! )|[{}]|^[.#\[]|^/|://|^\w+\(|\$\{|^--|^[a-z]+[A-Z]\w*$|\.(js|css|json|html|png|svg|py)$')
+KOD = re.compile(r'=>|;(?! )|[{}]|^[.#\[]|^/|://|^\w+\(|\$\{|^--|^[a-z]+[A-Z]\w*$|\.(js|css|json|html|png|svg|py|csv)$|^[\w-]+:\{\d+\}|\w/\{\d+\}|\$\{\d+\}\$')
 
 # CSS sınıf listesi ('cip cip-acik', 'rozet risk-{0}') ve SQL
 SINIF = re.compile(r'[a-z0-9{}_]+(?:-[a-z0-9{}_-]+)?(?: [a-z0-9{}_]+(?:-[a-z0-9{}_-]+)?)*')
@@ -42,7 +42,7 @@ def yorumsuz_js(t):
             j = t.find('*/', i + 2)
             i = n if j < 0 else j + 2
         elif c in '\'"`':
-            j, parca, derinlik = i + 1, [], 0
+            j, parca, derinlik, ic = i + 1, [], 0, []
             while j < n:
                 d = t[j]
                 if d == '\\':
@@ -52,11 +52,13 @@ def yorumsuz_js(t):
                     k, derinlik = j + 2, 1
                     while k < n and derinlik:
                         derinlik += {'{': 1, '}': -1}.get(t[k], 0); k += 1
+                    ic.extend(yorumsuz_js(t[j + 2:k - 1]))  # iç içe şablondaki dizeler de arayüz metni olabilir
                     parca.append('\x00'); j = k; continue
                 if d == c or (d == '\n' and c != '`'):
                     break
                 parca.append(d); j += 1
             cikti.append((c, ''.join(parca)))
+            cikti.extend(ic)
             i = j + 1
         elif c == '/' and re.search(r'[(,=:!&|?{};\[]\s*$', t[max(0, i - 20):i]):
             # düzenli ifade değişmezi: atla
@@ -85,7 +87,8 @@ def metinler_js(t):
         s = re.sub('\x00', yer, s)
         for parca in re.split(r'<[^>]*>', s) if '<' in s and '>' in s else [s]:
             for satir in parca.split('\n'):
-                yield satir.strip()
+                # ekranda " · " ve ", " ile birleşen parça: çevirmen ayırıcıyı kendisi böler
+                yield re.sub(r'^(?:·\s*|,\s+)', '', satir.strip()).strip()
 
 
 def metinler_html(t):
@@ -106,16 +109,25 @@ def metinler_html(t):
 
 
 def arayuz_metni(s, ayar):
+    # Bütün kelimeleri projenin CSS'inde sınıf olan dize sınıf listesidir ('dugme kucuk ikincil')
+    if ayar.get('_siniflar') and all(k in ayar['_siniflar'] for k in s.split() if not re.fullmatch(r'\{\d+\}', k)):
+        return False
     if not s or not HARF.search(s) or len(s) < 2:
         return False
     if s in ayar.get('dokunma', []) or any(re.search(d, s) for d in ayar.get('dokunma_desen', [])):
         return False
+    if ' ' not in s and ('/' in s or ':' in s or '$' in s):
+        return False  # yol, anahtar ya da biçim dizesi: api/{0}, pin:{0}
     if KOD.search(re.sub(r'\{\d+\}', '', s)):
         return False
+    if s in ('Türkçe', 'English'):
+        return False  # dil düğmesinin etiketleri bilerek iki dilde
     if SINIF.fullmatch(s) and not TR.search(s) and ' ' not in s.strip('{}0123456789') or SINIF.fullmatch(s) and '-' in s or SQL.search(s) or s in ('use strict', 'use client'):
         return False
     if TR.search(s):
         return True
+    if re.search(r'\{\d+\}', s) and re.search(r'(?:^|[\s·])[a-z]{3,}\b', s):
+        return True  # yer tutuculu kısa parça: " · sonraki {0}"
     kelime = re.findall(r'[A-Za-z]+', s)
     if len(kelime) >= 2 and re.search(r'[A-Za-z] [A-Za-z]', s):
         return True
@@ -133,6 +145,10 @@ def sozluk_oku(yol):
 def tara(kok='.'):
     ayar = json.load(open(os.path.join(kok, 'ceviri.json'), encoding='utf-8'))
     sozluk = sozluk_oku(os.path.join(kok, ayar['sozluk']))
+    ayar['_siniflar'] = set()
+    for css in glob.glob(os.path.join(kok, '**/*.css'), recursive=True):
+        if 'node_modules' not in css:
+            ayar['_siniflar'] |= set(re.findall(r'\.([a-zA-Z][\w-]*)', open(css, encoding='utf-8').read()))
     anahtar = set(sozluk) | {k[7:] for k in sozluk if k.startswith('@parca:')}
     anahtar_kirp = {k.strip() for k in anahtar}
     bul = {}

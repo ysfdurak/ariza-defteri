@@ -52,12 +52,15 @@
     for (var i = 0; i < desenler.length; i++) {
       var m = desenler[i].re.exec(s);
       if (m) {
-        var d = {};
+        // Yer tutucuya gelen parça çevrilir; Türkçe harfli ama çevrilemeyen parça varsa bu desen sayılmaz
+        // (yoksa "{0}. {1}" gibi geniş desen eksik çeviriyi gizlerdi)
+        var d = {}, uygun = true;
         desenler[i].sira.forEach(function (n, j) {
-          var p = m[j + 1];
-          d[n] = Object.prototype.hasOwnProperty.call(tam, p.trim()) ? p.replace(p.trim(), tam[p.trim()]) : birimler(p);
+          var p = m[j + 1], y = cevirParcali(p.trim());
+          if (y == null && /[çğıöşüÇĞİÖŞÜ]/.test(p)) uygun = false;
+          d[n] = y == null ? birimler(p) : p.replace(p.trim(), y);
         });
-        return doldur(desenler[i].hedef, d);
+        if (uygun) return doldur(desenler[i].hedef, d);
       }
     }
     var r = s, degisti = false;
@@ -77,9 +80,25 @@
   }
   /** Tam, desen, " · " ile bölünmüş parçalar, sondaki (n)/%n eki, birimler; çevrilemeyen parça varsa null */
   function cevirParcali(s) {
-    var r = cevirMetin(s);
-    if (r != null) return r;
+    // Tam eşleşme önce; " · " ile bölünmüş metin desenden önce parça parça çevrilir
+    // (yoksa "{0}. vardiya" deseni "Ayşe Koç · 10101 · 1. vardiya"nın tamamını yutar)
+    if (Object.prototype.hasOwnProperty.call(tam, s)) return tam[s];
     if (dokunma(s)) return birimler(s);
+    if (s.indexOf(' · ') === -1 && s.indexOf('· ') !== 0) {
+      var r = cevirMetin(s);
+      if (r != null) return r;
+    }
+    // Küçük harfle başlayan ya da büyütülmüş biçim: "belge ya da eğitim eksik" ↔ "Belge ya da eğitim eksik"
+    var ilk = s.charAt(0), diger = ilk === ilk.toLocaleUpperCase('tr') ? ilk.toLocaleLowerCase('tr') : ilk.toLocaleUpperCase('tr');
+    if (diger !== ilk && s.indexOf(' · ') === -1) {
+      var v = cevirMetin(diger + s.slice(1));
+      if (v != null) return (ilk === diger.toLocaleUpperCase('tr') ? v.charAt(0).toUpperCase() : v.charAt(0).toLowerCase()) + v.slice(1);
+    }
+    // Sondaki nokta ve "; " ile birleşmiş liste cümlesi
+    if (/[^.]\.$/.test(s) && s.indexOf('; ') !== -1) {
+      var liste = s.slice(0, -1).split('; ').map(function (x) { return cevirParcali(x); });
+      if (liste.every(function (x) { return x != null; })) return liste.join('; ') + '.';
+    }
     if (s.indexOf(' · ') !== -1 || s.indexOf('· ') === 0) {
       var tamam = true;
       var p = s.split(/(\s?·\s)/).map(function (x) {
@@ -88,12 +107,19 @@
         if (y == null) { tamam = false; return x; }
         return x.replace(x.trim(), y);
       }).join('');
-      return tamam ? p : null;
+      if (tamam) return p;
+      return cevirMetin(s);
     }
     var ek = /^(.+?)(\s(?:\(\d+\)|%\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:dk|sa|sn)))$/.exec(s);
     if (ek) {
       var bas = cevirParcali(ek[1]);
       return bas == null ? null : bas + birimler(ek[2]);
+    }
+    // "Ad Soyad (Rol)": parantezin içi ve dışı ayrı çevrilir
+    var par = /^(.+?)\s\(([^()]+)\)$/.exec(s);
+    if (par) {
+      var dis = cevirParcali(par[1]), ici = cevirParcali(par[2]);
+      if (dis != null && ici != null) return dis + ' (' + ici + ')';
     }
     var b = birimler(s);
     if (b !== s && (dokunma(b) || /^[\d\s.,:%+\-–×/()]*(?:min|h|s|×)?[\d\s.,:%+\-–×/()]*(?:min|h|s|×)?$/.test(b))) return b;
