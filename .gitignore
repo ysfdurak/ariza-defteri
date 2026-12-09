@@ -9,3 +9,4 @@ data/
 *.log
 # Sürüm geçişi testinin fikstürleri (canlıdaki sürümün ürettiği veritabanı) depoda durur
 !tests/veri/surum-*.db
+__pycache__/

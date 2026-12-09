@@ -50,7 +50,7 @@ def ekipman(sayfa):
 
 def excel(sayfa):
     with sayfa.expect_download() as indirme:
-        sayfa.get_by_role("link", name="Excel'e aktar (son 30 gün)").click()
+        sayfa.get_by_role("link", name="Excel'e aktar (CSV, son 30 gün)").click()
     assert indirme.value.suggested_filename.endswith(".csv")
 
 
