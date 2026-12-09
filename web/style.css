@@ -142,3 +142,7 @@ tbody th { font-weight: 600; white-space: nowrap; }
 
 /* hidden özniteliği bileşen display kuralına ezilmesin (hata defteri: "CSS display, hidden özniteliğini ezdi") */
 [hidden] { display: none !important; }
+
+/* Dil düğmesi (ceviri.js) */
+.dil-dugmesi { font: inherit; font-size: 0.82rem; padding: 0.2rem 0.6rem; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.dil-dugmesi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

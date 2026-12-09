@@ -42,6 +42,21 @@ with sync_playwright() as p:
     assert "Failed to fetch" not in ileti and "TypeError" not in ileti, f"ham ağ hatası görünüyor: {ileti}"
     assert "bağlantı" in ileti.lower(), f"kullanıcıya ne yapacağı söylenmiyor: {ileti}"
     sayfa.close()
+    # İngilizce sürüm (Aralık 2026): ekranda çevrilmemiş metin kalmamalı; kaynak denetimi tools/ceviri/ceviri_kontrol.py
+    sayfa = tarayici.new_page(viewport={"width": 1280, "height": 900})
+    sayfa.on("pageerror", lambda e: hatalar.append(f"en: {e}"))
+    sayfa.goto(adres.rstrip("/") + "/?lang=en")
+    sayfa.wait_for_selector("#ekipman tr")
+    sayfa.wait_for_timeout(500)
+    eksik = sayfa.evaluate("ceviriEksik()")
+    assert not eksik, f"İngilizce ekranda çevrilmemiş metin: {eksik[:15]}"
+    assert sayfa.locator("#dil").inner_text() == "Türkçe"
+    sayfa.screenshot(path=str(cikti / "pano-en.png"), full_page=True)
+    # Çevirmen Türkçe kipte hiçbir şeye dokunmamalı
+    sayfa.goto(adres.rstrip("/") + "/?lang=tr")
+    sayfa.wait_for_selector("#ekipman tr")
+    assert sayfa.locator("#dil").inner_text() == "English" and "Canlı akış" in sayfa.inner_text("main")
+    sayfa.close()
     tarayici.close()
     if hatalar:
         print("\n".join(hatalar))

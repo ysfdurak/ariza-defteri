@@ -1,0 +1,18 @@
+{
+ "sozluk": "web/ceviri-en.js",
+ "kaynaklar": [
+  "web/app.js",
+  "web/index.html",
+  "server/app.js",
+  "server/servis.js",
+  "src/cekirdek/katalog.js",
+  "src/cekirdek/analiz.js"
+ ],
+ "dokunma": [
+  "Allow",
+  "Arıza Defteri"
+ ],
+ "dokunma_desen": [
+  "^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$"
+ ]
+}
