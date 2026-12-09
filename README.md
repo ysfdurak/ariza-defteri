@@ -18,6 +18,15 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.
 - **Gerçek kayıt:** Yazma anahtarı olan uygulama (Nabız) gerçek arıza bildirir ve kapatır. Sentetik ve gerçek kayıt `kaynak` alanıyla ayrılır.
 
+## Dil / Language
+Arayüz Türkçe ve İngilizce: sağ üstteki düğme ya da adreste `?lang=en`. The board is available in English: use the
+button at the top right or add `?lang=en` to the address.
+
+Metinler kaynakta Türkçe durur; `web/ceviri-en.js` sözlüğü ve `web/ceviri.js` çevirmeni ekrana giren her metni çevirir
+(sunucu iletileri, ekipman ve arıza adları dahil; kişi adları ve kodlar çevrilmez). Yeni bir metin eklenince
+`python3 tools/ceviri/ceviri_kontrol.py` (CI'da da koşar) İngilizcesi eksikse durdurur; tarayıcı duman testi
+İngilizce ekranda çevrilmemiş metin kalmadığını denetler. API alan adları ve CSV dışa aktarma Türkçe kalır.
+
 ## Yapı
 
 ```

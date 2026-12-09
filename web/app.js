@@ -14,6 +14,14 @@ if (location.hostname === 'ariza.ysfdurak.com') {
 // Güvenlik: sayfaya giden her metin textContent ile yazılır; innerHTML kullanılmaz.
 'use strict';
 
+// Dil düğmesi: İngilizcedeyken Türkçeye, Türkçedeyken İngilizceye geçer (çeviri: ceviri.js + ceviri-en.js)
+const dilDugmesi = document.getElementById('dil');
+if (dilDugmesi) {
+  dilDugmesi.textContent = window.DIL === 'en' ? 'Türkçe' : 'English';
+  dilDugmesi.lang = window.DIL === 'en' ? 'tr' : 'en';
+  dilDugmesi.addEventListener('click', () => window.dilDegistir(window.DIL === 'en' ? 'tr' : 'en'));
+}
+
 const $ = (id) => document.getElementById(id);
 
 /** Küçük DOM yardımcısı: el('li', { class: 'x' }, 'metin', çocukEleman) */
