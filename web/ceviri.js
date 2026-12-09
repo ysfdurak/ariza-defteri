@@ -37,7 +37,8 @@
         sira.push(+n);
         return '([\\s\\S]+?)';
       });
-      desenler.push({ re: new RegExp('^' + kalip + '$'), sira: sira, hedef: v, uzunluk: k.length });
+      // Tembel ve açgözlü iki biçim: "{0} {1}. adımda" hem "Forklift 3" hem "Konveyör hattı 2" için doğru bölünsün
+      desenler.push({ re: new RegExp('^' + kalip + '$'), re2: new RegExp('^' + kalip.split('([\\s\\S]+?)').join('([\\s\\S]+)') + '$'), sira: sira, re3: new RegExp('^' + kalip.split('([\\s\\S]+?)([\\s\\S]+?)').join('(\\S+)([\\s\\S]+?)') + '$'), son: (/\{(\d+)\}[.!?]?$/.exec(k) || [])[1], hedef: v, uzunluk: k.length });
     } else tam[k] = v;
   });
   desenler.sort(function (a, b) { return b.uzunluk - a.uzunluk; });
@@ -50,17 +51,23 @@
   function cevirMetin(s) {
     if (Object.prototype.hasOwnProperty.call(tam, s)) return tam[s];
     for (var i = 0; i < desenler.length; i++) {
-      var m = desenler[i].re.exec(s);
+      // üçüncü biçim: yan yana iki yer tutucuda ("{1}{2}") ilki boşluksuz sayıdır ("4.3" + " (%37 az)")
+      for (var ri = 0; ri < 3; ri++) {
+      var m = [desenler[i].re, desenler[i].re2, desenler[i].re3][ri].exec(s);
       if (m) {
         // Yer tutucuya gelen parça çevrilir; Türkçe harfli ama çevrilemeyen parça varsa bu desen sayılmaz
         // (yoksa "{0}. {1}" gibi geniş desen eksik çeviriyi gizlerdi)
         var d = {}, uygun = true;
         desenler[i].sira.forEach(function (n, j) {
           var p = m[j + 1], y = cevirParcali(p.trim());
-          if (y == null && /[çğıöşüÇĞİÖŞÜ]/.test(p)) uygun = false;
+          // Türkçe harfli ya da kelime içeren çevrilemeyen parça, ya da cümle sınırı taşıyan parça deseni geçersiz kılar
+          if (y == null && (/[çğıöşüÇĞİÖŞÜ]/.test(p) || /[a-z]{2,}/.test(p.replace(/\b(?:dk|sa|sn|kez)\b/g, ''))) && !dokunma(p.trim())) uygun = false;
+          // Cümle sınırı yalnız anahtarın sonundaki yer tutucuda olabilir ("... döngüsü). {4}"); başta ya da ortada ise yanlış bölünmedir
+          if (/[.!?]\s+[A-ZÇĞİÖŞÜ]/.test(p) && String(n) !== desenler[i].son) uygun = false;
           d[n] = y == null ? birimler(p) : p.replace(p.trim(), y);
         });
         if (uygun) return doldur(desenler[i].hedef, d);
+      }
       }
     }
     var r = s, degisti = false;
@@ -79,12 +86,21 @@
       .replace(/(\d+) kez\b/g, '$1×').replace(/%\s?(\d+(?:[.,]\d+)?)/g, '$1%');
   }
   /** Tam, desen, " · " ile bölünmüş parçalar, sondaki (n)/%n eki, birimler; çevrilemeyen parça varsa null */
+  var bellek = new Map();
+  /** Sonuç önbellekli: cümle öbekleri ve iç içe bölme aynı parçayı defalarca dener (önbelleksiz üstel büyür) */
   function cevirParcali(s) {
+    if (bellek.has(s)) return bellek.get(s);
+    var r = cevirParcali0(s);
+    if (bellek.size > 5000) bellek.clear();
+    bellek.set(s, r);
+    return r;
+  }
+  function cevirParcali0(s) {
     // Tam eşleşme önce; " · " ile bölünmüş metin desenden önce parça parça çevrilir
     // (yoksa "{0}. vardiya" deseni "Ayşe Koç · 10101 · 1. vardiya"nın tamamını yutar)
     if (Object.prototype.hasOwnProperty.call(tam, s)) return tam[s];
     if (dokunma(s)) return birimler(s);
-    if (s.indexOf(' · ') === -1 && s.indexOf('· ') !== 0) {
+    if (s.indexOf(' ·') === -1 && s.indexOf('· ') !== 0) {
       var r = cevirMetin(s);
       if (r != null) return r;
     }
@@ -99,10 +115,10 @@
       var liste = s.slice(0, -1).split('; ').map(function (x) { return cevirParcali(x); });
       if (liste.every(function (x) { return x != null; })) return liste.join('; ') + '.';
     }
-    if (s.indexOf(' · ') !== -1 || s.indexOf('· ') === 0) {
+    if (s.indexOf(' ·') !== -1 || s.indexOf('· ') === 0) {
       var tamam = true;
-      var p = s.split(/(\s?·\s)/).map(function (x) {
-        if (!x.trim() || /^\s?·\s$/.test(x)) return x;
+      var p = s.split(/(\s?·(?:\s|$))/).map(function (x) {
+        if (!x.trim() || /^\s?·\s?$/.test(x)) return x;
         var y = cevirParcali(x.trim());
         if (y == null) { tamam = false; return x; }
         return x.replace(x.trim(), y);
@@ -110,10 +126,44 @@
       if (tamam) return p;
       return cevirMetin(s);
     }
-    var ek = /^(.+?)(\s(?:\(\d+\)|%\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:dk|sa|sn)))$/.exec(s);
+    var ek = /^(.+?)(\s(?:\(\d+\)|%\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?(?:\s?(?:dk|sa|sn))?))$/.exec(s);
     if (ek) {
       var bas = cevirParcali(ek[1]);
-      return bas == null ? null : bas + birimler(ek[2]);
+      if (bas != null) return bas + birimler(ek[2]);
+    }
+    // Virgülle sıralanmış liste ("Serkan Aydın 3, Emre Çelik 1"): her öğe çevrilebiliyorsa
+    if (s.indexOf(', ') !== -1 || s.indexOf(' ve ') !== -1) {
+      var ayr = s.split(/(, | ve )/);
+      var oge = ayr.map(function (x, k) { return k % 2 ? (x === ' ve ' ? ' and ' : x) : cevirParcali(x); });
+      if (oge.every(function (x) { return x != null; })) return oge.join('');
+    }
+    // Başta ayırıcı (", 2 türde ...", "; emniyet ..."): ayırıcı korunur, kalanı çevrilir
+    var bas2 = /^([,;]\s)(.+)$/.exec(s);
+    if (bas2) {
+      var kal = cevirParcali(bas2[2]);
+      if (kal != null) return bas2[1] + kal;
+    }
+    // Birden çok cümle: en uzun çevrilebilen cümle öbekleri soldan sağa (bir sözlük anahtarı iki cümle olabilir)
+    var cumle = s.split(/(?<=[.!?])\s+(?=[A-ZÇĞİÖŞÜ0-9"(])/);
+    if (cumle.length > 1) {
+      var sonuc = [], i = 0;
+      while (i < cumle.length) {
+        var bulundu = null, j;
+        for (j = cumle.length; j > i; j--) {
+          if (j - i === cumle.length) continue;  // bütünü zaten denendi
+          bulundu = cevirParcali(cumle.slice(i, j).join(' '));
+          if (bulundu != null) break;
+        }
+        if (bulundu == null) { sonuc = null; break; }
+        sonuc.push(bulundu); i = j;
+      }
+      if (sonuc) return sonuc.join(' ');
+    }
+    // "Etiket: değer" (grafik ipucu, özet satırı): iki yan ayrı çevrilir
+    var iki = /^([^:]{1,40}):\s(.+)$/.exec(s);
+    if (iki) {
+      var sol = cevirParcali(iki[1]), sag = cevirParcali(iki[2]);
+      if (sol != null && sag != null) return sol + ': ' + sag;
     }
     // "Ad Soyad (Rol)": parantezin içi ve dışı ayrı çevrilir
     var par = /^(.+?)\s\(([^()]+)\)$/.exec(s);
