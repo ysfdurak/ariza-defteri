@@ -132,7 +132,10 @@ async function yukle() {
     pareto(veri.pareto30, veri.kayiplar30);
     ekipman(veri.ekipmanlar30);
   } catch (err) {
-    $('hata').textContent = `Veri alınamadı: ${err.message}. Bir dakika içinde yeniden denenecek.`;
+    // Bağlantı koptuysa (fetch TypeError) tarayıcının ham iletisi gösterilmez (hata defteri: "bağlantı kopunca ham hata kalmaz")
+    $('hata').textContent = err instanceof TypeError
+      ? 'Sunucuya ulaşılamadı: bağlantınızı kontrol edin. Pano bir dakika içinde kendiliğinden yeniden denenecek.'
+      : `Veri alınamadı: ${err.message} Bir dakika içinde yeniden denenecek.`;
     $('hata').classList.remove('gizli');
   }
 }
