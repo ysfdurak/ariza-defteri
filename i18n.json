@@ -1,0 +1,36 @@
+{
+ "kaynaklar": [
+  "web/app.js",
+  "server/app.js",
+  "server/servis.js",
+  "src/cekirdek/katalog.js",
+  "src/cekirdek/analiz.js"
+ ],
+ "sunucu_kaynaklar": [
+  "server/app.js",
+  "server/servis.js",
+  "src/cekirdek/katalog.js",
+  "src/cekirdek/analiz.js"
+ ],
+ "html": [
+  "web/index.html"
+ ],
+ "css": [
+  "web/style.css"
+ ],
+ "katalog": "web/i18n-en.js",
+ "haric_cagri": [],
+ "dokunma": [
+  "Allow",
+  "Arıza Defteri"
+ ],
+ "dokunma_desen": [
+  "^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$"
+ ],
+ "turkce_izin": [
+  "Yıldız Ev",
+  "Yaşam",
+  "konveyör",
+  "Arıza Defteri"
+ ]
+}

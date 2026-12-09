@@ -1,4 +1,5 @@
 // Servis katmanı: web kapısı (/v1) ve MCP kapısı (/mcp) aynı fonksiyonları çağırır. Kural burada, kapılarda değil.
+import './i18n.js';
 import { EKIPMANLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
 import { anaVeriler, bulgular, cozenDagilimi, ekipmanOzeti, kayipDagilimi, kayitGorunumu, pareto } from '../src/cekirdek/analiz.js';
 import { bakimDurumu, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
@@ -19,35 +20,35 @@ const METIN_SINIRI = 300;
 const donem = (v, varsayilan) => {
   if (v == null || v === '') return varsayilan;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 1100) throw new KuralHatasi('Dönem 1 ile 1100 gün arasında bir tam sayı olmalı.');
+  if (!Number.isInteger(n) || n < 1 || n > 1100) throw new KuralHatasi(__('Dönem 1 ile 1100 gün arasında bir tam sayı olmalı.'));
   return n;
 };
 
 /** Kullanıcı metni: tür, uzunluk, kontrol karakteri denetimi. */
 function metin(v, ad, { zorunlu = false } = {}) {
   if (v == null || v === '') {
-    if (zorunlu) throw new KuralHatasi(`${ad} gerekli.`);
+    if (zorunlu) throw new KuralHatasi(__('{0} gerekli.', [ad]));
     return null;
   }
-  if (typeof v !== 'string') throw new KuralHatasi(`${ad} metin olmalı.`);
+  if (typeof v !== 'string') throw new KuralHatasi(__('{0} metin olmalı.', [ad]));
   const t = v.trim();
-  if (t.length > METIN_SINIRI) throw new KuralHatasi(`${ad} en fazla ${METIN_SINIRI} karakter olabilir.`);
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(`${ad} geçersiz karakter içeriyor.`);
+  if (t.length > METIN_SINIRI) throw new KuralHatasi(__('{0} en fazla {1} karakter olabilir.', [ad, METIN_SINIRI]));
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(__('{0} geçersiz karakter içeriyor.', [ad]));
   return t || null;
 }
 
 function zamanOku(v, ad, simdi) {
   if (v == null || v === '') return simdi;
   const ms = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN;
-  if (!Number.isFinite(ms)) throw new KuralHatasi(`${ad} ISO 8601 biçiminde ve saat dilimiyle olmalı (ör. 2026-11-24T14:05:00+03:00).`);
-  if (ms > simdi + 5 * 60_000) throw new KuralHatasi(`${ad} gelecekte olamaz.`);
-  if (ms < simdi - 7 * GUN_MS) throw new KuralHatasi(`${ad} en fazla 7 gün geriye girilebilir.`);
+  if (!Number.isFinite(ms)) throw new KuralHatasi(__('{0} ISO 8601 biçiminde ve saat dilimiyle olmalı (ör. 2026-11-24T14:05:00+03:00).', [ad]));
+  if (ms > simdi + 5 * 60_000) throw new KuralHatasi(__('{0} gelecekte olamaz.', [ad]));
+  if (ms < simdi - 7 * GUN_MS) throw new KuralHatasi(__('{0} en fazla 7 gün geriye girilebilir.', [ad]));
   return ms;
 }
 
 const kisiKodu = (v, ad, zorunlu) => {
   const k = metin(v, ad, { zorunlu });
-  if (k && !kisiBul(k)) throw new KuralHatasi(`${ad} tanınmıyor: kişi kodu olmalı (ör. K-MKAYA). Liste: /v1/ana-veriler`);
+  if (k && !kisiBul(k)) throw new KuralHatasi(__('{0} tanınmıyor: kişi kodu olmalı (ör. K-MKAYA). Liste: /v1/ana-veriler', [ad]));
   return k;
 };
 
@@ -74,7 +75,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         bugun: bugun(),
         sonUretim: (() => { const u = store.sonUretim(); return u && { ...u, zaman: isoTr(u.zaman) }; })(),
         kayitlar: { gorunur: s.gorunur ?? 0, gercek: s.gercek ?? 0, ilkGun: s.ilkGun },
-        not: 'Veri sentetiktir (kaynak=sentetik). Üretici ertesi günü önceden yazar; API yalnız saati gelmiş kayıtları gösterir, bitişi gelmemiş arıza açık görünür.',
+        not: __('Veri sentetiktir (kaynak=sentetik). Üretici ertesi günü önceden yazar; API yalnız saati gelmiş kayıtları gösterir, bitişi gelmemiş arıza açık görünür.'),
       };
     },
 
@@ -89,27 +90,27 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     arizalar(q = {}) {
       const f = { simdi: simdi() };
       if (q.bas || q.bit) {
-        if (q.bas && !gecerliGun(q.bas)) throw new KuralHatasi('bas YYYY-AA-GG biçiminde olmalı.');
-        if (q.bit && !gecerliGun(q.bit)) throw new KuralHatasi('bit YYYY-AA-GG biçiminde olmalı.');
+        if (q.bas && !gecerliGun(q.bas)) throw new KuralHatasi(__('bas YYYY-AA-GG biçiminde olmalı.'));
+        if (q.bit && !gecerliGun(q.bit)) throw new KuralHatasi(__('bit YYYY-AA-GG biçiminde olmalı.'));
         if (q.bas) f.bas = anMs(q.bas);
         if (q.bit) f.bit = anMs(gunEkle(q.bit, 1));
       } else {
         f.bas = anMs(gunEkle(bugun(), -(donem(q.gun, 7) - 1)));
       }
-      if (q.ekipman) { if (!ekipmanBul(q.ekipman)) throw new KuralHatasi('Ekipman kodu tanınmıyor.'); f.ekipman = q.ekipman; }
-      if (q.tur) { if (!turBul(q.tur)) throw new KuralHatasi('Arıza türü kodu tanınmıyor.'); f.tur = q.tur; }
-      if (q.kaynak) { if (!['sentetik', 'gercek'].includes(q.kaynak)) throw new KuralHatasi('kaynak sentetik ya da gercek olmalı.'); f.kaynak = q.kaynak; }
+      if (q.ekipman) { if (!ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.')); f.ekipman = q.ekipman; }
+      if (q.tur) { if (!turBul(q.tur)) throw new KuralHatasi(__('Arıza türü kodu tanınmıyor.')); f.tur = q.tur; }
+      if (q.kaynak) { if (!['sentetik', 'gercek'].includes(q.kaynak)) throw new KuralHatasi(__('kaynak sentetik ya da gercek olmalı.')); f.kaynak = q.kaynak; }
       if (q.acik === true || q.acik === '1' || q.acik === 'true') f.acik = true;
       const limit = q.limit == null || q.limit === '' ? 200 : Number(q.limit);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new KuralHatasi('limit 1 ile 2000 arasında olmalı.');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new KuralHatasi(__('limit 1 ile 2000 arasında olmalı.'));
       f.limit = limit;
       return { kayitlar: store.kayitlar(f).map(kayitGorunumu) };
     },
 
     ariza(id) {
-      if (typeof id !== 'string' || !/^[SG]-\d{8}-[0-9a-f]{3,8}$/.test(id)) throw new KuralHatasi('Kayıt kimliği geçersiz.');
+      if (typeof id !== 'string' || !/^[SG]-\d{8}-[0-9a-f]{3,8}$/.test(id)) throw new KuralHatasi(__('Kayıt kimliği geçersiz.'));
       const k = store.kayitBul(id, simdi());
-      if (!k) throw new KuralHatasi('Kayıt bulunamadı.', { durum: 404, kod: 'yok' });
+      if (!k) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
       return kayitGorunumu(k);
     },
 
@@ -125,7 +126,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const yuzde = (x) => (x == null ? null : Math.round(x * 1000) / 10);
       return {
         donemGun: o.donemGun,
-        basliklar: ['Kod', 'Ekipman', 'Tip', 'Bölge', 'Dönem (gün)', 'Arıza sayısı', 'Diğer kayıp', 'Açık kayıt', 'Duruş (dk)', 'MTTR (dk)', 'MTBF (saat)', 'Kullanılabilirlik (%)', 'En sık arıza', 'En sık adet', 'Son bakım', 'Sonraki plan', 'Bakım gecikmede', 'Gecikme (gün)'],
+        basliklar: [__('Kod'), __('Ekipman'), __('Tip'), __('Bölge'), __('Dönem (gün)'), __('Arıza sayısı'), __('Diğer kayıp'), __('Açık kayıt'), __('Duruş (dk)'), 'MTTR (dk)', 'MTBF (saat)', __('Kullanılabilirlik (%)'), __('En sık arıza'), __('En sık adet'), __('Son bakım'), __('Sonraki plan'), __('Bakım gecikmede'), __('Gecikme (gün)')],
         satirlar: o.ekipmanlar.map((e) => [e.kod, e.ad, e.tipAd, e.bolge, o.donemGun, e.arizaSayisi, e.digerKayipSayisi, e.acik, e.durusDk, e.mttrDk, e.mtbfSaat, yuzde(e.kullanilabilirlik),
           e.enSikTur?.ad ?? '', e.enSikTur?.adet ?? '', e.bakim.sonBakim ?? '', e.bakim.sonrakiPlan ?? '', e.bakim.gecikmede ?? false, e.bakim.gecikmeGun ?? '']),
       };
@@ -133,7 +134,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
 
     ekipmanDetayi(kod, q = {}) {
       const e = ekipmanBul(kod);
-      if (!e) throw new KuralHatasi('Ekipman kodu tanınmıyor.', { durum: 404, kod: 'yok' });
+      if (!e) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'), { durum: 404, kod: 'yok' });
       const n = donem(q.gun, 30);
       const k = donemKayitlari(n);
       return {
@@ -160,7 +161,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
      */
     uretim(q = {}) {
       const n = donem(q.gun, 30);
-      if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi('Ekipman kodu tanınmıyor.');
+      if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
       const an = simdi();
       const bitti = (gun, v) => anMs(gun, VARDIYALAR.find((x) => x.no === v).bitSaat) <= an;
       const satirlar = store.vardiyaUretimi({ bas: gunEkle(bugun(), -(n - 1)), bit: bugun(), ekipman: q.ekipman || undefined }, bitti);
@@ -213,10 +214,10 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const an = simdi();
       const ekipman = metin(g.ekipman, 'ekipman', { zorunlu: true });
       const e = ekipmanBul(ekipman);
-      if (!e) throw new KuralHatasi('Ekipman kodu tanınmıyor. Liste: /v1/ana-veriler');
+      if (!e) throw new KuralHatasi(__('Ekipman kodu tanınmıyor. Liste: /v1/ana-veriler'));
       const turKod = metin(g.tur, 'tur', { zorunlu: true });
       const t = turBul(turKod);
-      if (!t || (t.tip && t.tip !== e.tip) || (!t.tip && turKod !== planliKod(e.tip))) throw new KuralHatasi('Arıza türü bu ekipman tipine ait değil.');
+      if (!t || (t.tip && t.tip !== e.tip) || (!t.tip && turKod !== planliKod(e.tip))) throw new KuralHatasi(__('Arıza türü bu ekipman tipine ait değil.'));
       const baslangic = zamanOku(g.baslangic, 'baslangic', an);
       const gun = istanbulGunu(baslangic);
       const saat = istanbulSaati(baslangic);
@@ -229,15 +230,15 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     arizaKapat(id, g = {}) {
-      if (typeof id !== 'string' || !/^G-\d{8}-[0-9a-f]{8}$/.test(id)) throw new KuralHatasi('Yalnız gerçek (G-) kayıtlar kapatılabilir.');
+      if (typeof id !== 'string' || !/^G-\d{8}-[0-9a-f]{8}$/.test(id)) throw new KuralHatasi(__('Yalnız gerçek (G-) kayıtlar kapatılabilir.'));
       const an = simdi();
       const bitis = zamanOku(g.bitis, 'bitis', an);
       const cozen = kisiKodu(g.cozen, 'cozen', true);
       const islem = metin(g.islem, 'islem', { zorunlu: true });
       const mevcut = store.kayitBul(id, an);
-      if (!mevcut) throw new KuralHatasi('Kayıt bulunamadı.', { durum: 404, kod: 'yok' });
-      if (mevcut.bitis != null) throw new KuralHatasi('Kayıt zaten kapalı.', { durum: 409, kod: 'kapali' });
-      if (bitis < mevcut.baslangic) throw new KuralHatasi('Bitiş, başlangıçtan önce olamaz.');
+      if (!mevcut) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
+      if (mevcut.bitis != null) throw new KuralHatasi(__('Kayıt zaten kapalı.'), { durum: 409, kod: 'kapali' });
+      if (bitis < mevcut.baslangic) throw new KuralHatasi(__('Bitiş, başlangıçtan önce olamaz.'));
       store.gercekKapat(id, { bitis, cozen, islem });
       panoOnbellek.anahtar = null;
       return this.ariza(id);

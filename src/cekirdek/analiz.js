@@ -9,6 +9,7 @@
 // duruş da değildir (OEE'nin performans ve kalite oranındadır). Planlı bakım planlı süreden düşülür.
 // Önceden kayıp türü ayrılmıyordu: 90 günlük veride 19 arızaya 41 küçük duruş eklenince MTBF üçte birine iniyordu
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
+import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, turBul } from './katalog.js';
 import { bakimDurumu } from './uretici.js';
 import { haftaGunu, isoTr } from './zaman.js';
@@ -128,7 +129,7 @@ export function cozenDagilimi(kayitlar) {
   }).sort((a, b) => b.enBuyukPay - a.enBuyukPay);
 }
 
-const GUN_ADLARI = ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'];
+const GUN_ADLARI = [__n('pazar'), __n('pazartesi'), __n('salı'), __n('çarşamba'), __n('perşembe'), __n('cuma'), __n('cumartesi')];
 
 /** Binom kuyruğu: P(X ≥ k), X ~ Bin(n, p). Küçük n için doğrudan toplam yeterli. */
 export function binomKuyruk(k, n, p) {
@@ -176,7 +177,7 @@ export function bulgular(kayitlar, bugun) {
     if (enIyi) {
       sonuc.push({
         tur: 'tekrarlayan_gun', onem: 'yuksek', ekipman: g.ekipman, arizaTuru: g.tur, haftaGunu: enIyi.gun,
-        metin: `${ekipmanBul(g.ekipman)?.ad}: "${turBul(g.tur)?.ad}" arızalarının ${enIyi.adet}/${g.toplam} tanesi ${GUN_ADLARI[enIyi.gun]} günü (beklenen yaklaşık ${Math.round(enIyi.beklenen)}). Bu güne özgü bir neden aranmalı.`,
+        metin: __('{0}: "{1}" arızalarının {2}/{3} tanesi {4} günü (beklenen yaklaşık {5}). Bu güne özgü bir neden aranmalı.', [ekipmanBul(g.ekipman)?.ad, turBul(g.tur)?.ad, enIyi.adet, g.toplam, GUN_ADLARI[enIyi.gun], Math.round(enIyi.beklenen)]),
       });
     }
   }
@@ -185,13 +186,13 @@ export function bulgular(kayitlar, bugun) {
       const k = c.kisiler[0];
       sonuc.push({
         tur: 'tek_kisi', onem: 'yuksek', tip: c.tip, kisi: k.kod,
-        metin: `${c.tipAd} onarımlarında en büyük pay tek kişide: ${k.ad} (%${Math.round(k.pay * 100)}). Bu kişi izne çıktığında ya da ayrıldığında ekipman uzun süre durabilir; yedek kişi yetiştirilmeli.`,
+        metin: __('{0} onarımlarında en büyük pay tek kişide: {1} (%{2}). Bu kişi izne çıktığında ya da ayrıldığında ekipman uzun süre durabilir; yedek kişi yetiştirilmeli.', [c.tipAd, k.ad, Math.round(k.pay * 100)]),
       });
     }
   }
   for (const e of EKIPMANLAR) {
     const b = bakimDurumu(e, bugun);
-    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, metin: `${e.ad}: planlı bakım ${b.gecikmeGun} gündür gecikmede (plan: ${b.sonrakiPlan}).` });
+    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, b.sonrakiPlan]) });
   }
   const sira = { tekrarlayan_gun: 0, tek_kisi: 1, geciken_bakim: 2 };
   return sonuc.sort((a, b) => sira[a.tur] - sira[b.tur]);

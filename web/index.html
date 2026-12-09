@@ -9,8 +9,8 @@
   <meta name="description" content="Depo ekipmanı için ortak arıza kayıt servisi: canlı akış, Pareto, MTBF/MTTR, kim çözüyor. Veri sentetiktir.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script src="ceviri-en.js"></script>
-  <script src="ceviri.js"></script>
+  <script src="i18n-en.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -18,11 +18,11 @@
     <div class="sarmal ust-ic">
       <div>
         <h1>Arıza Defteri</h1>
-        <p class="alt">Yıldız Ev &amp; Yaşam deposu · forklift, reach truck, konveyör, sorter ve streç makinesi arızaları</p>
+        <p data-i18n class="alt">Yıldız Ev &amp; Yaşam deposu · forklift, reach truck, konveyör, sorter ve streç makinesi arızaları</p>
       </div>
       <div class="ust-sag">
-        <span class="rozet canli"><span class="nokta"></span>Sentetik veri · canlı</span>
-        <span class="guncel" id="guncel">Yükleniyor…</span>
+        <span class="rozet canli"><span class="nokta"></span><span data-i18n>Sentetik veri · canlı</span></span>
+        <span data-i18n class="guncel" id="guncel">Yükleniyor…</span>
         <button type="button" class="dil-dugmesi" id="dil" lang="en" translate="no">English</button>
       </div>
     </div>
@@ -31,50 +31,50 @@
   <main class="sarmal">
     <p class="hata gizli" id="hata" role="alert"></p>
 
-    <section class="kpiler" aria-label="Özet göstergeler">
-      <div class="kpi"><span class="kpi-ad">Son 24 saat arıza</span><strong id="k-adet">–</strong><span class="kpi-not" id="k-adet-not">planlı bakım hariç</span></div>
-      <div class="kpi"><span class="kpi-ad">Şu an açık</span><strong id="k-acik">–</strong><span class="kpi-not">onarımı süren</span></div>
-      <div class="kpi"><span class="kpi-ad">Son 24 saat duruş</span><strong id="k-durus">–</strong><span class="kpi-not" id="k-durus-not">kapanan arızalar</span></div>
-      <div class="kpi"><span class="kpi-ad">Kullanılabilirlik</span><strong id="k-kul">–</strong><span class="kpi-not">son 30 gün, ekipman ortalaması</span></div>
+    <section data-i18n-attr="aria-label" class="kpiler" aria-label="Özet göstergeler">
+      <div class="kpi"><span data-i18n class="kpi-ad">Son 24 saat arıza</span><strong id="k-adet">–</strong><span data-i18n class="kpi-not" id="k-adet-not">planlı bakım hariç</span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad">Şu an açık</span><strong id="k-acik">–</strong><span data-i18n class="kpi-not">onarımı süren</span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad">Son 24 saat duruş</span><strong id="k-durus">–</strong><span data-i18n class="kpi-not" id="k-durus-not">kapanan arızalar</span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad">Kullanılabilirlik</span><strong id="k-kul">–</strong><span data-i18n class="kpi-not">son 30 gün, ekipman ortalaması</span></div>
     </section>
 
     <div class="izgara">
       <section class="kart" aria-labelledby="b-akis">
-        <h2 id="b-akis">Canlı akış</h2>
-        <p class="aciklama">Son kayıtlar. Gelecek saatlerin kaydı önceden yazılı ama saati gelmeden görünmez.</p>
-        <ol class="akis" id="akis" tabindex="0" aria-label="Canlı akış: son arıza ve bakım kayıtları"></ol>
+        <h2 data-i18n id="b-akis">Canlı akış</h2>
+        <p data-i18n class="aciklama">Son kayıtlar. Gelecek saatlerin kaydı önceden yazılı ama saati gelmeden görünmez.</p>
+        <ol data-i18n-attr="aria-label" class="akis" id="akis" tabindex="0" aria-label="Canlı akış: son arıza ve bakım kayıtları"></ol>
       </section>
 
       <div class="yan">
         <section class="kart" aria-labelledby="b-bulgu">
-          <h2 id="b-bulgu">Dikkat çekenler</h2>
-          <p class="aciklama">Son 180 günün verisinden kurallarla çıkarıldı.</p>
+          <h2 data-i18n id="b-bulgu">Dikkat çekenler</h2>
+          <p data-i18n class="aciklama">Son 180 günün verisinden kurallarla çıkarıldı.</p>
           <ul class="bulgular" id="bulgular"></ul>
         </section>
 
         <section class="kart" aria-labelledby="b-kim">
-          <h2 id="b-kim">Kim çözüyor</h2>
-          <p class="aciklama">Ekipman tipine göre teknisyen payı, son 180 gün. Operatörün kendi giderdiği basit duruşlar hariç.</p>
+          <h2 data-i18n id="b-kim">Kim çözüyor</h2>
+          <p data-i18n class="aciklama">Ekipman tipine göre teknisyen payı, son 180 gün. Operatörün kendi giderdiği basit duruşlar hariç.</p>
           <ul class="kimler" id="kimler"></ul>
         </section>
       </div>
     </div>
 
     <section class="kart" aria-labelledby="b-pareto">
-      <h2 id="b-pareto">Pareto · son 30 gün</h2>
-      <p class="aciklama">Arıza türleri toplam duruş süresine göre. Sağdaki yüzde kümülatif paydır.</p>
+      <h2 data-i18n id="b-pareto">Pareto · son 30 gün</h2>
+      <p data-i18n class="aciklama">Arıza türleri toplam duruş süresine göre. Sağdaki yüzde kümülatif paydır.</p>
       <ol class="pareto" id="pareto"></ol>
-      <div class="kayiplar" id="kayiplar" aria-label="6 büyük kayıp"></div>
+      <div data-i18n-attr="aria-label" class="kayiplar" id="kayiplar" aria-label="6 büyük kayıp"></div>
     </section>
 
     <section class="kart" aria-labelledby="b-ekipman">
-      <h2 id="b-ekipman">Ekipman · son 30 gün</h2>
-      <p class="aciklama"><a href="/v1/disa/ozet.csv?gun=30" download>Excel'e aktar (CSV, son 30 gün)</a></p>
-      <p class="aciklama">MTTR: arızaların ortalama onarım süresi. MTBF: arızalar arası ortalama çalışma süresi. Yalnız arıza sayılır: küçük duruş, ayar, hız ve kalite kayıpları ayrı gösterilir. Duruşa arıza, ayar, küçük duruş ve başlangıç girer. Planlı bakım arıza sayılmaz.</p>
+      <h2 data-i18n id="b-ekipman">Ekipman · son 30 gün</h2>
+      <p class="aciklama"><a data-i18n href="/v1/disa/ozet.csv?gun=30" download>Excel'e aktar (CSV, son 30 gün)</a></p>
+      <p data-i18n class="aciklama">MTTR: arızaların ortalama onarım süresi. MTBF: arızalar arası ortalama çalışma süresi. Yalnız arıza sayılır: küçük duruş, ayar, hız ve kalite kayıpları ayrı gösterilir. Duruşa arıza, ayar, küçük duruş ve başlangıç girer. Planlı bakım arıza sayılmaz.</p>
       <div class="tablo-kap" tabindex="0" role="region" aria-labelledby="b-ekipman">
         <table>
           <thead>
-            <tr><th scope="col">Ekipman</th><th scope="col" class="sag">Arıza</th><th scope="col" class="sag">Duruş</th><th scope="col" class="sag">MTTR</th><th scope="col" class="sag">MTBF</th><th scope="col" class="sag">Kullanılabilirlik</th><th scope="col">En sık</th><th scope="col">Bakım</th></tr>
+            <tr><th data-i18n scope="col">Ekipman</th><th data-i18n scope="col" class="sag">Arıza</th><th data-i18n scope="col" class="sag">Duruş</th><th scope="col" class="sag">MTTR</th><th scope="col" class="sag">MTBF</th><th data-i18n scope="col" class="sag">Kullanılabilirlik</th><th data-i18n scope="col">En sık</th><th data-i18n scope="col">Bakım</th></tr>
           </thead>
           <tbody id="ekipman"></tbody>
         </table>
@@ -83,9 +83,9 @@
   </main>
 
   <footer class="sarmal alt-bilgi">
-    <p><strong>Veri sentetiktir.</strong> Her gün kurallı ve hikâyeli desenlerle üretilir: yaşlanan ekipman sık bozulur, bakımı geciken daha da sık, bir reach truck'ın tekrarlayan sorunu, tek kişiye bağlı bir ekipman. Desenleri bulmak bu panonun işi.</p>
+    <p><strong data-i18n>Veri sentetiktir.</strong> <span data-i18n>Her gün kurallı ve hikâyeli desenlerle üretilir: yaşlanan ekipman sık bozulur, bakımı geciken daha da sık, bir reach truck'ın tekrarlayan sorunu, tek kişiye bağlı bir ekipman. Desenleri bulmak bu panonun işi.</span></p>
     <p>API: <a href="/v1/durum">/v1/durum</a> · <a href="/v1/arizalar?gun=1">/v1/arizalar</a> · <a href="/v1/ozet">/v1/ozet</a> · <a href="/v1/disa/ozet.csv">/v1/disa/ozet.csv</a> · <a href="/v1/cozenler">/v1/cozenler</a> · <a href="/v1/bulgular">/v1/bulgular</a> · <a href="/v1/ana-veriler">/v1/ana-veriler</a></p>
-    <p>Kaynak kodu: <a href="https://github.com/ysfdurak/ariza-defteri" rel="noopener">github.com/ysfdurak/ariza-defteri</a> · PolyForm Shield 1.0.0 · <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> · <a id="gizlilik-baglanti" href="https://ysfdurak.com/tr/gizlilik/" rel="noopener" hidden>Gizlilik</a></p>
+    <p><span data-i18n>Kaynak kodu:</span> <a href="https://github.com/ysfdurak/ariza-defteri" rel="noopener">github.com/ysfdurak/ariza-defteri</a> <span data-i18n>· PolyForm Shield 1.0.0 ·</span> <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> · <a data-i18n id="gizlilik-baglanti" href="https://ysfdurak.com/tr/gizlilik/" rel="noopener" hidden>Gizlilik</a></p>
   </footer>
 </body>
 </html>

@@ -32,7 +32,10 @@ function el(etiket, ozellik = {}, ...cocuklar) {
     if (k === 'class') e.className = v;
     else e.setAttribute(k, String(v));
   }
-  for (const c of cocuklar.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  // Sunucudan gelen değer (ekipman, arıza türü adı, sunucu cümlesi) İngilizcede __d() ile katalogdan çevrilir;
+  // kullanıcının yazdığı açıklama translate="no" öğede durur ve çevrilmez.
+  const cevir = ozellik.translate === 'no' ? String : (x) => window.__d(String(x));
+  for (const c of cocuklar.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(cevir(c)));
   return e;
 }
 
@@ -42,16 +45,21 @@ const gunTR = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Euro
 const akisZamani = (iso) => {
   if (!iso) return '';
   const g = iso.slice(0, 10), s = saat(iso);
-  if (g === gunTR(Date.now())) return `Bugün ${s}`;
-  if (g === gunTR(Date.now() - 864e5)) return `Dün ${s}`;
+  if (g === gunTR(Date.now())) return __('Bugün {0}', [s]);
+  if (g === gunTR(Date.now() - 864e5)) return __('Dün {0}', [s]);
   return `${g.slice(8, 10)}.${g.slice(5, 7)} ${s}`;
 };
 const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
-const sure = (dk) => (dk == null ? '–' : dk >= 120 ? `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa` : `${dk} dk`);
-const yuzde = (x, b = 0) => (x == null ? '–' : `%${(x * 100).toLocaleString('tr-TR', { minimumFractionDigits: b, maximumFractionDigits: b })}`);
+const sure = (dk) => (dk == null ? '–' : dk >= 120 ? __('{0} sa', [(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })]) : __('{0} dk', [dk]));
+// Yüzde işareti Türkçede başta (%36), İngilizcede sonda (36%)
+const yuzde = (x, b = 0) => {
+  if (x == null) return '–';
+  const n = (x * 100).toLocaleString('tr-TR', { minimumFractionDigits: b, maximumFractionDigits: b });
+  return window.DIL === 'en' ? `${n}%` : `%${n}`;
+};
 const sayi = (x, b = 0) => (x == null ? '–' : x.toLocaleString('tr-TR', { maximumFractionDigits: b }));
 const tarihTr = (g) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}` : '–');
-const RISK = { yuksek: 'Yüksek risk', orta: 'Orta', dusuk: 'Dağılmış' };
+const RISK = { yuksek: __('Yüksek risk'), orta: __('Orta'), dusuk: __('Dağılmış') };
 
 function bar(oran, sinif = '') {
   const ic = el('span', { class: 'bar-ic ' + sinif });
@@ -66,20 +74,20 @@ function akis(kayitlar) {
       el('div', { class: 'akis-ust' }, el('strong', {}, k.ekipman.kod), ' ', el('span', {}, k.tur.ad)),
       el('div', { class: 'akis-alt' },
         k.durum === 'acik'
-          ? el('span', { class: 'cip cip-acik' }, 'Açık')
+          ? el('span', { class: 'cip cip-acik' }, __('Açık'))
           : el('span', { class: 'cip' }, sure(k.sure_dk)),
         ` ${k.kayip.ad}`,
-        k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? ' (operatör)' : ''}` : '',
+        k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
         k.islem ? ` · ${k.islem}` : '')))));
 }
 
 function bulgular(liste) {
   if (!liste.length) {
-    $('bulgular').replaceChildren(el('li', { class: 'bos' }, 'Şu an dikkat çeken bir desen yok.'));
+    $('bulgular').replaceChildren(el('li', { class: 'bos' }, __('Şu an dikkat çeken bir desen yok.')));
     return;
   }
-  const etiket = { tekrarlayan_gun: 'Tekrarlayan gün', tek_kisi: 'Tek kişiye bağımlılık', geciken_bakim: 'Geciken bakım' };
-  $('bulgular').replaceChildren(...liste.map((b) => el('li', { class: `bulgu bulgu-${b.onem}` },
+  const etiket = { tekrarlayan_gun: __('Tekrarlayan gün'), tek_kisi: __('Tek kişiye bağımlılık'), geciken_bakim: __('Geciken bakım') };
+  $('bulgular').replaceChildren(...liste.map((b) => el('li', { class: 'bulgu bulgu-' + b.onem },
     el('span', { class: 'bulgu-tur' }, etiket[b.tur] || b.tur), el('p', {}, b.metin))));
 }
 
@@ -87,7 +95,7 @@ function kimler(tipler) {
   $('kimler').replaceChildren(...tipler.map((t) => {
     const ilk = t.kisiler[0];
     return el('li', { class: 'kim' },
-      el('div', { class: 'kim-ust' }, el('strong', {}, t.tipAd), el('span', { class: `rozet risk-${t.risk}` }, RISK[t.risk])),
+      el('div', { class: 'kim-ust' }, el('strong', {}, t.tipAd), el('span', { class: 'rozet risk-' + t.risk }, RISK[t.risk])),
       el('div', { class: 'kim-satir' }, bar(ilk?.pay ?? 0, `risk-${t.risk}`), el('span', { class: 'kim-ad' }, ilk ? `${ilk.ad} ${yuzde(ilk.pay)}` : '–')),
       el('div', { class: 'kim-not' }, t.kisiler.slice(1, 3).map((k) => `${k.ad} ${yuzde(k.pay)}`).join(' · ') || ' '));
   }));
@@ -98,42 +106,42 @@ function pareto(satirlar, kayiplar) {
   $('pareto').replaceChildren(...satirlar.map((s) => el('li', { class: 'pareto-satir' },
     el('span', { class: 'pareto-ad' }, el('code', {}, s.kod), ' ', s.ad),
     bar(s.durusDk / enBuyuk),
-    el('span', { class: 'pareto-deger' }, `${sure(s.durusDk)} · ${s.adet} kez`),
+    el('span', { class: 'pareto-deger' }, __('{0} · {1} kez', [sure(s.durusDk), s.adet])),
     el('span', { class: 'pareto-kum' }, yuzde(s.kumulatif)))));
   const toplam = kayiplar.reduce((t, k) => t + k.durusDk, 0) || 1;
-  $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, '6 büyük kayıp:'),
+  $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp:')),
     ...kayiplar.filter((k) => k.durusDk > 0).map((k) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(k.durusDk / toplam)}`)));
 }
 
 function ekipman(liste) {
   $('ekipman').replaceChildren(...liste.map((e) => el('tr', {},
     el('th', { scope: 'row' }, el('code', {}, e.kod), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, ''))),
-    el('td', { class: 'sag' }, e.arizaSayisi + (e.acik ? ` (+${e.acik} açık)` : ''), e.digerKayipSayisi ? el('div', { class: 'kucuk' }, `+${e.digerKayipSayisi} küçük kayıp`) : ''),
+    el('td', { class: 'sag' }, e.arizaSayisi + (e.acik ? (' ' + __('(+{0} açık)', [e.acik])) : ''), e.digerKayipSayisi ? el('div', { class: 'kucuk' }, __('+{0} küçük kayıp', [e.digerKayipSayisi])) : ''),
     el('td', { class: 'sag' }, sure(e.durusDk)),
-    el('td', { class: 'sag' }, e.mttrDk == null ? '–' : `${sayi(e.mttrDk)} dk`),
-    el('td', { class: 'sag' }, e.mtbfSaat == null ? '–' : `${sayi(e.mtbfSaat)} sa`),
+    el('td', { class: 'sag' }, e.mttrDk == null ? '–' : __('{0} dk', [sayi(e.mttrDk)])),
+    el('td', { class: 'sag' }, e.mtbfSaat == null ? '–' : __('{0} sa', [sayi(e.mtbfSaat)])),
     el('td', { class: 'sag' }, yuzde(e.kullanilabilirlik, 1)),
     el('td', { class: 'kucuk' }, e.enSikTur ? `${e.enSikTur.ad} (${e.enSikTur.adet})` : '–'),
     el('td', { class: 'kucuk' }, e.bakim.gecikmede
-      ? el('span', { class: 'rozet risk-yuksek' }, `${e.bakim.gecikmeGun} gün gecikmede`)
-      : `Sonraki ${tarihTr(e.bakim.sonrakiPlan)}`))));
+      ? el('span', { class: 'rozet risk-yuksek' }, __('{0} gün gecikmede', [e.bakim.gecikmeGun]))
+      : __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)])))));
 }
 
 async function yukle() {
   try {
     const yanit = await fetch('/v1/pano', { headers: { Accept: 'application/json' } });
     const veri = await yanit.json();
-    if (!yanit.ok) throw new Error(veri.hata || 'Veri alınamadı.');
+    if (!yanit.ok) throw new Error(veri.hata || __('Veri alınamadı.'));
     $('hata').classList.add('gizli');
     $('k-adet').textContent = sayi(veri.son24.adet);
     $('k-acik').textContent = sayi(veri.son24.acik);
     $('k-durus').textContent = sure(veri.son24.durusDk);
     if (veri.son7) {
-      $('k-adet-not').textContent = `planlı bakım hariç · son 7 günde ${sayi(veri.son7.adet)}`;
-      $('k-durus-not').textContent = `kapanan arızalar · son 7 günde ${sure(veri.son7.durusDk)}`;
+      $('k-adet-not').textContent = __('planlı bakım hariç · son 7 günde {0}', [sayi(veri.son7.adet)]);
+      $('k-durus-not').textContent = __('kapanan arızalar · son 7 günde {0}', [sure(veri.son7.durusDk)]);
     }
     $('k-kul').textContent = yuzde(veri.kullanilabilirlik30, 1);
-    $('guncel').textContent = `Güncellendi ${gunSaat(veri.simdi)}`;
+    $('guncel').textContent = __('Güncellendi {0}', [gunSaat(veri.simdi)]);
     akis(veri.akis);
     bulgular(veri.bulgular180);
     kimler(veri.cozenler180);
@@ -142,8 +150,8 @@ async function yukle() {
   } catch (err) {
     // Bağlantı koptuysa (fetch TypeError) tarayıcının ham iletisi gösterilmez (hata defteri: "bağlantı kopunca ham hata kalmaz")
     $('hata').textContent = err instanceof TypeError
-      ? 'Sunucuya ulaşılamadı: bağlantınızı kontrol edin. Pano bir dakika içinde kendiliğinden yeniden denenecek.'
-      : `Veri alınamadı: ${err.message} Bir dakika içinde yeniden denenecek.`;
+      ? __('Sunucuya ulaşılamadı: bağlantınızı kontrol edin. Pano bir dakika içinde kendiliğinden yeniden denenecek.')
+      : __('Veri alınamadı: {0} Bir dakika içinde yeniden denenecek.', [err.message]);
     $('hata').classList.remove('gizli');
   }
 }

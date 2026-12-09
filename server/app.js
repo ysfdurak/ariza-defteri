@@ -1,5 +1,6 @@
 // HTTP katmanı: okuma API'si (/v1, herkese açık), yazma API'si (/v1, anahtarla), MCP kapısı (/mcp, anahtarla) ve arayüz.
 // Kural içermez: isteği servise iletir, hatayı HTTP'ye çevirir, güvenlik başlıklarını ve sınırları uygular.
+import { dilleCalistir } from './i18n.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -79,7 +80,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   function readJson(req) {
     return new Promise((resolve, reject) => {
       if (Number(req.headers['content-length'] || 0) > GOVDE_SINIRI) {
-        reject(new KuralHatasi('İstek çok büyük.', { durum: 413 }));
+        reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 }));
         req.resume();
         return;
       }
@@ -88,7 +89,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       req.on('data', (p) => {
         boyut += p.length;
         if (boyut > GOVDE_SINIRI) {
-          reject(new KuralHatasi('İstek çok büyük.', { durum: 413 }));
+          reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 }));
           req.destroy();
         } else parcalar.push(p);
       });
@@ -96,10 +97,10 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
         try {
           const metin = Buffer.concat(parcalar).toString('utf8');
           const veri = metin ? JSON.parse(metin) : {};
-          if (!veri || typeof veri !== 'object' || Array.isArray(veri)) throw new Error('nesne değil');
+          if (!veri || typeof veri !== 'object' || Array.isArray(veri)) throw new Error(__('nesne değil'));
           resolve(veri);
         } catch {
-          reject(new KuralHatasi('İstek gövdesi geçerli JSON nesnesi olmalı.'));
+          reject(new KuralHatasi(__('İstek gövdesi geçerli JSON nesnesi olmalı.')));
         }
       });
       req.on('error', reject);
@@ -125,27 +126,27 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));
       if (path === '/v1/pano') return json(res, 200, servis.pano());
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
-      return json(res, 404, { hata: 'Bulunamadı.' });
+      return json(res, 404, { hata: __('Bulunamadı.') });
     }
-    if (req.method !== 'POST') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+    if (req.method !== 'POST') return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
     // Yazma: tarayıcıdan başka bir siteden gelen istek reddedilir; sunucudan sunucuya istekte Origin olmaz, anahtar yeter.
     const origin = req.headers.origin;
-    if (origin && origin !== appOrigin) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
-    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
-    if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: 'Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).' });
+    if (origin && origin !== appOrigin) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
+    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
+    if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
     const govde = await readJson(req);
     const m = /^\/v1\/arizalar\/([^/]+)\/kapat$/.exec(path);
     const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde) })
       : m ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde) }) : null;
-    if (!yap) return json(res, 404, { hata: 'Bulunamadı.' });
+    if (!yap) return json(res, 404, { hata: __('Bulunamadı.') });
     // Idempotency-Key (GH-012): yanıtı kaybolan istek aynı anahtarla tekrar gelirse işlem yinelenmez, ilk yanıt döner.
     const anahtar = req.headers['idempotency-key'];
     if (anahtar === undefined) { const r = yap(); return json(res, r.durum, r.veri); }
-    if (typeof anahtar !== 'string' || !/^[A-Za-z0-9._:-]{8,100}$/.test(anahtar)) return json(res, 400, { hata: 'Idempotency-Key 8-100 karakter olmalı (harf, rakam, . _ : -).' });
+    if (typeof anahtar !== 'string' || !/^[A-Za-z0-9._:-]{8,100}$/.test(anahtar)) return json(res, 400, { hata: __('Idempotency-Key 8-100 karakter olmalı (harf, rakam, . _ : -).') });
     const istek = createHash('sha256').update(path + '\n' + JSON.stringify(govde)).digest('hex');
     const onceki = store.tekrarBul(anahtar);
     if (onceki) {
-      if (onceki.istek !== istek) return json(res, 422, { hata: 'Bu Idempotency-Key başka bir istekle kullanılmış.' });
+      if (onceki.istek !== istek) return json(res, 422, { hata: __('Bu Idempotency-Key başka bir istekle kullanılmış.') });
       res.setHeader('Idempotent-Replayed', 'true');
       return json(res, onceki.durum, onceki.yanit);
     }
@@ -160,7 +161,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       url = new URL(req.url, 'http://x');
       decodeURIComponent(url.pathname);
     } catch {
-      return json(res, 400, { hata: 'Geçersiz adres.' });
+      return json(res, 400, { hata: __('Geçersiz adres.') });
     }
     const path = url.pathname;
     try {
@@ -170,24 +171,24 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       // gelir ve yoğun anda dakikada 60 istekte kesilirlerdi (28 Kasım 2026 yük testi bulgusu).
       if (!icAgMi(req) && !hizSiniri(ziyaretci(req))) {
         res.setHeader('Retry-After', '60');
-        return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
+        return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }
 
       if (path === '/mcp' || path.startsWith('/mcp/')) {
-        if (!mcp) return json(res, 404, { hata: 'MCP kapısı bu kurulumda kapalı.' });
-        if (!yetkili(req, mcpAnahtarlari, path.slice('/mcp/'.length))) return json(res, 401, { hata: 'Geçerli bir MCP erişim anahtarı gerekli.' });
+        if (!mcp) return json(res, 404, { hata: __('MCP kapısı bu kurulumda kapalı.') });
+        if (!yetkili(req, mcpAnahtarlari, path.slice('/mcp/'.length))) return json(res, 401, { hata: __('Geçerli bir MCP erişim anahtarı gerekli.') });
         if (req.method !== 'POST') {
           res.setHeader('Allow', 'POST');
-          return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+          return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
         }
         return await mcp.handle(req, res, await readJson(req));
       }
 
       if (path.startsWith('/v1/')) return await v1(req, res, path, url.searchParams);
 
-      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
       const dosya = dosyalar.get(path === '/' ? '/index.html' : path);
-      if (!dosya) return json(res, 404, { hata: 'Bulunamadı.' });
+      if (!dosya) return json(res, 404, { hata: __('Bulunamadı.') });
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
@@ -195,8 +196,8 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     } catch (err) {
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod });
-      log(`Beklenmeyen hata: ${err?.stack || err}`);
-      return json(res, 500, { hata: 'İstek işlenemedi.' });
+      log(__('Beklenmeyen hata: {0}', [err?.stack || err]));
+      return json(res, 500, { hata: __('İstek işlenemedi.') });
     }
   }
 
@@ -205,5 +206,6 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     for (const [kim, k] of istekler) if (simdi() - k.baslangic > 60_000) istekler.delete(kim);
   }
 
-  return { handle, bakim, servis };
+  // İstek dili: tarayıcı İngilizcede X-Dil: en gönderir; API'yi okuyan servisler (Nabız, Usta) göndermez → Türkçe
+  return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis };
 }
