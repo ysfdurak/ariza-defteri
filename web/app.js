@@ -14,7 +14,7 @@ if (location.hostname === 'ariza.ysfdurak.com') {
 // Güvenlik: sayfaya giden her metin textContent ile yazılır; innerHTML kullanılmaz.
 'use strict';
 
-// Dil düğmesi: İngilizcedeyken Türkçeye, Türkçedeyken İngilizceye geçer (çeviri: ceviri.js + ceviri-en.js)
+// Dil düğmesi: İngilizcedeyken Türkçeye, Türkçedeyken İngilizceye geçer (çeviri: i18n.js + i18n-en.js, anahtar tabanlı)
 const dilDugmesi = document.getElementById('dil');
 if (dilDugmesi) {
   dilDugmesi.textContent = window.DIL === 'en' ? 'Türkçe' : 'English';
