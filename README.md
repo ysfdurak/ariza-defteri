@@ -22,10 +22,13 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 Arayüz Türkçe ve İngilizce: sağ üstteki düğme ya da adreste `?lang=en`. The board is available in English: use the
 button at the top right or add `?lang=en` to the address.
 
-Metinler kaynakta Türkçe durur; `web/ceviri-en.js` sözlüğü ve `web/ceviri.js` çevirmeni ekrana giren her metni çevirir
-(sunucu iletileri, ekipman ve arıza adları dahil; kişi adları ve kodlar çevrilmez). Yeni bir metin eklenince
-`python3 tools/ceviri/ceviri_kontrol.py` (CI'da da koşar) İngilizcesi eksikse durdurur; tarayıcı duman testi
-İngilizce ekranda çevrilmemiş metin kalmadığını denetler. API alan adları ve CSV dışa aktarma Türkçe kalır.
+Anahtar tabanlı çeviri (Aralık 2026; ortak kaynak ysfdurak.com/araclar/i18n): her arayüz metni kodda
+`__('Türkçe metin', [değer])` çağrısıdır, İngilizcesi `web/i18n-en.js` kataloğundadır. Sunucu da aynı kataloğu kullanır
+(`server/i18n.js`): arayüz İngilizce kipte `X-Dil: en` gönderir, bulgu cümleleri ve hata iletileri İngilizce üretilir;
+API'yi okuyan servisler (Nabız, Usta, Emanet) başlık göndermez ve Türkçe alır. Ekipman, arıza türü ve kayıp adları
+veri değeridir (`__n()` ile işaretli): katalogda karşılığı vardır, ekranda `__d()` ile çevrilir. Kişi adları ve kodlar
+çevrilmez. `python3 tools/i18n/i18n_kontrol.py` (CI) katalogda olmayan iletiyi ve `__()` dışında kalan metni durdurur;
+tarayıcı duman testi İngilizce ekranda Türkçe kalmadığını denetler. API alan adları ve CSV dışa aktarma Türkçe kalır.
 
 ## Yapı
 

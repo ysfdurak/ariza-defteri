@@ -221,6 +221,25 @@ ile CI testi (Docker'da Keycloak) bir sonraki adım.
 **Mülakatta sorulabilir:**
 - Arıza Defteri'nde neden OIDC yok? (kullanıcısı insanlar değil, sistemler: anahtarlı API)
 
+## 8c. İngilizce sürüm: anahtar tabanlı çeviri (Aralık 2026)
+
+İlk İngilizce sürüm ekrana giren metni sözlükten çeviren bir DOM çevirmeniydi. Aralık 2026'da portföyün altı projesi
+anahtar tabanlı çeviriye geçti (gerekçe ve araçlar: ysfdurak.com `araclar/i18n/README.md`, WDL `docs/15`).
+
+| Ne | Nasıl |
+|---|---|
+| Arayüz metni | `__('Türkçe metin', [değer])` (`web/i18n.js`), İngilizcesi `web/i18n-en.js` |
+| Sunucu iletisi (bulgu, hata) | `server/i18n.js` aynı kataloğu yükler; istek dili `AsyncLocalStorage` ile isteğe bağlıdır (eşzamanlı isteklerin dili karışmaz). Arayüz `X-Dil: en` gönderir; Nabız gibi API okuyucuları göndermez, Türkçe alır |
+| Ekipman, arıza türü, kayıp adı | `katalog.js`'te `__n('…')` ile işaretli: metni değiştirmez, katalogda yer alır. Modül başlangıçta bir kez yüklendiği için o an istek dili yoktur; çeviri gösterimde `__d()` ile yapılır (`el()` yardımcısı) |
+| Yüzde | Türkçede `%36`, İngilizcede `36%` (`yuzde()`) |
+
+**Tuzak:** Sunucu modüllerinin `__`/`__n` kullanabilmesi için çevirmen modülün gövdesinden önce kurulmalıdır; her modül
+`server/i18n.js`'i içe aktarır (ESM içe aktarımları gövdeden önce çalışır). Sınıf adı (`'rozet risk-' + r`) ve SQL
+parçası dönüştürücüde metin sanılmıştı; araç artık öznitelik nesnesindeki `class`, `id` gibi değerlere ve SQL'e dokunmaz.
+
+**Mülakat:** "Aynı API hem arayüze hem başka servislere hizmet veriyorsa dil nasıl seçilir?" → İstek başlığıyla; başlık
+yoksa varsayılan Türkçe, böylece makine okuyucuları değişmeyen bir sözleşme görür.
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -278,3 +297,4 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 | 24.11.2026 | Nabız için: `/v1/ana-veriler` artık ekipman tiplerinin çalıştığı vardiyaları (`tipler`) ve vardiya saatlerini (`vardiyalar`) da veriyor. Nabız kontrol uyumunu buradan hesaplar. |
 | 24.11.2026 | V0: katalog, tohumlu hikâyeli üretici, analiz (MTTR, MTBF, Pareto, 6 büyük kayıp, kim çözüyor, binom testli bulgular), SQLite deposu ve görünürlük kuralı, `/v1` API (okuma açık, yazma anahtarlı), 8 araçlı salt okuma MCP, pano (açık/koyu/telefon), 21 test + tarayıcı duman testi, Docker/compose sertleştirmesi, ysfdurak.com kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Kapsamdan sapmalar: Python yerine Node, cron yerine iç zamanlayıcı, YAML yerine JSON. |
 | 02.12.2026 | 0.2.0 · Kıyas: MTBF/MTTR yalnız arızadan (EN 13306), duruşta hız ve kalite çift sayımı kaldırıldı (`DURUS_KAYIPLARI`), üretici sürümü 7, ekipman tablosunda "küçük kayıp" sayısı; docs/KIYAS.md |
+| 9 Aralık 2026 | İngilizce sürüm anahtar tabanlı çeviriye geçti (`__()` + katalog, sunucuda istek dili, veri adları `__n()`/`__d()`); bkz. 8c |

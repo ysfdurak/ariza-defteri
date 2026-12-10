@@ -1,9 +1,24 @@
 """Tarayıcı duman testi: pano açılır, veri dolar, CSP ihlali ve konsol hatası yok. Ekran görüntüsü docs/ekranlar/'a.
 Kullanım: python3 tests/tarayici/duman_test.py [chrome-yolu] [adres]
 Sunucu önceden çalışıyor olmalı (npm run start:dev)."""
+import json
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+KOK = Path(__file__).resolve().parents[2]
+_KAT = (KOK / "web" / "i18n-en.js").read_text(encoding="utf-8")
+_KAT = json.loads(_KAT[_KAT.index("{"):_KAT.rindex("}") + 1])
+_AD = r"[A-ZÇĞİÖŞÜ][a-zçğıöşü]+"
+# İzinli: i18n.json turkce_izin (özel adlar) ve örnek verideki "Ad Soyad" değerlerinden katalogda karşılığı olmayanlar (kişi adları)
+IZINLI = sorted(set(json.loads((KOK / "i18n.json").read_text(encoding="utf-8")).get("turkce_izin", []))
+                | {x for tam in re.findall(rf"'({_AD} {_AD})'", (KOK / "src" / "cekirdek" / "katalog.js").read_text(encoding="utf-8"))
+                   if tam not in _KAT for x in (tam, *tam.split())}, key=len, reverse=True)
+GORUNEN_JS = """(izin) => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (n.parentElement.closest('[translate=no], script, style')) continue;
+    let t = n.textContent; for (const k of izin) t = t.split(k).join(''); if (/[çğıöşüÇĞİÖŞÜ]/.test(t)) out.push(n.textContent.trim().slice(0, 120)); }
+  return out; }"""
 
 chrome = sys.argv[1] if len(sys.argv) > 1 else None
 adres = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8080/"
@@ -42,13 +57,14 @@ with sync_playwright() as p:
     assert "Failed to fetch" not in ileti and "TypeError" not in ileti, f"ham ağ hatası görünüyor: {ileti}"
     assert "bağlantı" in ileti.lower(), f"kullanıcıya ne yapacağı söylenmiyor: {ileti}"
     sayfa.close()
-    # İngilizce sürüm (Aralık 2026): ekranda çevrilmemiş metin kalmamalı; kaynak denetimi tools/ceviri/ceviri_kontrol.py
+    # İngilizce sürüm (anahtar tabanlı, Aralık 2026): katalogda olmayan ileti (i18nEksik) ve ekranda Türkçe harf kalmamalı
+    # (kişi adları ve özel adlar hariç); kaynak denetimi tools/i18n/i18n_kontrol.py
     sayfa = tarayici.new_page(viewport={"width": 1280, "height": 900})
     sayfa.on("pageerror", lambda e: hatalar.append(f"en: {e}"))
     sayfa.goto(adres.rstrip("/") + "/?lang=en")
     sayfa.wait_for_selector("#ekipman tr")
     sayfa.wait_for_timeout(500)
-    eksik = sayfa.evaluate("ceviriEksik()")
+    eksik = sayfa.evaluate("i18nEksik()") + sayfa.evaluate(GORUNEN_JS, IZINLI)
     assert not eksik, f"İngilizce ekranda çevrilmemiş metin: {eksik[:15]}"
     assert sayfa.locator("#dil").inner_text() == "Türkçe"
     sayfa.screenshot(path=str(cikti / "pano-en.png"), full_page=True)

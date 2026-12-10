@@ -11,3 +11,7 @@ data/
 !tests/veri/surum-*.db
 __pycache__/
 !kurulum/.env.ornek
+
+# Anahtar tabanlı çeviri geçiş araçlarının çıktıları
+.i18n-eksik.json
+.i18n-veri.json
