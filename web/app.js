@@ -8,6 +8,14 @@ if (location.hostname === 'ariza.ysfdurak.com') {
   s.defer = true;
   s.dataset.proje = 'ariza';
   document.head.appendChild(s);
+} else {
+  // Resmî demo dışında (kurum kurulumu, yerel kopya) ortak ölçüm yüklenmez; yerine ağ isteği göndermeyen
+  // "Geri bildirim ver" düğmesi gelir (ysfdurak.com/sablonlar/geri-bildirim). Ayarı index.html'deki
+  // <meta name="geri-bildirim">: kurum data-adres ile kendi adresine yönlendirir, data-kapali ile kapatır.
+  const g = document.createElement('script');
+  g.src = '/geri-bildirim.js';
+  g.defer = true;
+  document.head.appendChild(g);
 }
 
 // Arıza Defteri arayüzü. Tek istek (/v1/pano), dakikada bir yenilenir.
