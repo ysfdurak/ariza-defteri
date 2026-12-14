@@ -38,6 +38,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   for (const ad of readdirSync(config.webDir)) {
     if (TURLER[extname(ad)]) dosyalar.set('/' + ad, { tur: TURLER[extname(ad)], icerik: readFileSync(join(config.webDir, ad)) });
   }
+  // Kurum geri bildirimi (ysfdurak.com/sablonlar/geri-bildirim): index.html'deki <meta name="geri-bildirim"> etiketine
+  // ARIZA_GERI_BILDIRIM_ADRES (data-adres: GitHub ve geliştirici adresi gizlenir) ya da ARIZA_GERI_BILDIRIM=kapali (data-kapali)
+  // yazılır. Kurum hazır imajı kullandığı için ayar dosyadan değil ortamdan gelir.
+  const anaSayfa = dosyalar.get('/index.html');
+  if (anaSayfa) anaSayfa.icerik = Buffer.from(geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim));
 
   /** Ziyaretçi anahtarı: IP'nin tuzlu özeti, yalnız bellekte (hız sınırı için). IP hiçbir yere yazılmaz. */
   const ziyaretci = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
@@ -169,7 +174,10 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       // İç ağdaki servisler (Nabız, Nabız Analiz) sınıra girmez: kullanıcıların hepsi onlar üzerinden aynı adresten
       // gelir ve yoğun anda dakikada 60 istekte kesilirlerdi (28 Kasım 2026 yük testi bulgusu).
-      if (!icAgMi(req) && !hizSiniri(ziyaretci(req))) {
+      // Bellekten sunulan arayüz dosyaları (index.html, app.js, geri-bildirim.js…) sınıra girmez: ucuzdur ve her sayfa
+      // açılışında birkaç tane birden gelir; sınır API'yi korur (15 Aralık 2026, geri-bildirim.js sayfa başına bir istek ekledi).
+      const statikDosya = (req.method === 'GET' || req.method === 'HEAD') && dosyalar.has(path === '/' ? '/index.html' : path);
+      if (!statikDosya && !icAgMi(req) && !hizSiniri(ziyaretci(req))) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }
@@ -208,4 +216,10 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
 
   // İstek dili: tarayıcı İngilizcede X-Dil: en gönderir; API'yi okuyan servisler (Nabız, Usta) göndermez → Türkçe
   return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis };
+}
+
+/** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */
+export function geriBildirimMeta(html, gb = {}) {
+  const ek = gb.kapali ? ' data-kapali' : gb.adres ? ` data-adres="${String(gb.adres).replace(/[^A-Za-z0-9.@_+-]/g, '')}"` : '';
+  return ek ? html.replace(/(<meta name="geri-bildirim"[^>]*?)>/, `$1${ek}>`) : html;
 }

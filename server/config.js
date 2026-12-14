@@ -38,6 +38,8 @@ export function loadConfig(env = process.env) {
     dataDir,
     dbFile: join(dataDir, 'ariza-defteri.db'),
     webDir: join(kok, 'web'),
+    // Kurum kurulumunda "Geri bildirim ver" (ağ isteği yok): kurumun adresine yönlendirir ya da kapatır (.env.example).
+    geriBildirim: { adres: String(env.ARIZA_GERI_BILDIRIM_ADRES || '').trim().replace(/[^A-Za-z0-9.@_+-]/g, ''), kapali: env.ARIZA_GERI_BILDIRIM === 'kapali' },
     // Gerçek veriyle kurum içi kullanımda SENTETIK=false: üretici hiç çalışmaz, yalnız gerçek kayıtlar tutulur.
     sentetik: env.SENTETIK !== 'false',
     gecmisGun: sayi(env.GECMIS_GUN, 1095, 0, 1095), // güvenilirlik analizi gerçek sıklıkta birkaç yıl ister
