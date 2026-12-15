@@ -39,6 +39,9 @@ test('okuma API\'si: durum, liste, tek kayıt, pano, güvenlik başlıkları', a
     assert.equal(d.govde.bugun, '2026-11-24');
     for (const b of ['content-security-policy', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'permissions-policy', 'cross-origin-opener-policy']) assert.ok(d.basliklar.get(b), b);
     assert.equal(d.basliklar.get('cache-control'), 'no-store');
+    // Veri adresleri arama dizinine girmez; ana sayfa girer.
+    for (const yol of ['/v1/durum', '/v1/bulgular', '/v1/disa/ozet.csv', '/v1/yok', '/healthz']) assert.equal((await fetch(kok + yol)).headers.get('x-robots-tag'), 'noindex', yol);
+    assert.equal((await fetch(kok + '/')).headers.get('x-robots-tag'), null);
 
     const l = await iste('/v1/arizalar?gun=7&limit=500'); // gerçek sıklıkta günde 1-3 kayıt
     assert.equal(l.durum, 200);

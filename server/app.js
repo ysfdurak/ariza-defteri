@@ -169,6 +169,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       return json(res, 400, { hata: __('Geçersiz adres.') });
     }
     const path = url.pathname;
+    // API yanıtları sayfa değil veridir: Google bunları tarayıp dizin kuyruğuna alıyordu (Search Console, Aralık 2026).
+    // robots.txt yerine başlık: engellenen adres taranamadığı için dizinden çıkmaz, noindex'i görmesi gerekir.
+    if (path !== '/' && !dosyalar.has(path)) res.setHeader('X-Robots-Tag', 'noindex');
     try {
       // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
       if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
