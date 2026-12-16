@@ -35,3 +35,10 @@ jobs:
           npm run start:dev > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8080/
+      # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): sabit saatli sunucu, süren bir arızayla (tests/ekran/sunucu.js)
+      - name: Ekran testleri (aynı sayı her yerde aynı mı, TR/EN, telefon düzeni, CSV)
+        run: |
+          python3 -m playwright install --with-deps chromium
+          PORT=8082 node --disable-warning=ExperimentalWarning tests/ekran/sunucu.js > ekran.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
+          python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
