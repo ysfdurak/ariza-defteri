@@ -29,7 +29,7 @@ try:
 except ImportError:   # sayı okuma testleri Playwright olmadan da koşar
     Error = sync_playwright = None
 
-UYARI = r"^(hata|error)\b|geçersiz|zorunlu|gerekli|boş (bırak|ol)|doldur|required|olmalı|olamaz|arası|en az|en çok|en fazla|seç|gir(in|iniz)?\b|yazın\b|artır|invalid|must|between|at least|at most|enter|cannot"
+UYARI = r"^(hata|error)\b|geçersiz|zorunlu|gerekli|boş (bırak|ol)|doldur|required|olmalı|olamaz|arası|en az|en çok|en fazla|seç|gir(in|iniz)?\b|yaz(ın|ınız)?\b|artır|invalid|must|between|at least|at most|enter|cannot"
 SAYI = re.compile(r"(?<![\w.,:/-])[-−+]?\d[\d.,]*")
 SAAT_TARIH = re.compile(r"\b\d{1,2}:\d{2}(:\d{2})?\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b")
 TURLER = ("esit", "dil", "gecersiz", "taslak", "rastgele", "duzen", "bos", "dosya")
@@ -169,7 +169,12 @@ class Kosu:
             elif tur == "git":
                 s.evaluate("h => { location.hash = h }", d)
             elif tur == "js":
-                s.evaluate(d)
+                try:
+                    s.evaluate(d)
+                except Error as e:   # sayfayı yenileyen adım kendi bağlamını kapatır: hata değil, yeni sayfa beklenir
+                    if "Execution context was destroyed" not in str(e):
+                        raise
+                    s.wait_for_load_state()
             elif tur == "ac_hepsi":
                 s.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
             elif tur == "bekle":
