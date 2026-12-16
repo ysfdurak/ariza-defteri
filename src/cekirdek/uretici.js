@@ -16,7 +16,7 @@
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KISILER, PLANLI_BAKIM, TIPLER, VARDIYALAR, planliKod } from './katalog.js';
 import { ozet32, uretec } from './rastgele.js';
-import { anMs, ay, gunEkle, gunFarki, haftaGunu } from './zaman.js';
+import { anMs, ay, gunEkle, gunFarki, haftaGunu, istanbulGunu } from './zaman.js';
 import varsayilanSenaryo from './senaryo.json' with { type: 'json' };
 
 export { varsayilanSenaryo };
@@ -108,6 +108,42 @@ export function bakimDurumu(ekipman, gun, senaryo = varsayilanSenaryo) {
     // Sayaç: bakımdan beri çalışılan saat (günün sonuna kadar) ve bir periyodun ortalama çalışma saati
     bakimdanBeriSaat: sonBakim ? Math.round(bakimdanBeriKullanimDk(ekipman, sonBakim, gun, 2, senaryo) / 60) : null,
     periyotSaat: Math.round((periyot * nominal) / 60),
+  };
+}
+
+/** Ekipmanın [bas, bit) aralığında çalıştığı süre (dk): her vardiyanın kullanımı, aralıkla kesişen kısmı oranında. */
+export function calisilanDk(ekipman, bas, bit, senaryo = varsayilanSenaryo) {
+  let t = 0;
+  for (let gun = istanbulGunu(bas); anMs(gun) < bit; gun = gunEkle(gun, 1)) {
+    for (const v of VARDIYALAR) {
+      const ortak = Math.min(bit, anMs(gun, v.bitSaat)) - Math.max(bas, anMs(gun, v.basSaat));
+      if (ortak > 0) t += (kullanimDk(ekipman, gun, v.no, senaryo) * ortak) / (VARDIYA_DK * 60_000);
+    }
+  }
+  return t;
+}
+
+/**
+ * Ekipmanın ŞU ANKİ bakım durumu (API'nin gösterdiği). bakimDurumu güne bakar ve bakım gününü baştan "yapıldı" sayar
+ * (üretici böyle kullanır); burada saat de bilinir: bakım bitmeden sonBakim değişmez, sayaç bakımın bitişinden şimdiye
+ * kadar çalışılan süredir (geçen süreyi aşamaz).
+ * @param {(kod: string, gun: string) => number|null} bitis o günkü planlı bakımın bitişi (ms); bitmediyse null
+ */
+export function bakimGorunumu(ekipman, simdi, bitis = (kod, gun) => anMs(gun, 12), senaryo = varsayilanSenaryo) {
+  const bugun = istanbulGunu(simdi);
+  let b = bakimDurumu(ekipman, bugun, senaryo);
+  if (b.bugunBakim) {
+    const son = bitis(ekipman.kod, bugun);
+    if (son == null || son > simdi) b = { ...bakimDurumu(ekipman, gunEkle(bugun, -1), senaryo), bugunBakim: true };
+  }
+  const gecikmeGun = Math.max(0, gunFarki(b.sonrakiPlan, bugun));
+  const son = b.sonBakim ? bitis(ekipman.kod, b.sonBakim) ?? anMs(b.sonBakim, 12) : null;
+  return {
+    ...b,
+    gecikmede: gecikmeGun > 0,
+    gecikmeGun,
+    bakimdanBeriGun: b.sonBakim ? gunFarki(b.sonBakim, bugun) : null,
+    bakimdanBeriSaat: son == null ? null : Math.floor(calisilanDk(ekipman, son, simdi, senaryo) / 60),
   };
 }
 

@@ -73,7 +73,7 @@ test('görünürlük sınırları (GH-013): eşit an, açık arıza özetlere gi
   let saat = bas + 30 * 60_000;
   const servis = servisOlustur({ store: s, simdi: () => saat });
   const json = (v) => JSON.stringify(v);
-  assert.ok(!json(servis.cozenler({ gun: '30', kaynak: 'gercek' })).includes('K-SAYDIN'), 'çözülmemiş arızanın çözeni sızmaz');
+  assert.ok(!json(servis.cozenler({ gun: '30' })).includes('K-SAYDIN'), 'çözülmemiş arızanın çözeni sızmaz');
   assert.ok(!json(servis.ariza(id)).includes('Hortum'), 'tek kayıtta işlem sızmaz');
   saat = bas + 61 * 60_000;
   assert.ok(json(servis.ariza(id)).includes('Hortum'), 'bitince görünür');
