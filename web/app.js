@@ -50,15 +50,21 @@ function el(etiket, ozellik = {}, ...cocuklar) {
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
 // Denetim 2026-12-02: akış günlere yayılır; yalnız saat yazınca sıra karışık görünüyordu ("09:18, 00:23, 10:29…")
 const gunTR = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
-const akisZamani = (iso) => {
+const akisZamani = (iso, simdi) => {
   if (!iso) return '';
   const g = iso.slice(0, 10), s = saat(iso);
-  if (g === gunTR(Date.now())) return __('Bugün {0}', [s]);
-  if (g === gunTR(Date.now() - 864e5)) return __('Dün {0}', [s]);
+  if (g === gunTR(simdi)) return __('Bugün {0}', [s]);
+  if (g === gunTR(simdi - 864e5)) return __('Dün {0}', [s]);
   return `${g.slice(8, 10)}.${g.slice(5, 7)} ${s}`;
 };
 const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
-const sure = (dk) => (dk == null ? '–' : dk >= 120 ? __('{0} sa', [(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })]) : __('{0} dk', [dk]));
+// Süreler tek biçimde: bir saatten kısa "45 dk", uzunu "1 sa 43 dk" ("103 dk" ile "2,3 sa" yan yana duruyordu)
+const sure = (dk) => {
+  if (dk == null) return '–';
+  const t = Math.round(dk), sa = Math.floor(t / 60);
+  if (!sa) return __('{0} dk', [t]);
+  return t % 60 ? __('{0} sa {1} dk', [sayi(sa), t % 60]) : __('{0} sa', [sayi(sa)]);
+};
 // Yüzde işareti Türkçede başta (%36), İngilizcede sonda (36%)
 const yuzde = (x, b = 0) => {
   if (x == null) return '–';
@@ -75,14 +81,24 @@ function bar(oran, sinif = '') {
   return el('span', { class: 'bar', 'aria-hidden': 'true' }, ic);
 }
 
-function akis(kayitlar) {
+/** Payları toplamı tam 100 olan tam yüzdelere çevirir (tek tek yuvarlanınca %101 çıkıyordu). */
+function yuzdeDagit(degerler) {
+  const toplam = degerler.reduce((t, x) => t + x, 0) || 1;
+  const ham = degerler.map((x) => (x * 100) / toplam);
+  const tam = ham.map(Math.floor);
+  const sira = ham.map((x, i) => [x - tam[i], i]).sort((a, b) => b[0] - a[0]);
+  for (let i = 0, kalan = 100 - tam.reduce((t, x) => t + x, 0); i < kalan && i < sira.length; i++) tam[sira[i][1]]++;
+  return tam.map((x) => x / 100);
+}
+
+function akis(kayitlar, simdi) {
   $('akis').replaceChildren(...kayitlar.map((k) => el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
-    el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic)),
+    el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic, simdi)),
     el('div', { class: 'akis-govde' },
       el('div', { class: 'akis-ust' }, el('strong', {}, k.ekipman.kod), ' ', el('span', {}, k.tur.ad)),
       el('div', { class: 'akis-alt' },
         k.durum === 'acik'
-          ? el('span', { class: 'cip cip-acik' }, __('Açık'))
+          ? el('span', { class: 'cip cip-acik' }, __('Açık · {0}', [sure((simdi - Date.parse(k.baslangic)) / 60_000)]))
           : el('span', { class: 'cip' }, sure(k.sure_dk)),
         ` ${k.kayip.ad}`,
         k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
@@ -103,8 +119,9 @@ function kimler(tipler) {
   $('kimler').replaceChildren(...tipler.map((t) => {
     const ilk = t.kisiler[0];
     return el('li', { class: 'kim' },
-      el('div', { class: 'kim-ust' }, el('strong', {}, t.tipAd), el('span', { class: 'rozet risk-' + t.risk }, RISK[t.risk])),
-      el('div', { class: 'kim-satir' }, bar(ilk?.pay ?? 0, `risk-${t.risk}`), el('span', { class: 'kim-ad' }, ilk ? `${ilk.ad} ${yuzde(ilk.pay)}` : '–')),
+      el('div', { class: 'kim-ust' }, el('strong', {}, t.tipAd), el('span', { class: 'kim-adet' }, __('{0} onarım', [t.toplam])),
+        el('span', { class: 'rozet risk-' + (t.veriAz ? 'dusuk' : t.risk) }, t.veriAz ? __('Veri az') : RISK[t.risk])),
+      el('div', { class: 'kim-satir' }, bar(ilk?.pay ?? 0, `risk-${t.veriAz ? 'dusuk' : t.risk}`), el('span', { class: 'kim-ad' }, ilk ? `${ilk.ad} ${yuzde(ilk.pay)}` : '–')),
       el('div', { class: 'kim-not' }, t.kisiler.slice(1, 3).map((k) => `${k.ad} ${yuzde(k.pay)}`).join(' · ') || ' '));
   }));
 }
@@ -112,25 +129,32 @@ function kimler(tipler) {
 function pareto(satirlar, kayiplar) {
   const enBuyuk = satirlar[0]?.durusDk || 1;
   $('pareto').replaceChildren(...satirlar.map((s) => el('li', { class: 'pareto-satir' },
-    el('span', { class: 'pareto-ad' }, el('code', {}, s.kod), ' ', s.ad),
+    el('span', { class: 'pareto-ad' }, el('code', {}, s.kod), ' ', s.ad, s.durus ? '' : el('span', { class: 'kucuk' }, ' ' + __('(duruş değil)'))),
     bar(s.durusDk / enBuyuk),
     el('span', { class: 'pareto-deger' }, __('{0} · {1} kez', [sure(s.durusDk), s.adet])),
     el('span', { class: 'pareto-kum' }, yuzde(s.kumulatif)))));
-  const toplam = kayiplar.reduce((t, k) => t + k.durusDk, 0) || 1;
-  $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp:')),
-    ...kayiplar.filter((k) => k.durusDk > 0).map((k) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(k.durusDk / toplam)}`)));
+  const dolu = kayiplar.filter((k) => k.durusDk > 0);
+  const paylar = yuzdeDagit(dolu.map((k) => k.durusDk));
+  $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp, süreye göre:')),
+    ...dolu.map((k, i) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(paylar[i])}`)),
+    dolu.length < kayiplar.length ? el('span', { class: 'kayip' }, __('kalan {0} türde kayıt yok', [kayiplar.length - dolu.length])) : '');
 }
 
+/** Tablo hücresi. ad: telefonda satır kart olur, sütun başlığı hücrenin içinde yazar (style.css, data-ad). */
+const hucre = (ad, sinif, ...icerik) => el('td', { role: 'cell', class: sinif, 'data-ad': ad }, el('div', {}, ...icerik));
+
 function ekipman(liste) {
-  $('ekipman').replaceChildren(...liste.map((e) => el('tr', {},
-    el('th', { scope: 'row' }, el('code', {}, e.kod), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, ''))),
-    el('td', { class: 'sag' }, e.arizaSayisi + (e.acik ? (' ' + __('(+{0} açık)', [e.acik])) : ''), e.digerKayipSayisi ? el('div', { class: 'kucuk' }, __('+{0} küçük kayıp', [e.digerKayipSayisi])) : ''),
-    el('td', { class: 'sag' }, sure(e.durusDk)),
-    el('td', { class: 'sag' }, e.mttrDk == null ? '–' : __('{0} dk', [sayi(e.mttrDk)])),
-    el('td', { class: 'sag' }, e.mtbfSaat == null ? '–' : __('{0} sa', [sayi(e.mtbfSaat)])),
-    el('td', { class: 'sag' }, yuzde(e.kullanilabilirlik, 1)),
-    el('td', { class: 'kucuk' }, e.enSikTur ? `${e.enSikTur.ad} (${e.enSikTur.adet})` : '–'),
-    el('td', { class: 'kucuk' }, e.bakim.gecikmede
+  $('ekipman').replaceChildren(...liste.map((e) => el('tr', { role: 'row' },
+    el('th', { scope: 'row', role: 'rowheader' }, el('code', {}, e.kod), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, ''))),
+    hucre(__('Arıza'), 'sag', e.arizaSayisi,
+      e.acik ? el('div', { class: 'kucuk acik-sayi' }, __('{0} açık kayıt', [e.acik])) : '',
+      e.digerKayipSayisi ? el('div', { class: 'kucuk' }, __('+{0} diğer kayıp', [e.digerKayipSayisi])) : ''),
+    hucre(__('Duruş'), 'sag', sure(e.durusDk)),
+    hucre('MTTR', 'sag', sure(e.mttrDk)),
+    hucre('MTBF', 'sag', e.mtbfSaat == null ? '–' : __('{0} sa', [sayi(e.mtbfSaat)])),
+    hucre(__('Kullanılabilirlik'), 'sag', yuzde(e.kullanilabilirlik, 1), el('div', { class: 'kucuk' }, __('{0} sa planlı', [sayi(e.planliDk / 60)]))),
+    hucre(__('En sık kayıt'), 'kucuk', !e.enSikTur ? '–' : e.enSikTur.esit ? __('öne çıkan yok') : `${e.enSikTur.ad} (${e.enSikTur.adet})`),
+    hucre(__('Bakım'), 'kucuk bakim', e.bakimda ? el('span', { class: 'rozet' }, __('Şu an bakımda')) : e.bakim.gecikmede
       ? el('span', { class: 'rozet risk-yuksek' }, __('{0} gün gecikmede', [e.bakim.gecikmeGun]))
       : __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)])))));
 }
@@ -141,16 +165,16 @@ async function yukle() {
     const veri = await yanit.json();
     if (!yanit.ok) throw new Error(veri.hata || __('Veri alınamadı.'));
     $('hata').classList.add('gizli');
-    $('k-adet').textContent = sayi(veri.son24.adet);
-    $('k-acik').textContent = sayi(veri.son24.acik);
+    // Kart yalnız arızayı sayar (ekipman tablosuyla aynı tanım); küçük duruş ve diğer kayıplar yanında ayrı yazar
+    $('k-adet').textContent = sayi(veri.son24.ariza);
+    $('k-adet-not').textContent = __('ayrıca {0} diğer kayıp · son 7 günde {1} arıza, {2} diğer kayıp', [sayi(veri.son24.digerKayip), sayi(veri.son7.ariza), sayi(veri.son7.digerKayip)]);
+    $('k-acik').textContent = sayi(veri.acik);
+    $('k-acik-not').textContent = veri.bakimda ? __('onarımı süren · ayrıca {0} ekipman bakımda', [sayi(veri.bakimda)]) : __('onarımı süren');
     $('k-durus').textContent = sure(veri.son24.durusDk);
-    if (veri.son7) {
-      $('k-adet-not').textContent = __('planlı bakım hariç · son 7 günde {0}', [sayi(veri.son7.adet)]);
-      $('k-durus-not').textContent = __('kapanan arızalar · son 7 günde {0}', [sure(veri.son7.durusDk)]);
-    }
+    $('k-durus-not').textContent = __('süren duruş dahil · son 7 günde {0}', [sure(veri.son7.durusDk)]);
     $('k-kul').textContent = yuzde(veri.kullanilabilirlik30, 1);
     $('guncel').textContent = __('Güncellendi {0}', [gunSaat(veri.simdi)]);
-    akis(veri.akis);
+    akis(veri.akis, Date.parse(veri.simdi));
     bulgular(veri.bulgular180);
     kimler(veri.cozenler180);
     pareto(veri.pareto30, veri.kayiplar30);
