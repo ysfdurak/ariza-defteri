@@ -31,7 +31,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `GET /v1/ana-veriler` | – | ekipmanlar, arıza türleri, kişiler, kayıp sınıfları |
 | `GET /v1/ekipman` | – | ekipmanlar ve bugünkü bakım durumu |
 | `GET /v1/ekipman/{kod}` | `gun` (30) | tek ekipmanın özeti, Pareto'su, son 20 kaydı |
-| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG), `ekipman`, `tur`, `kaynak`, `acik=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner |
+| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner |
 | `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404) |
 | `GET /v1/ozet` | `gun` (30), `tip`, `ekipman` | ekipman başına arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım; Pareto; 6 büyük kayıp |
 | `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk`, `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
@@ -46,6 +46,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | Alan | Tanım |
 | --- | --- |
 | `planliDk` | Dönemin başından **şu ana** kadar planlı süre: `/v1/uretim`'deki `planli_dk` (vardiyadaki kullanım, planlı bakım düşülmüş) + süren vardiyanın geçen kısmı |
+| `planliKaynak` | `uretim`: yukarıdaki. `varsayim`: üretim verisi yok (`SENTETIK=false`); ekipmanın her vardiyası tam dolu (8 saat) sayılır, MTBF ve kullanılabilirlik bu varsayıma dayanır |
 | `durusDk` | Döneme düşen duruş (arıza, ayar, küçük duruş, başlangıç). Süren arıza şu ana kadar sayılır; çakışan kayıtlar bir kez; gece yarısını aşan arızanın yalnız döneme düşen dakikası |
 | `planliSuredeDurusDk` | Duruşun planlı süreye denk gelen kısmı (vardiya başına en çok o vardiyanın planlı süresi) |
 | `kullanilabilirlik` | 1 − `planliSuredeDurusDk` / `planliDk`; kayıp varken en çok 0,999 |
@@ -55,7 +56,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `acik`, `bakimda` | Şu an süren kayıt sayısı (planlı bakım hariç, dönemden bağımsız); şu an planlı bakımda mı |
 | `enSikTur.esit` | En çok görülen tür başka bir türle eşitse `true` |
 
-Pareto ve `kayiplar` hız ile kalite kayıplarını da içerir. Pareto'da `durus: false` olan satır ekipman duruşuna girmez; `durus: true` satırların toplamı ekipmanların `durusDk` toplamına eşittir.
+Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden başlayıp dönemde süren arıza burada vardır, `arizaSayisi`'nda yoktur. Pareto ve `kayiplar` hız ile kalite kayıplarını da içerir. Pareto'da `durus: false` olan satır ekipman duruşuna girmez; `durus: true` satırların toplamı ekipmanların `durusDk` toplamına eşittir.
 
 ## Yazma (anahtar gerekir)
 
@@ -74,4 +75,4 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/kapat
 Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez. Zaman 7 günden eski ya da gelecekte olamaz. Sentetik kayıt kapatılamaz.
 
 
-**Bakım durumu (ekipman satırında `bakim`):** `sonBakim`, `sonrakiPlan`, `gecikmede`, `gecikmeGun`, `bakimdanBeriSaat` (son bakımın bitişinden şu ana kadar çalışılan saat, sayaç; süren bakım yapılmış sayılmaz) ve `periyotSaat` (bir takvim periyodunun ortalama çalışma saati). Sayaç alanları surum 4 ile geldi.
+**Bakım durumu (ekipman satırında `bakim`):** `sonBakim`, `sonrakiPlan`, `gecikmede`, `gecikmeGun`, `bakimdanBeriSaat` (son bakımın bitişinden şu ana kadar çalışılan saat, sayaç; süren bakım yapılmış sayılmaz; bakım sürerken `gecikmede` `false` olur). Son biten gerçek planlı bakım üreticininkinden yeniyse `sonBakim` odur, `sonrakiPlan` ondan bir periyot sonradır. `SENTETIK=false` iken bakım kaydı girilene kadar `sonBakim`, `sonrakiPlan` ve `bakimdanBeriSaat` `null` döner ve `periyotSaat` (bir takvim periyodunun ortalama çalışma saati). Sayaç alanları surum 4 ile geldi.

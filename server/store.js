@@ -145,10 +145,16 @@ export function openStore(dosya) {
       return Number(db.prepare(`SELECT COUNT(*) AS n FROM ariza WHERE ${kosul}`).get(...deger).n);
     },
 
-    /** Biten planlı bakımlar: "ekipman|gün" → bitiş (ms). */
+    /** Üreticinin biten planlı bakımları: "ekipman|gün" → bitiş (ms). */
     bakimBitisleri(bas, simdi) {
-      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
+      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
         .all(bas, simdi).map((r) => [`${r.ekipman}|${r.gun}`, r.bitis]));
+    },
+
+    /** Ekipman → son biten GERÇEK planlı bakımın bitişi (ms), ne kadar eski olursa olsun. */
+    gercekBakimlar(simdi) {
+      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND bitis <= ? GROUP BY ekipman")
+        .all(simdi).map((r) => [r.ekipman, r.bitis]));
     },
 
     kayitBul(id, simdi = Date.now()) {

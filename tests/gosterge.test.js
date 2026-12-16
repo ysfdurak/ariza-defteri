@@ -162,7 +162,7 @@ test('bakım bitmeden yapılmış sayılmaz; sayaç bakımın bitişinden başla
 });
 
 test('bakım gecikmesi en az bir gündür ("0 gün gecikmede" yazılmaz)', () => {
-  const { servis, saat } = kur(anMs('2026-10-01', 8), 60);
+  const { servis, saat } = kur(anMs('2026-11-30', 8), 60);
   for (let i = 0; i < 60; i++) {
     saat(anMs(gunEkle('2026-10-01', i), 8));
     for (const e of servis.ekipmanlar()) assert.equal(e.bakim.gecikmede, e.bakim.gecikmeGun > 0, `${e.kod} +${i}`);
@@ -234,4 +234,84 @@ test('bulgu cümlesi: tarih GG.AA.YYYY; pano önbelleği dilleri karıştırmaz'
   assert.match(en, /days overdue/);
   assert.match(tr, /gündür gecikmede \(plan: 15\.12\.2026\)/);
   assert.doesNotMatch(tr, /\d{4}-\d{2}-\d{2}/);
+});
+
+// --- Yeniden denetim (17 Aralık 2026) ------------------------------------------------------------
+test('üretim verisi olmayan kurulumda (SENTETIK=false) planlı süre demo üreticisinden gelmez, varsayım olduğu yazılır', () => {
+  const { ekle, satir, servis } = kur(anMs('2026-12-16', 12));
+  ekle('FL-02', 'FL-HID', 'ariza', anMs('2026-12-16', 9), anMs('2026-12-16', 10));
+  const e = satir('FL-02', 30);
+  assert.equal(e.planliDk, (29 * 24 + 12) * 60, '3 vardiya × 8 saat; kullanımın rastgele oynaması karışmaz');
+  assert.equal(e.planliKaynak, 'varsayim');
+  assert.equal(e.mtbfSaat, 29 * 24 + 12 - 1);
+  assert.equal(satir('SR-01', 30).planliDk, (29 * 16 + 4) * 60, 'sorter 2 vardiya');
+  assert.equal(e.bakim.periyotSaat, 30 * 24);
+  // Bakım takvimi de demonun: kayıt yokken uydurma son bakım, plan ve gecikme uyarısı olmaz
+  for (const x of servis.ozet({ gun: 30 }).ekipmanlar) assert.deepEqual([x.bakim.sonBakim, x.bakim.sonrakiPlan, x.bakim.gecikmede, x.bakim.bakimdanBeriSaat], [null, null, false, null], x.kod);
+  const p = servis.pano();
+  assert.equal(p.bulgular180.filter((b) => b.tur === 'geciken_bakim').length, 0);
+  assert.equal(p.durum.ornekVeri, false);
+});
+
+test('veriden uzun dönemde planlı süre yine /v1/uretim ile aynı', () => {
+  const { servis } = kur(anMs('2026-12-10', 16), 40);
+  const toplam = servis.uretim({ gun: 365 }).satirlar.filter((r) => r.ekipman === 'FL-02').reduce((t, r) => t + r.planli_dk, 0);
+  const e = servis.ozet({ gun: 365 }).ekipmanlar.find((x) => x.kod === 'FL-02');
+  assert.deepEqual([e.planliDk, e.planliKaynak], [toplam, 'uretim']);
+});
+
+test('bakım sürerken "gecikmede" denmez: tablo, bulgu, CSV', () => {
+  const { satir, servis, saat } = kur(anMs('2026-12-13', 9), 200);
+  const uyari = () => servis.bulgular().bulgular.filter((b) => b.tur === 'geciken_bakim' && b.ekipman === 'FL-05').length;
+  assert.deepEqual([satir('FL-05', 30).bakim.gecikmede, uyari()], [true, 1], 'bakımdan önce gecikmede');
+  saat(anMs('2026-12-13', 10, 40));
+  const e = satir('FL-05', 30);
+  assert.deepEqual([e.bakimda, e.bakim.gecikmede, e.bakim.gecikmeGun, uyari()], [true, false, 0, 0]);
+  const o = servis.disaOzet({ gun: '30' });
+  const hucre = (ad) => o.satirlar.find((s) => s[0] === 'FL-05')[o.basliklar.indexOf(ad)];
+  assert.deepEqual([hucre('Bakım gecikmede'), hucre('Şu an bakımda')], ['hayır', 'evet']);
+});
+
+test('gerçek planlı bakım kapatılınca son bakım, plan ve gecikme güncellenir', () => {
+  const { ekle, satir, servis, store, saat } = kur(anMs('2026-12-10', 7), 200);
+  assert.equal(satir('FL-05', 30).bakim.gecikmeGun, 11);
+  const id = ekle('FL-05', 'FL-PLN', 'planli', anMs('2026-12-10', 8));
+  saat(anMs('2026-12-10', 9));
+  assert.deepEqual([satir('FL-05', 30).bakim.sonBakim, satir('FL-05', 30).bakim.gecikmede], ['2026-10-30', false], 'sürüyor');
+  store.gercekKapat(id, { bitis: anMs('2026-12-10', 9, 30), cozen: 'K-SAYDIN', islem: 'Periyodik bakım yapıldı' });
+  saat(anMs('2026-12-10', 12));
+  const b = satir('FL-05', 30).bakim;
+  assert.deepEqual([b.sonBakim, b.sonrakiPlan, b.gecikmede, b.gecikmeGun], ['2026-12-10', '2027-01-09', false, 0]);
+  assert.ok(b.bakimdanBeriSaat <= 3);
+  assert.ok(!servis.bulgular().bulgular.some((x) => x.tur === 'geciken_bakim' && x.ekipman === 'FL-05'));
+  uretimiTamamla({ store, simdi: anMs('2026-12-14', 12), gecmisGun: 5 }); // sunucu bunu saat başı yapar
+  saat(anMs('2026-12-14', 12)); // üreticinin 13 Aralık bakımı daha yeni: son bakım o olur
+  assert.equal(satir('FL-05', 30).bakim.sonBakim, '2026-12-13');
+});
+
+test('kurumda bakım takvimi gerçek bakım kaydından yürür', () => {
+  const { ekle, satir, saat } = kur(anMs('2026-12-16', 12));
+  ekle('FL-01', 'FL-PLN', 'planli', anMs('2026-08-01', 8), anMs('2026-08-01', 10)); // 120 günden eski
+  ekle('FL-02', 'FL-PLN', 'planli', anMs('2026-12-01', 8), anMs('2026-12-01', 10));
+  const b = (kod) => { const x = satir(kod, 7).bakim; return [x.sonBakim, x.sonrakiPlan, x.gecikmeGun]; };
+  assert.deepEqual(b('FL-01'), ['2026-08-01', '2026-08-31', 107]);
+  assert.deepEqual(b('FL-02'), ['2026-12-01', '2026-12-31', 0]);
+  saat(anMs('2027-01-02', 12));
+  assert.deepEqual(b('FL-02'), ['2026-12-01', '2026-12-31', 2]);
+});
+
+test('parametresi olmayan uçlar da tanımadığını reddeder; ters ve geçersiz dönem 400', () => {
+  const { servis } = kur(anMs('2026-12-11', 14), 5);
+  const hata = (fn) => assert.throws(fn, (e) => e.durum === 400);
+  for (const uc of ['ekipmanlar', 'pano', 'durum', 'anaVeriler']) { hata(() => servis[uc]({ tip: 'sorter' })); servis[uc]({ lang: 'en' }); servis[uc](); }
+  hata(() => servis.ariza('S-20261211-001', { x: '1' }));
+  hata(() => servis.arizalar({ gun: 'abc', bas: '2026-12-01' }));
+  hata(() => servis.arizalar({ bas: '2026-12-05', bit: '2026-12-01' }));
+});
+
+test('o dakika başlayan tek kayıt: Pareto payı null değil', () => {
+  const { ekle, servis } = kur(anMs('2026-12-11', 14));
+  ekle('FL-01', 'FL-HID', 'ariza', anMs('2026-12-11', 14));
+  const [p] = servis.ozet({ gun: 1 }).pareto;
+  assert.deepEqual([p.adet, p.durusDk, p.pay, p.kumulatif], [1, 0, 0, 0]);
 });

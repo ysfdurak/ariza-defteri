@@ -114,9 +114,10 @@ export function kayitGorunumu(k) {
  * @param {object} [o]
  * @param {number} [o.simdi] varsayılan: bugünün sonu
  * @param {(e: object, gun: string, vardiya: number) => number} [o.planli] vardiyanın planlı dakikası
+ * @param {'uretim'|'varsayim'} [o.planliKaynak] planlı sürenin dayanağı (yanıta yazılır)
  * @param {(e: object) => object} [o.bakim] ekipmanın bakım durumu
  */
-export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, bakim = (e) => bakimGorunumu(e, simdi - 1) } = {}) {
+export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1) } = {}) {
   const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
   const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
   return EKIPMANLAR.map((e) => {
@@ -140,6 +141,7 @@ export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 2
       bakimda: hepsi.some((k) => !kayipMi(k) && !kapali(k)),
       durusDk,
       planliDk: Math.round(p.planliDk),
+      planliKaynak,
       planliSuredeDurusDk: Math.round(p.durus),
       mttrDk: bitenAriza.length ? yuvarla(arizaDk / bitenAriza.length) : null,
       mtbfSaat: arizalar.length ? yuvarla((p.planliDk - p.durus) / 60 / arizalar.length) : null,
@@ -171,7 +173,7 @@ export function pareto(kayitlar, { tip, ekipman, bas, simdi = Date.now() } = {})
   return satirlar.map((s) => {
     kum += s.durusDk;
     const t = turBul(s.kod);
-    return { ...s, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(s.durusDk / toplam, 3), kumulatif: yuvarla(kum / toplam, 3) };
+    return { ...s, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(s.durusDk / (toplam || 1), 3), kumulatif: yuvarla(kum / (toplam || 1), 3) };
   });
 }
 

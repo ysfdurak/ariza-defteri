@@ -115,11 +115,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   async function v1(req, res, path, sorgu) {
     const q = Object.fromEntries(sorgu);
     if (req.method === 'GET' || req.method === 'HEAD') {
-      if (path === '/v1/durum') return json(res, 200, servis.durum());
-      if (path === '/v1/ana-veriler') return json(res, 200, servis.anaVeriler());
-      if (path === '/v1/ekipman') return json(res, 200, { ekipmanlar: servis.ekipmanlar() });
+      if (path === '/v1/durum') return json(res, 200, servis.durum(q));
+      if (path === '/v1/ana-veriler') return json(res, 200, servis.anaVeriler(q));
+      if (path === '/v1/ekipman') return json(res, 200, { ekipmanlar: servis.ekipmanlar(q) });
       if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q));
-      if (path.startsWith('/v1/arizalar/')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length)));
+      if (path.startsWith('/v1/arizalar/')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q));
       if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/v1/disa/ozet.csv') {
@@ -129,7 +129,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q));
       if (path === '/v1/cozenler') return json(res, 200, servis.cozenler(q));
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));
-      if (path === '/v1/pano') return json(res, 200, servis.pano());
+      if (path === '/v1/pano') return json(res, 200, servis.pano(q));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
       return json(res, 404, { hata: __('Bulunamadı.') });
     }

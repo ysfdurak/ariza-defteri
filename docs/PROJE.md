@@ -251,7 +251,7 @@ yoksa varsayılan Türkçe, böylece makine okuyucuları değişmeyen bir sözle
 5. **"Cuma deseni"ni nasıl buldun, neden basit eşik değil?** Her ekipman-tür çifti için o günün payı, deponun genel gün dağılımıyla binom testinden geçiyor ve çoklu karşılaştırma için düzeltiliyor. Basit eşik 90 günde 4 yanlış alarm verdi, test yalnız gerçeğini buluyor.
 6. **Tek kişiye bağımlılığı nasıl ölçüyorsun?** Ekipman tipi başına teknisyenlerin onarım payı. Operatörün kendi giderdiği basit duruşlar hariç. %70'in üstü yüksek risk.
 7. **Güvenlik?** Okuma açık ama hız sınırlı. Yazma ve MCP için ayrı anahtarlar var, bellekte yalnız özetleri tutuluyor ve sabit sürede karşılaştırılıyor. Origin ve Sec-Fetch-Site denetimi, gövde sınırı, parametreli SQL, CSP `default-src 'self'`, konteyner salt okunur ve yetkisiz.
-8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır.
+8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır. Üretim verisi olmadığından planlı süre varsayımdır (vardiya başına 8 saat) ve ekranda öyle yazar; bakım takvimi ilk gerçek bakım kaydından başlar.
 9. **Neden yapay zekâ yok?** Kurallar açıklanabilir ve maliyeti sıfır. MCP ile Claude'a soru sorulabiliyor, yani yapay zekâ dışarıdan, veriye erişerek kullanılıyor.
 10. **En zor kısım?** Bakım gecikmesini tarihten hesaplamak. Döngü planı, gecikme ve "bugün bakım günü mü" bilgisi bir önceki günün durumuna bakmadan bulunmalıydı.
 

@@ -83,7 +83,8 @@ function bar(oran, sinif = '') {
 
 /** Payları toplamı tam 100 olan tam yüzdelere çevirir (tek tek yuvarlanınca %101 çıkıyordu). */
 function yuzdeDagit(degerler) {
-  const toplam = degerler.reduce((t, x) => t + x, 0) || 1;
+  const toplam = degerler.reduce((t, x) => t + x, 0);
+  if (!toplam) return degerler.map(() => 0);
   const ham = degerler.map((x) => (x * 100) / toplam);
   const tam = ham.map(Math.floor);
   const sira = ham.map((x, i) => [x - tam[i], i]).sort((a, b) => b[0] - a[0]);
@@ -133,7 +134,7 @@ function pareto(satirlar, kayiplar) {
     bar(s.durusDk / enBuyuk),
     el('span', { class: 'pareto-deger' }, __('{0} · {1} kez', [sure(s.durusDk), s.adet])),
     el('span', { class: 'pareto-kum' }, yuzde(s.kumulatif)))));
-  const dolu = kayiplar.filter((k) => k.durusDk > 0);
+  const dolu = kayiplar.filter((k) => k.adet > 0);
   const paylar = yuzdeDagit(dolu.map((k) => k.durusDk));
   $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp, süreye göre:')),
     ...dolu.map((k, i) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(paylar[i])}`)),
@@ -152,11 +153,11 @@ function ekipman(liste) {
     hucre(__('Duruş'), 'sag', sure(e.durusDk)),
     hucre('MTTR', 'sag', sure(e.mttrDk)),
     hucre('MTBF', 'sag', e.mtbfSaat == null ? '–' : __('{0} sa', [sayi(e.mtbfSaat)])),
-    hucre(__('Kullanılabilirlik'), 'sag', yuzde(e.kullanilabilirlik, 1), el('div', { class: 'kucuk' }, __('{0} sa planlı', [sayi(e.planliDk / 60)]))),
+    hucre(__('Kullanılabilirlik'), 'sag', yuzde(e.kullanilabilirlik, 1), el('div', { class: 'kucuk' }, e.planliKaynak === 'varsayim' ? __('{0} sa (varsayım)', [sayi(e.planliDk / 60)]) : __('{0} sa planlı', [sayi(e.planliDk / 60)]))),
     hucre(__('En sık kayıt'), 'kucuk', !e.enSikTur ? '–' : e.enSikTur.esit ? __('öne çıkan yok') : `${e.enSikTur.ad} (${e.enSikTur.adet})`),
     hucre(__('Bakım'), 'kucuk bakim', e.bakimda ? el('span', { class: 'rozet' }, __('Şu an bakımda')) : e.bakim.gecikmede
       ? el('span', { class: 'rozet risk-yuksek' }, __('{0} gün gecikmede', [e.bakim.gecikmeGun]))
-      : __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)])))));
+      : e.bakim.sonrakiPlan ? __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)]) : __('Bakım kaydı yok')))));
 }
 
 async function yukle() {
@@ -179,6 +180,9 @@ async function yukle() {
     kimler(veri.cozenler180);
     pareto(veri.pareto30, veri.kayiplar30);
     ekipman(veri.ekipmanlar30);
+    // Kurumda (üretici kapalı) "örnek veri" yazmaz; planlı sürenin varsayım olduğu yazar
+    for (const id of ['ornek-rozet', 'ornek-not']) $(id).hidden = !veri.durum.ornekVeri;
+    $('varsayim-not').hidden = !veri.ekipmanlar30.some((e) => e.planliKaynak === 'varsayim');
   } catch (err) {
     // Bağlantı koptuysa (fetch TypeError) tarayıcının ham iletisi gösterilmez (hata defteri: "bağlantı kopunca ham hata kalmaz")
     $('hata').textContent = err instanceof TypeError
