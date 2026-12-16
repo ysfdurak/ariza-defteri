@@ -55,7 +55,7 @@ npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 | Yol | Ne döner |
 | --- | --- |
 | `GET /v1/durum` | Son üretim, kayıt sayısı, bugünün tarihi |
-| `GET /v1/arizalar?gun=7&ekipman=RT-03&tur=RT-HID&acik=1&kaynak=sentetik&limit=200` | Kayıtlar (yeniden eskiye) |
+| `GET /v1/arizalar?gun=7&ekipman=RT-03&tur=RT-HID&acik=1&kaynak=sentetik&limit=200` | Kayıtlar (yeniden eskiye); `toplam` ve `devamiVar` listenin kesilip kesilmediğini söyler |
 | `GET /v1/arizalar/{id}` | Tek kayıt |
 | `GET /v1/ozet?gun=30&tip=forklift` | Ekipman başına MTTR/MTBF/kullanılabilirlik, Pareto, kayıplar |
 | `GET /v1/ekipman`, `GET /v1/ekipman/{kod}` | Ekipman ve bakım durumu, tek ekipman detayı |
