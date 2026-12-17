@@ -256,3 +256,4 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .kod-dugme { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--vurgu); text-decoration: underline; }
 @media (max-width: 520px) { .pareto-tablo { font-size: 0.82rem; } .pareto-tablo th { white-space: normal; } .pareto-tablo td, .pareto-tablo th { padding: 5px 4px; } .pareto-tablo td:first-child { overflow-wrap: anywhere; } }
 .bulgu .dugme { white-space: normal; text-align: left; }
+.kim-ust { flex-wrap: wrap; } .kim, .bulgu, .kimler, .bulgular { min-width: 0; } .rozet { max-width: 100%; }
