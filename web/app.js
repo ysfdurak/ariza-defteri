@@ -180,6 +180,7 @@ async function yukle() {
     kimler(veri.cozenler180);
     pareto(veri.pareto30, veri.kayiplar30);
     ekipman(veri.ekipmanlar30);
+    document.querySelector('main').classList.remove('yukleniyor'); // ayrılan yer bırakılır (style.css)
     // Kurumda (üretici kapalı) "örnek veri" yazmaz; planlı sürenin varsayım olduğu yazar
     for (const id of ['ornek-rozet', 'ornek-not']) $(id).hidden = !veri.durum.ornekVeri;
     $('varsayim-not').hidden = !veri.ekipmanlar30.some((e) => e.planliKaynak === 'varsayim');
@@ -189,6 +190,7 @@ async function yukle() {
       ? __('Sunucuya ulaşılamadı: bağlantınızı kontrol edin. Pano bir dakika içinde kendiliğinden yeniden denenecek.')
       : __('Veri alınamadı: {0} Bir dakika içinde yeniden denenecek.', [err.message]);
     $('hata').classList.remove('gizli');
+    document.querySelector('main').classList.remove('yukleniyor');
   }
 }
 
