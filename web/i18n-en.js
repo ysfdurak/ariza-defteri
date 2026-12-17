@@ -1,4 +1,8 @@
 window.I18N_EN = {
+  "Son 24 saat": "Last 24 hours",
+  "3. vardiya (00-08)": "Shift 3 (00-08)",
+  "1. vardiya (08-16)": "Shift 1 (08-16)",
+  "2. vardiya (16-24)": "Shift 2 (16-24)",
   "son 24 saat": "last 24 hours",
   "son 7 gün": "last 7 days",
   "son 30 gün": "last 30 days",

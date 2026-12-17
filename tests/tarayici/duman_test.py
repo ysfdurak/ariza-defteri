@@ -37,7 +37,8 @@ with sync_playwright() as p:
         sayfa.wait_for_selector("#ekipman tr")
         assert sayfa.locator("#k-adet").inner_text() != "–", "KPI dolmadı"
         assert sayfa.locator("#ekipman tr").count() == 18, "ekipman tablosu eksik"
-        assert sayfa.locator("#pareto li").count() > 0, "pareto boş"
+        # Süzgeçli pano (17 Aralık 2026): son 24 saatte kayıp olmayabilir; grafik ya da "kayıt yok" iletisi görünmeli
+        assert sayfa.locator("#pareto-grafik svg, #pareto-grafik .bos").count() > 0, "pareto bölümü boş"
         # Denetim 2026-12-02: akış günlere yayılıyor; bugün olmayan kayıtta gün de yazmalı (önce yalnız saat vardı, sıra karışık görünüyordu)
         etiketler = sayfa.eval_on_selector_all("#akis .akis-saat", "els => els.map(e => [e.getAttribute('datetime'), e.innerText])")
         bugun = sayfa.evaluate("new Date().toLocaleDateString('sv-SE', {timeZone: 'Europe/Istanbul'})")
@@ -71,7 +72,7 @@ with sync_playwright() as p:
     # Çevirmen Türkçe kipte hiçbir şeye dokunmamalı
     sayfa.goto(adres.rstrip("/") + "/?lang=tr")
     sayfa.wait_for_selector("#ekipman tr")
-    assert sayfa.locator("#dil").inner_text() == "English" and "Son kayıtlar" in sayfa.inner_text("main")
+    assert sayfa.locator("#dil").inner_text() == "English" and "Dönemin kayıtları" in sayfa.inner_text("main")
     sayfa.close()
     tarayici.close()
     if hatalar:
