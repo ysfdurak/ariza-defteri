@@ -242,6 +242,45 @@ parçası dönüştürücüde metin sanılmıştı; araç artık öznitelik nesn
 **Mülakat:** "Aynı API hem arayüze hem başka servislere hizmet veriyorsa dil nasıl seçilir?" → İstek başlığıyla; başlık
 yoksa varsayılan Türkçe, böylece makine okuyucuları değişmeyen bir sözleşme görür.
 
+## 8d. Tanımlar ekranı: ana veriyi kod yazmadan değiştirmek (17 Aralık 2026)
+
+**Sorun.** Ekipman, arıza türü ve kişi `src/cekirdek/katalog.js` dosyasında sabitti. Demo için yeterliydi ama bir kurum
+kendi forkliftini ekleyemiyordu; Nabız'ın kör testinde de "tanım yapabilmek için ekran" istendi.
+
+**Neden "katalogu veritabanına taşı" değil.** Katalog 4 dosyada, 48 yerde doğrudan dizi olarak okunuyor ve örnek veri
+üreticisi aynı dizilerle her günü tohumdan yeniden üretiyor. Hepsini veritabanından okuyan bir yapıya geçmek büyük bir
+yeniden yazımdı. Seçilen yol: diziler yerinde kalır, açılışta ve her değişiklikte yerleşik hâlden baştan kurulur ve
+eklenenlerle doldurulur (`tanimlar.js → uygula`). Kodun geri kalanı hiçbir şey fark etmez.
+
+**Üreticinin dokunulmazlığı.** `katalog.js` açılıştaki hâlin dondurulmuş kopyasını tutar (`YERLESIK`); üretici yalnız
+onu okur. Sonuç: aynı gün hep aynı kayıtları üretir (test: `gunuUret` çıktısı tanım eklendikten sonra değişmez),
+eklenen ekipmana uydurma arıza yazılmaz, demoda örnek ekipmanın adı değişse de geçmişi aynı kalır.
+
+| Karar | Neden | Alternatif ve neden seçilmedi |
+|---|---|---|
+| Kod sonradan değişmez, kayıt silinmez (pasif) | Eski arıza kayıtları koda bağlı; silinen kod "tanınmayan ekipman" olurdu | Kod değiştirmeyi bütün kayıtlarda güncellemek: Nabız ve Nabız Analiz de kopyasını tutuyor, hepsine yayılmazdı |
+| Ekipmanın tipi, türün tipi/kaybı değişmez | Geçmiş OEE (ideal hız tipe bağlı) ve kayıp dağılımı yanlış hesaplanırdı | Değişince geçmişi yeniden hesaplamak: hangi tarihte değiştiği bilinmeden yanlış olur |
+| Demoda herkes değiştirir, gece silinir | Ziyaretçi özelliği deneyebilsin; ama Arıza Defteri'nde kişisel deneme alanı yok, eklenen herkese ve Nabız'a görünür | Salt okunur demo: özellik görülemezdi. Kişisel alan: tek ortak veri tabanı tasarımına aykırı |
+| Demoda günlük sınır (ziyaretçi başına 100), liste başına en çok 60 eklenen | Kötüye kullanım ve yanlışlıkla toplu ekleme | Giriş zorunluluğu: demoda hesap yok |
+| Ad: 2–60 karakter, harf/rakam ve birkaç işaret | Kaba ya da biçim taşıyan metin herkese görünür | Küfür süzgeci: hiçbir liste tam değil; gece silinme ana önlem |
+| Kurumda yönetici anahtarı (`TANIM_ANAHTARLARI`), yoksa salt okunur | Kullanıcı hesabı yok; anahtar en sade yetki | Rol tabanlı giriş: ayrı bir proje kadar iş |
+| `ORNEK_TANIMLAR=false` ile kurum boş liste başlar, tipler hazır gelir | Kurgusal ekipman kurumun listesine karışmasın; forklift, reach truck gibi tipler geneldir | Kurumda örnekleri tek tek pasife almak: 65 kayıt |
+| Yeni tipin öneki (TP) planlı bakım kodunu verir (TP-PLN) | Planlı bakım kaydı tipe bağlı; önek değişirse kayıt bağı kopar, bu yüzden sabit | Önek yerine tip kodunu kullanmak: kayıt kodları biçimsizleşirdi |
+
+**Excel.** Her liste `/v1/disa/tanimlar-{tur}.csv` ile iner; aynı dosya içe aktarmanın şablonudur. İçe aktarma iki
+adımlıdır: önce `dene` (yazmadan denetler, satır numarasıyla hata verir), sonra uygula. Bir satır hatalıysa hiçbiri
+yazılmaz (tek veri tabanı işlemi). Türkçe ve İngilizce başlık, `;` ve `,` ayraç, ondalık virgül (`mekanik:0,8`) okunur.
+
+**Bu ekran şunu engeller:** biçimsiz kod, var olan kodu ikinci kez ekleme, tipi değiştirme, başka tipin arıza türünü
+ekipmana bağlama, pasif ekipmana yeni arıza açma, kullanılan öneki tekrar alma. **Engellemez:** yanlış ad, yanlış bölge
+(düzeltilebilir), aynı ekipmanı iki farklı kodla ekleme (insan kontrolü).
+
+**Burada bir test daha yapalım.** Bir bakım şefine boş kurulumda "kendi 3 forkliftini, 5 arıza türünü ve ekibini Excel'le
+yükle" görevi ver; nerede takıldığını not et (özellikle arıza türünün "kayıp" seçimi: 6 büyük kayıp sahada her zaman bilinmez).
+
+**Şöyle daha iyi olur.** Nabız ana veriyi saatte bir alıyor; tanım değişince onlara haber veren bir uç
+(webhook) eklenirse yeni ekipman anında görünür. Şimdilik "en geç bir saat" kuruluma yazıldı.
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -289,6 +328,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-17 | Tanımlar ekranı: tip, ekipman, arıza türü, kişi ekle/düzelt/pasife al; Excel ile al ve ver; demoda gece silinir, kurumda yönetici anahtarı; üretici yalnız yerleşik kataloğu kullanır; bkz. 8d |
 | 2026-12-17 | Çok gözlü tarama: süren arıza duruşa girer; planlı süre `/v1/uretim` ile aynı ve şu ana kadar; gün dönümünü aşan ve çakışan duruş; kesilen liste `toplam`/`devamiVar`; `ozet?tip=`; telefonda ekipman kartları; ekran testleri |
 | 2026-12-02 | 0.3.0 · Excel'e aktarma, yedek, sürüm geçişi testi, /healthz sürüm; Intl bellek birikmesi düzeltildi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7b): canlı akışta gün etiketi; kontrast; odaklanabilir akış ve tablo |

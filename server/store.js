@@ -4,6 +4,8 @@
 //   vardiya_uretim : vardiya başına planlı süre, duruş, iş adedi, hatalı (OEE'nin girdisi; yalnız biten vardiya görünür)
 //   aylik_ozet : saklama süresini aşan sentetik kayıtların ay/ekipman/tür özeti (silinmeden önce)
 //   meta       : küçük ayarlar
+//   tanim      : Tanımlar ekranından eklenen ya da düzeltilen tip, ekipman, arıza türü, kişi (src/cekirdek/tanimlar.js)
+//   tanim_iz   : kim, ne zaman, neyi değiştirdi (değişiklik geçmişi; ekranda son değişiklikler)
 //
 // GÖRÜNÜRLÜK KURALI: Üretici ertesi günü önceden yazar. Okuma sorguları yalnız "başlangıcı şimdiden önce" olan kayıtları
 // döndürür; başlamış ama bitişi gelmemiş arıza "açık" görünür (bitiş, süre, çözen ve işlem gizlenir).
@@ -33,6 +35,9 @@ export function openStore(dosya) {
       planli_dk INTEGER NOT NULL, durus_dk INTEGER NOT NULL, uretilen INTEGER NOT NULL, hatali INTEGER NOT NULL,
       PRIMARY KEY (gun, vardiya, ekipman, kaynak));
     CREATE TABLE IF NOT EXISTS tekrar_anahtari (anahtar TEXT PRIMARY KEY, istek TEXT NOT NULL, yanit TEXT NOT NULL, durum INTEGER NOT NULL, zaman INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS tanim (tur TEXT NOT NULL, kod TEXT NOT NULL, veri TEXT NOT NULL, zaman INTEGER NOT NULL, PRIMARY KEY (tur, kod));
+    CREATE TABLE IF NOT EXISTS tanim_iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, tur TEXT NOT NULL, kod TEXT NOT NULL,
+      islem TEXT NOT NULL, kim TEXT, onceki TEXT, sonraki TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS aylik_ozet (
       ay TEXT NOT NULL, kaynak TEXT NOT NULL, ekipman TEXT NOT NULL, tur TEXT NOT NULL, adet INTEGER NOT NULL, durus_dk INTEGER NOT NULL,
       PRIMARY KEY (ay, kaynak, ekipman, tur));
@@ -200,6 +205,33 @@ export function openStore(dosya) {
         SUM(CASE WHEN baslangic > ? THEN 1 ELSE 0 END) AS bekleyen,
         SUM(CASE WHEN kaynak = 'gercek' THEN 1 ELSE 0 END) AS gercek,
         MIN(gun) AS ilkGun FROM ariza`).get(simdi, simdi);
+    },
+
+    // --- Tanımlar --------------------------------------------------------------------------------
+    tanimlar: () => db.prepare('SELECT tur, kod, veri, zaman FROM tanim ORDER BY zaman, tur, kod').all().map((r) => ({ ...r, veri: JSON.parse(r.veri) })),
+    /** Bir ya da birkaç tanımı tek işlemde yazar (Excel'den alınan dosya ya hep ya hiç). */
+    tanimYaz(satirlar, { kim = null, zaman = Date.now() } = {}) {
+      return islem(() => {
+        const oku = db.prepare('SELECT veri FROM tanim WHERE tur = ? AND kod = ?');
+        const yaz = db.prepare('INSERT INTO tanim (tur, kod, veri, zaman) VALUES (?, ?, ?, ?) ON CONFLICT(tur, kod) DO UPDATE SET veri = excluded.veri, zaman = excluded.zaman');
+        const iz = db.prepare('INSERT INTO tanim_iz (zaman, tur, kod, islem, kim, onceki, sonraki) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        for (const s of satirlar) {
+          const onceki = oku.get(s.tur, s.kod)?.veri ?? null;
+          yaz.run(s.tur, s.kod, JSON.stringify(s.veri), zaman);
+          iz.run(zaman, s.tur, s.kod, s.islem, kim, onceki, JSON.stringify(s.veri));
+        }
+        return satirlar.length;
+      });
+    },
+    tanimIzi: (limit = 30) => db.prepare('SELECT zaman, tur, kod, islem, kim FROM tanim_iz ORDER BY id DESC LIMIT ?').all(limit),
+    /** Bugün bir kişinin (tuzlu özet) kaç tanım yazdığı: demoda ziyaretçi başına günlük sınır. */
+    tanimSayisi: (kim, bas) => Number(db.prepare('SELECT COUNT(*) AS n FROM tanim_iz WHERE kim = ? AND zaman >= ?').get(kim, bas).n),
+    /** Demonun gece temizliği: verilen andan önce yazılan tanımlar ve izleri silinir. */
+    tanimTemizle(sinir) {
+      return islem(() => {
+        db.prepare('DELETE FROM tanim_iz WHERE zaman < ?').run(sinir);
+        return Number(db.prepare('DELETE FROM tanim WHERE zaman < ?').run(sinir).changes);
+      });
     },
 
     /** Ziyaretçi kimliği özetlenirken kullanılan gizli tuz (IP'nin kendisi hiçbir yerde saklanmaz). */

@@ -16,6 +16,7 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 - **TPM göstergeleri:** MTTR, MTBF, kullanılabilirlik, arıza Pareto'su, 6 büyük kayıp dağılımı ve planlı bakım durumu.
 - **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir.
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.
+- **Tanımlar (`/tanimlar.html`):** Ekipman tipi, ekipman, arıza türü ve kişi ekrandan ya da Excel'den (CSV) eklenir, adı düzeltilir, pasife alınır. Kod sonradan değişmez, kayıt silinmez (eski kayıtlar adını göstermeye devam eder). Örnek veri üreticisi yalnız yerleşik kataloğu kullanır: eklenen ekipmana sentetik kayıt yazılmaz. Demoda herkes değiştirir ve eklenenler her gece silinir; kurumda yönetici anahtarıyla (`TANIM_ANAHTARLARI`), `ORNEK_TANIMLAR=false` ile listeler boş başlar.
 - **Gerçek kayıt:** Yazma anahtarı olan uygulama (Nabız) gerçek arıza bildirir ve kapatır. Sentetik ve gerçek kayıt `kaynak` alanıyla ayrılır.
 
 ## Dil / Language
@@ -63,6 +64,10 @@ npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 | `GET /v1/cozenler?gun=180` | Kim çözüyor, tek kişiye bağımlılık riski |
 | `GET /v1/bulgular?gun=180` | Dikkat çekenler |
 | `GET /v1/ana-veriler` | Ekipman, arıza türü, kişi, kayıp kodları |
+| `GET /v1/tanimlar` | Tanımlar ekranının listeleri, düzenleme kipi, son değişiklikler |
+| `GET /v1/disa/tanimlar-{tip,ekipman,tur,kisi}.csv` | Tanım listesi Excel'de açılır (içe aktarmanın şablonu) |
+| `POST /v1/tanimlar/{tur}` | `{ kayit }` ya da `{ kayitlar: [...] }`: ekle ya da düzelt (demoda açık, kurumda yönetici anahtarı) |
+| `POST /v1/tanimlar/{tur}/ice` | `{ csv, dene }`: Excel'den al; `dene: true` yalnız denetler |
 | `POST /v1/arizalar` (anahtar) | Gerçek arıza bildir |
 | `POST /v1/arizalar/{id}/kapat` (anahtar) | Gerçek arızayı kapat |
 

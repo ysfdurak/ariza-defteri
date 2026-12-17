@@ -14,7 +14,12 @@
 // ve vardiyaya göre değişir (kullanimDk). Arıza olasılığı kullanılan süreyle orantılıdır ve aşınma, bakımdan beri geçen
 // GÜNE değil, bakımdan beri ÇALIŞILAN SÜREYE göre artar (kullanim sayacı). Bu yüzden kasım-aralıkta ekipman bakım
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
-import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KISILER, PLANLI_BAKIM, TIPLER, VARDIYALAR, planliKod } from './katalog.js';
+import { DURUS_KAYIPLARI, PLANLI_BAKIM, TIPLER as TIPLER_CANLI, VARDIYALAR, YERLESIK, planliKod } from './katalog.js';
+// Üretici yalnız yerleşik (örnek) kataloğu kullanır: Tanımlar ekranından eklenen ekipmana sentetik kayıt yazılmaz,
+// adı değişen ya da pasife alınan örnek ekipmanın üretimi de değişmez (aynı tohum, aynı gün → aynı kayıtlar).
+const { ARIZA_TURLERI, EKIPMANLAR, KISILER, TIPLER } = YERLESIK;
+// Dışa açık hesaplar (kullanım, tam vardiya, bakım görünümü) her ekipman için çağrılır: güncel tip tanımını okur.
+const tipBul = (tip) => TIPLER_CANLI[tip] ?? TIPLER[tip];
 import { ozet32, uretec } from './rastgele.js';
 import { anMs, ay, gunEkle, gunFarki, haftaGunu, istanbulGunu } from './zaman.js';
 import varsayilanSenaryo from './senaryo.json' with { type: 'json' };
@@ -30,7 +35,7 @@ const kullanimBellek = new Map();
  * doluluk × sezon × haftanın günü × (gece) ± %10, en çok 480 dk. Saf ve bellekli: aynı girdi hep aynı sonuç.
  */
 export function kullanimDk(ekipman, gun, vardiya, senaryo = varsayilanSenaryo) {
-  if (!TIPLER[ekipman.tip].vardiyalar.includes(vardiya)) return 0;
+  if (!tipBul(ekipman.tip).vardiyalar.includes(vardiya)) return 0;
   if (gun < ekipman.devreye) return 0; // henüz alınmamış ekipman çalışmaz (3 yıllık geçmiş, surum 6)
   const a = `${senaryo.tohum}|${senaryo.surum}|${ekipman.kod}|${gun}|${vardiya}`;
   let v = kullanimBellek.get(a);
@@ -124,7 +129,7 @@ export function calisilanDk(ekipman, bas, bit, senaryo = varsayilanSenaryo, kull
 }
 
 /** Üretim kaydı olmayan kurulumda planlı süre varsayımı: ekipmanın çalıştığı her vardiya tam dolu (8 saat). */
-export const tamVardiyaDk = (ekipman, gun, vardiya) => (TIPLER[ekipman.tip].vardiyalar.includes(vardiya) ? VARDIYA_DK : 0);
+export const tamVardiyaDk = (ekipman, gun, vardiya) => (tipBul(ekipman.tip).vardiyalar.includes(vardiya) ? VARDIYA_DK : 0);
 
 /**
  * Ekipmanın ŞU ANKİ bakım durumu (API'nin gösterdiği). bakimDurumu güne bakar ve bakım gününü baştan "yapıldı" sayar
@@ -139,7 +144,7 @@ export const tamVardiyaDk = (ekipman, gun, vardiya) => (TIPLER[ekipman.tip].vard
  */
 export function bakimGorunumu(ekipman, simdi, { bitis = (kod, gun) => anMs(gun, 12), gercekBitis = null, suruyor = false, ornekVeri = true } = {}, senaryo = varsayilanSenaryo) {
   const bugun = istanbulGunu(simdi);
-  const tip = TIPLER[ekipman.tip];
+  const tip = tipBul(ekipman.tip);
   let b, son = null;
   if (ornekVeri) {
     b = bakimDurumu(ekipman, bugun, senaryo);

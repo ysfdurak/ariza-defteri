@@ -27,7 +27,14 @@ const uret = () => {
   }
 };
 uret();
-setInterval(() => { uret(); app.bakim(); }, 3600e3).unref();
+// Demo: Tanımlar ekranından eklenenler her gece silinir (ziyaretçinin eklediği herkese görünür; Nabız ve Emanet'e de gider)
+const tanimTemizle = () => {
+  if (!config.tanimGeceSifirla) return;
+  const n = app.servis.tanimGeceTemizligi();
+  if (n) log(`Tanımlar: dünden kalan ${n} tanım silindi (demo gece temizliği).`);
+};
+tanimTemizle();
+setInterval(() => { uret(); app.bakim(); tanimTemizle(); }, 3600e3).unref();
 
 const server = createServer(app.handle);
 server.requestTimeout = 30_000;
@@ -36,7 +43,7 @@ server.headersTimeout = 15_000;
 // kapanınca yük altında her istek yeni bağlantı açıyor, kabul kuyruğu taşıyordu (Zimmet yük testi, Aralık 2026).
 server.keepAliveTimeout = 65_000;
 server.listen({ port: config.port, host: config.host, backlog: 2048 }, () => {
-  log(`Arıza Defteri: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · sentetik: ${config.sentetik ? `açık (geçmiş ${config.gecmisGun} gün)` : 'kapalı'} · yazma: ${config.yazmaAnahtarlari.length ? 'anahtarla' : 'kapalı'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'}`);
+  log(`Arıza Defteri: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · sentetik: ${config.sentetik ? `açık (geçmiş ${config.gecmisGun} gün)` : 'kapalı'} · yazma: ${config.yazmaAnahtarlari.length ? 'anahtarla' : 'kapalı'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'} · tanımlar: ${config.tanimDuzenleme}${config.ornekTanimlar ? '' : ' (örnek tanımlar kapalı)'}`);
 });
 
 function shutdown(signal) {

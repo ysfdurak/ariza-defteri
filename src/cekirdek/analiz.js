@@ -12,7 +12,7 @@
 // Önceden kayıp türü ayrılmıyordu: 90 günlük veride 19 arızaya 41 küçük duruş eklenince MTBF üçte birine iniyordu
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
-import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, turBul } from './katalog.js';
+import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from './katalog.js';
 import { bakimGorunumu, kullanimDk } from './uretici.js';
 import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
@@ -120,7 +120,8 @@ export function kayitGorunumu(k) {
 export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1) } = {}) {
   const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
   const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
-  return EKIPMANLAR.map((e) => {
+  // Pasif ekipman, dönemde kaydı yoksa listelenmez (Tanımlar ekranı; geçmişi olan pasif ekipman görünmeye devam eder)
+  return EKIPMANLAR.filter((e) => !e.pasif || kayitlar.some((k) => k.ekipman === e.kod)).map((e) => {
     const hepsi = kayitlar.filter((k) => k.ekipman === e.kod);
     const kendi = hepsi.filter((k) => k.baslangic >= bas);
     const arizalar = kendi.filter((k) => k.kayip === 'ariza');
@@ -134,7 +135,7 @@ export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 2
     const [enSik, ikinci] = Object.entries(turler).sort((a, b) => b[1] - a[1]);
     const b = bakim(e);
     return {
-      kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge,
+      kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge, ...(e.pasif ? { pasif: true } : {}),
       arizaSayisi: arizalar.length,
       digerKayipSayisi: kendi.filter((k) => kayipMi(k) && k.kayip !== 'ariza').length,
       acik: hepsi.filter((k) => kayipMi(k) && !kapali(k)).length,
@@ -285,11 +286,12 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
 
 /** Ana veriler (API ve MCP için). */
 export const anaVeriler = () => ({
-  ekipmanlar: EKIPMANLAR.map((e) => ({ ...e, tipAd: TIPLER[e.tip].ad })),
+  ekipmanlar: EKIPMANLAR.map(({ eklenen, ...e }) => ({ ...e, tipAd: TIPLER[e.tip].ad })),
   // oran ve asinma gizlidir: üreticinin "gerçeği"; Nabız Analiz bunları veriden tahmin eder.
-  arizaTurleri: ARIZA_TURLERI.map(({ islemler, oran, asinma, ...t }) => ({ ...t, kayipAd: KAYIPLAR[t.kayip] })),
-  kisiler: KISILER.map(({ kod, ad, rol, vardiya, uzmanlik }) => ({ kod, ad, rol, vardiya, uzmanlik })),
+  arizaTurleri: ARIZA_TURLERI.map(({ islemler, oran, asinma, eklenen, ...t }) => ({ ...t, kayipAd: KAYIPLAR[t.kayip] })),
+  // pasif: Tanımlar ekranında pasife alınan kayıt; eski kayıtlarda adı görünür, yeni işlemde seçilmez
+  kisiler: KISILER.map(({ kod, ad, rol, vardiya, uzmanlik, pasif }) => ({ kod, ad, rol, vardiya, uzmanlik, ...(pasif ? { pasif: true } : {}) })),
   kayiplar: KAYIPLAR,
-  tipler: Object.fromEntries(Object.entries(TIPLER).map(([k, t]) => [k, { ad: t.ad, vardiyalar: t.vardiyalar, bakimGun: t.bakimGun, idealHiz: t.idealHiz, birim: t.birim }])),
+  tipler: Object.fromEntries(Object.entries(TIPLER).map(([k, t]) => [k, { ad: t.ad, vardiyalar: t.vardiyalar, bakimGun: t.bakimGun, idealHiz: t.idealHiz, birim: t.birim, onek: planliKod(k).slice(0, -4) }])),
   vardiyalar: VARDIYALAR,
 });

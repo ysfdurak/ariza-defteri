@@ -25,10 +25,11 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   const BASLANGIC = simdi();
-  const servis = servisOlustur({ store, simdi });
+  const servis = servisOlustur({ store, simdi, ornekTanimlar: config.ornekTanimlar, tanimDuzenleme: config.tanimDuzenleme });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
+  const tanimAnahtarlari = config.tanimAnahtarlari.map(ozet);
   const mcp = config.mcpEnabled ? createMcpHandler({ servis, log }) : null;
   const tuz = store.tuz();
   const appOrigin = new URL(config.appUrl).origin;
@@ -82,9 +83,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     res.end(JSON.stringify(veri));
   }
 
-  function readJson(req) {
+  function readJson(req, sinir = GOVDE_SINIRI) {
     return new Promise((resolve, reject) => {
-      if (Number(req.headers['content-length'] || 0) > GOVDE_SINIRI) {
+      if (Number(req.headers['content-length'] || 0) > sinir) {
         reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 }));
         req.resume();
         return;
@@ -93,7 +94,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       const parcalar = [];
       req.on('data', (p) => {
         boyut += p.length;
-        if (boyut > GOVDE_SINIRI) {
+        if (boyut > sinir) {
           reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 }));
           req.destroy();
         } else parcalar.push(p);
@@ -131,6 +132,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));
       if (path === '/v1/pano') return json(res, 200, servis.pano(q));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
+      if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
+      const t = /^\/v1\/disa\/tanimlar-(tip|ekipman|tur|kisi)\.csv$/.exec(path);
+      if (t) return csvGonder(res, `ariza-defteri-tanimlar-${t[1]}-${istanbulGunu()}.csv`, servis.tanimCsv(t[1]));
       return json(res, 404, { hata: __('Bulunamadı.') });
     }
     if (req.method !== 'POST') return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
@@ -138,6 +142,20 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     const origin = req.headers.origin;
     if (origin && origin !== appOrigin) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
     if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
+    // Tanımlar (17 Aralık 2026): kendi kapısı. Demoda (acik) tarayıcıdan anahtarsız, ziyaretçi başına günlük sınırla;
+    // kurumda (anahtar) yönetici anahtarıyla; kapali'da yazılamaz. Excel dosyası için gövde sınırı 128 KB.
+    const tm = /^\/v1\/tanimlar\/(tip|ekipman|tur|kisi)(\/ice)?$/.exec(path);
+    if (tm) {
+      if (config.tanimDuzenleme === 'kapali') return json(res, 403, { hata: __('Bu kurulumda tanımlar yalnız okunur (TANIM_DUZENLEME=kapali).'), kod: 'kapali' });
+      if (config.tanimDuzenleme === 'anahtar' && !yetkili(req, tanimAnahtarlari)) return json(res, 401, { hata: __('Tanımları değiştirmek için yönetici anahtarı gerekli.'), kod: 'anahtar' });
+      if (config.tanimDuzenleme === 'acik' && !origin && !yetkili(req, yazmaAnahtarlari)) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
+      const g = await readJson(req, 128 * 1024);
+      const demo = config.tanimDuzenleme === 'acik';
+      const ayar = { kim: demo ? ziyaretci(req) : 'anahtar', gunlukSinir: demo ? 100 : null };
+      if (tm[2]) return json(res, 200, servis.tanimCsvIce(tm[1], g.csv, { ...ayar, dene: g.dene === true }));
+      const kayitlar = Array.isArray(g.kayitlar) ? g.kayitlar : g.kayit ? [g.kayit] : [];
+      return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, ayar));
+    }
     if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
     const govde = await readJson(req);
     const m = /^\/v1\/arizalar\/([^/]+)\/kapat$/.exec(path);

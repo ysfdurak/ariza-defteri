@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <!-- Geri bildirim (resmî demo dışında): kurum kendi adresini data-adres ile yazar ya da data-kapali ekler -->
+  <meta name="geri-bildirim" data-proje="Arıza Defteri" data-depo="ysfdurak/ariza-defteri">
+  <!-- Aynı politika sunucu başlığında da var (frame-ancestors yalnız orada); bu satır dosya başka yerden sunulursa korur. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tanımlar · Arıza Defteri</title>
+  <meta name="description" content="Arıza Defteri tanımları: ekipman, arıza türü, kişi ve ekipman tipi ekle, düzelt, pasife al; Excel ile al ve ver.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="i18n-en.js"></script>
+  <script src="i18n.js"></script>
+  <script src="tanimlar.js" defer></script>
+</head>
+<body>
+  <header class="ust">
+    <div class="sarmal ust-ic">
+      <div>
+        <h1>Arıza Defteri</h1>
+        <p class="alt"><a href="./" data-i18n>← Panoya dön</a></p>
+      </div>
+      <div class="ust-sag">
+        <button type="button" class="dil-dugmesi" id="dil" lang="en" translate="no">English</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="sarmal" id="tanimlar">
+    <h2 data-i18n class="sayfa-baslik">Tanımlar</h2>
+    <p data-i18n class="aciklama">Ekipman, arıza türü, kişi ve ekipman tipi burada tanımlanır; Nabız ve Nabız Analiz aynı listeyi kullanır. Kod sonradan değişmez, kayıt silinmez: kullanılmayanı pasife al, eski kayıtlar adını göstermeye devam eder.</p>
+    <p class="hata gizli" id="hata" role="alert"></p>
+    <div id="kip"></div>
+    <nav class="sekmeler" id="sekmeler" aria-label="Tanım listeleri" data-i18n-attr="aria-label"></nav>
+    <section class="kart" id="liste-kart" aria-live="polite"></section>
+    <section class="kart">
+      <h3 data-i18n>Excel ile</h3>
+      <p data-i18n class="aciklama">Listeyi Excel'e aktar, düzenle, "CSV UTF-8" olarak kaydedip geri al. Önce dosya denetlenir; uygulamadan hiçbir şey değişmez. Dosyadaki bir satır hatalıysa hiçbiri yazılmaz.</p>
+      <div class="dugmeler" id="excel"></div>
+      <div id="ice-sonuc"></div>
+    </section>
+    <details class="kart"><summary data-i18n>Son değişiklikler</summary><ul class="iz" id="iz"></ul></details>
+  </main>
+
+  <footer class="sarmal alt-bilgi">
+    <p><span data-i18n>Kaynak kodu:</span> <a href="https://github.com/ysfdurak/ariza-defteri" rel="noopener">github.com/ysfdurak/ariza-defteri</a> <span data-i18n>· PolyForm Shield 1.0.0 ·</span> <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a></p>
+  </footer>
+</body>
+</html>

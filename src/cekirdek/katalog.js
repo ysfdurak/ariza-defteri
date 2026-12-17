@@ -156,7 +156,8 @@ export const ARIZA_TURLERI = [
 
 /** Planlı bakım kaydı da aynı tabloya düşer; kayıp sayılmaz. */
 export const PLANLI_BAKIM = { ad: __n('Planlı bakım'), kayip: 'planli', mttr: 120, onem: 'dusuk', islemler: [__n('Periyodik bakım yapıldı'), __n('Periyodik bakım ve yağlama yapıldı')] };
-export const planliKod = (tip) => `${tip === 'reach_truck' ? 'RT' : tip === 'konveyor' ? 'KV' : tip === 'sorter' ? 'SR' : tip === 'strec' ? 'ST' : 'FL'}-PLN`;
+// Tanımlar ekranından eklenen tipin öneki tipin kendisinde durur (onek); yerleşik tiplerin öneki sabittir.
+export const planliKod = (tip) => `${TIPLER[tip]?.onek ?? (tip === 'reach_truck' ? 'RT' : tip === 'konveyor' ? 'KV' : tip === 'sorter' ? 'SR' : tip === 'strec' ? 'ST' : 'FL')}-PLN`;
 
 /**
  * Kişiler. Teknisyenlerin uzmanlıkları 0-1 arası (1 = tam hâkim). Murat Kaya sorter'ı neredeyse tek başına bilir:
@@ -181,5 +182,17 @@ export const KISILER = [
 
 export const ekipmanBul = (kod) => EKIPMANLAR.find((e) => e.kod === kod);
 export const turBul = (kod) => ARIZA_TURLERI.find((t) => t.kod === kod)
-  || (/^(FL|RT|KV|SR|ST)-PLN$/.test(kod) ? { kod, ...PLANLI_BAKIM, tip: null } : undefined);
+  || (/^[A-Z]{2,3}-PLN$/.test(kod) && Object.keys(TIPLER).some((t) => planliKod(t) === kod) ? { kod, ...PLANLI_BAKIM, tip: null } : undefined);
 export const kisiBul = (kod) => KISILER.find((k) => k.kod === kod);
+
+/**
+ * Yerleşik (örnek) katalog: açılıştaki hâli. Yukarıdaki diziler ve TIPLER, Tanımlar ekranından eklenenlerle yerinde
+ * güncellenir (src/cekirdek/tanimlar.js); örnek veri üreticisi ise yalnız bu kopyayı kullanır. Böylece eklenen ekipmana
+ * sentetik kayıt yazılmaz, adı düzeltilen ya da pasife alınan örnek ekipmanın geçmişi değişmez.
+ */
+export const YERLESIK = Object.freeze({
+  TIPLER: Object.freeze({ ...TIPLER }),
+  EKIPMANLAR: Object.freeze([...EKIPMANLAR]),
+  ARIZA_TURLERI: Object.freeze([...ARIZA_TURLERI]),
+  KISILER: Object.freeze([...KISILER]),
+});
