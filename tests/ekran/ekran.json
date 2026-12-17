@@ -30,7 +30,7 @@
    "kaynaklar": [
     {
      "ad": "ekran",
-     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { const e = (await al('/v1/ozet?gun=1')).ekipmanlar.find(x => x.kod === 'RT-03'); return e.durusDk === 30 && e.kullanilabilirlik < 1 && /Açık · 1 sa 37 dk/.test(document.getElementById('akis').innerText); })()) ? 1 : 0; }"
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { const e = (await al('/v1/ozet?gun=1')).ekipmanlar.find(x => x.kod === 'RT-03'); return e.durusDk === 30 && e.kullanilabilirlik < 1 && /Açık · 1 sa 37 dk/.test(document.getElementById('acik-isler').innerText); })()) ? 1 : 0; }"
     },
     {
      "ad": "beklenen",
@@ -83,15 +83,15 @@
    ]
   },
   {
-   "ad": "P5: son 7 günün arıza sayısı: kart = kayıtlardan sayım",
+   "ad": "P5: son 24 saatin arıza sayısı: kart = kayıtlardan sayım (süzgeç varsayılanı)",
    "kaynaklar": [
     {
      "ad": "kart",
-     "desen": "son 7 günde (\\d+) arıza"
+     "js": "() => Number(document.getElementById('k-adet').textContent)"
     },
     {
      "ad": "kayıtlar",
-     "js": "async () => { const p = await (await fetch('/v1/pano')).json(); const s = Date.parse(p.simdi) - 7 * 864e5; return (await (await fetch('/v1/arizalar?gun=8&limit=2000')).json()).kayitlar.filter(k => k.kayip.kod === 'ariza' && Date.parse(k.baslangic) >= s).length; }"
+     "js": "async () => { const p = await (await fetch('/v1/pano')).json(); const s = Date.parse(p.simdi) - 864e5; return (await (await fetch('/v1/arizalar?gun=2&limit=2000')).json()).kayitlar.filter(k => k.kayip.kod === 'ariza' && Date.parse(k.baslangic) >= s).length; }"
     }
    ]
   },

@@ -303,7 +303,7 @@ test('kurumda bakım takvimi gerçek bakım kaydından yürür', () => {
 test('parametresi olmayan uçlar da tanımadığını reddeder; ters ve geçersiz dönem 400', () => {
   const { servis } = kur(anMs('2026-12-11', 14), 5);
   const hata = (fn) => assert.throws(fn, (e) => e.durum === 400);
-  for (const uc of ['ekipmanlar', 'pano', 'durum', 'anaVeriler']) { hata(() => servis[uc]({ tip: 'sorter' })); servis[uc]({ lang: 'en' }); servis[uc](); }
+  for (const uc of ['ekipmanlar', 'pano', 'durum', 'anaVeriler']) { hata(() => servis[uc]({ tipp: 'sorter' })); servis[uc]({ lang: 'en' }); servis[uc](); }
   hata(() => servis.ariza('S-20261211-001', { x: '1' }));
   hata(() => servis.arizalar({ gun: 'abc', bas: '2026-12-01' }));
   hata(() => servis.arizalar({ bas: '2026-12-05', bit: '2026-12-01' }));

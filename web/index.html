@@ -34,51 +34,88 @@
   <main class="sarmal yukleniyor">
     <p class="hata gizli" id="hata" role="alert"></p>
 
+    <form class="suzgec" id="suzgec" data-i18n-attr="aria-label" aria-label="Süzgeç">
+      <label><span data-i18n>Dönem</span>
+        <select id="s-donem" name="donem">
+          <option value="24s" data-i18n>Son 24 saat</option>
+          <option value="7g" data-i18n>Son 7 gün</option>
+          <option value="30g" data-i18n>Son 30 gün</option>
+          <option value="90g" data-i18n>Son 90 gün</option>
+          <option value="ozel" data-i18n>Tarih aralığı</option>
+        </select></label>
+      <label class="ozel-tarih" hidden><span data-i18n>Başlangıç</span> <input type="date" id="s-bas" name="bas"></label>
+      <label class="ozel-tarih" hidden><span data-i18n>Bitiş</span> <input type="date" id="s-bit" name="bit"></label>
+      <label><span data-i18n>Ekipman tipi</span> <select id="s-tip" name="tip"></select></label>
+      <label><span data-i18n>Ekipman</span> <select id="s-ekipman" name="ekipman"></select></label>
+      <label><span data-i18n>Vardiya</span>
+        <select id="s-vardiya" name="vardiya">
+          <option value="" data-i18n>Bütün vardiyalar</option>
+          <option value="3" data-i18n>3. vardiya (00-08)</option>
+          <option value="1" data-i18n>1. vardiya (08-16)</option>
+          <option value="2" data-i18n>2. vardiya (16-24)</option>
+        </select></label>
+      <button type="button" class="dugme kucuk" id="s-sifirla" data-i18n>Süzgeci sıfırla</button>
+      <p class="secim-ozet" id="secim-ozet" aria-live="polite"></p>
+    </form>
+
     <section data-i18n-attr="aria-label" class="kpiler" aria-label="Özet göstergeler">
-      <div class="kpi"><span data-i18n class="kpi-ad">Son 24 saat arıza</span><strong id="k-adet">–</strong><span data-i18n class="kpi-not" id="k-adet-not">planlı bakım hariç</span></div>
-      <div class="kpi"><span data-i18n class="kpi-ad">Şu an açık</span><strong id="k-acik">–</strong><span data-i18n class="kpi-not" id="k-acik-not">onarımı süren</span></div>
-      <div class="kpi"><span data-i18n class="kpi-ad">Son 24 saat duruş</span><strong id="k-durus">–</strong><span data-i18n class="kpi-not" id="k-durus-not">süren duruş dahil</span></div>
-      <div class="kpi"><span data-i18n class="kpi-ad">Kullanılabilirlik</span><strong id="k-kul">–</strong><span data-i18n class="kpi-not">son 30 gün, ekipman ortalaması</span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad" id="k-adet-ad">Arıza</span><strong id="k-adet">–</strong><span class="kpi-not" id="k-adet-not"></span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad">Şu an açık</span><strong id="k-acik">–</strong><span class="kpi-not" id="k-acik-not"></span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad" id="k-durus-ad">Duruş</span><strong id="k-durus">–</strong><span data-i18n class="kpi-not">süren duruş dahil</span></div>
+      <div class="kpi"><span data-i18n class="kpi-ad" id="k-kul-ad">Kullanılabilirlik</span><strong id="k-kul">–</strong><span class="kpi-not" id="k-kul-not"></span></div>
     </section>
 
     <div class="izgara">
       <section class="kart" aria-labelledby="b-akis">
-        <h2 data-i18n id="b-akis">Son kayıtlar</h2>
-        <p data-i18n class="aciklama">Arıza ve planlı bakım kayıtları, en yenisi üstte.</p>
-        <ol data-i18n-attr="aria-label" class="akis" id="akis" tabindex="0" aria-label="Son arıza ve bakım kayıtları"></ol>
+        <h2 data-i18n id="b-akis">Açık işler ve dönemin kayıtları</h2>
+        <h3 class="alt-baslik" id="b-acik" data-i18n>Şu an açık</h3>
+        <ol class="akis" id="acik-isler" aria-labelledby="b-acik"></ol>
+        <h3 class="alt-baslik" id="b-kayitlar"></h3>
+        <ol class="akis" id="akis" tabindex="0" aria-labelledby="b-kayitlar"></ol>
       </section>
 
       <div class="yan">
         <section class="kart" aria-labelledby="b-bulgu">
           <h2 data-i18n id="b-bulgu">Dikkat çekenler</h2>
-          <p data-i18n class="aciklama">Son 180 günün verisinden kurallarla çıkarıldı.</p>
+          <p data-i18n class="aciklama">Kurallarla çıkarıldı: tekrarlayan arıza son 30 gün, diğerleri son 180 gün (desen görmek için uzun dönem gerekir). Tip ve ekipman süzgecine uyar.</p>
           <ul class="bulgular" id="bulgular"></ul>
+          <p id="gorulen"></p>
         </section>
 
-        <section class="kart" aria-labelledby="b-kim">
+        <section class="kart" aria-labelledby="b-kim" id="kim-cozuyor">
           <h2 data-i18n id="b-kim">Kim çözüyor</h2>
-          <p data-i18n class="aciklama">Ekipman tipine göre teknisyen payı, son 180 gün. Operatörün kendi giderdiği basit duruşlar hariç.</p>
+          <p data-i18n class="aciklama">Ekipman tipine göre onarımların kişilere dağılımı, son 180 gün. Hız sıralaması yapılmaz: zor arıza zaten en deneyimliye gider. Asıl soru: bu tipi kaç kişi düzenli çözebiliyor?</p>
           <ul class="kimler" id="kimler"></ul>
         </section>
       </div>
     </div>
 
     <section class="kart" aria-labelledby="b-pareto">
-      <h2 data-i18n id="b-pareto">En çok kaybettiren arızalar (Pareto) · son 30 gün</h2>
-      <p data-i18n class="aciklama">Arıza türleri toplam kayıp süresine göre, süren arızalar dahil. Hız ve hasar kayıtları ekipmanı durdurmuş sayılmaz, “duruş değil” diye işaretlidir. Sağdaki yüzde kümülatif paydır.</p>
-      <ol class="pareto" id="pareto"></ol>
+      <div class="baslik-satir">
+        <h2 id="b-pareto" translate="no">Pareto</h2>
+        <div class="secenek-grup" role="group" data-i18n-attr="aria-label" aria-label="Pareto ölçüsü">
+          <button type="button" class="dugme kucuk secili" data-olcu="sure" aria-pressed="true" data-i18n>Süreye göre</button>
+          <button type="button" class="dugme kucuk" data-olcu="adet" aria-pressed="false" data-i18n>Adede göre</button>
+        </div>
+      </div>
+      <p data-i18n class="aciklama">Çubuk: türün kendi payı. Çizgi: kümülatif pay; kesik çizgi %80. Hız ve hasar kayıtları ekipmanı durdurmuş sayılmaz, “duruş değil” diye işaretlidir.</p>
+      <figure class="pareto-grafik" id="pareto-grafik"></figure>
+      <div class="tablo-kap" tabindex="0" role="region" aria-labelledby="b-pareto">
+        <table class="pareto-tablo"><thead><tr><th data-i18n scope="col">Tür</th><th data-i18n scope="col" class="sag" id="p-olcu-baslik">Süre</th><th data-i18n scope="col" class="sag">Kendi payı</th><th data-i18n scope="col" class="sag">Kümülatif</th></tr></thead><tbody id="pareto"></tbody></table>
+      </div>
       <div data-i18n-attr="aria-label" class="kayiplar" id="kayiplar" aria-label="6 büyük kayıp"></div>
     </section>
 
     <section class="kart" aria-labelledby="b-ekipman">
-      <h2 data-i18n id="b-ekipman">Ekipman · son 30 gün</h2>
-      <p class="aciklama"><a data-i18n href="/v1/disa/ozet.csv?gun=30" download>Excel'e aktar (CSV, son 30 gün)</a></p>
-      <p data-i18n class="aciklama">MTTR: arızaların ortalama onarım süresi. MTBF: arızalar arası ortalama çalışma süresi. Yalnız arıza sayılır: küçük duruş, ayar, hız ve kalite kayıpları ayrı gösterilir. Duruşa arıza, ayar, küçük duruş ve başlangıç girer. Planlı bakım arıza sayılmaz. Planlı süre, ekipmanın vardiyalarda kullanıldığı süredir; süren arıza şu ana kadar duruş sayılır.</p>
+      <h2 data-i18n id="b-ekipman">Ekipman</h2>
+      <p class="aciklama"><a data-i18n id="csv-baglanti" href="/v1/disa/ozet.csv?gun=30" download>Excel'e aktar (CSV, bu süzgeçle)</a> · <span data-i18n>Sütun başlığına dokun: sıralar. Ekipman koduna dokun: yalnız o ekipman süzülür.</span></p>
+      <details class="aciklama"><summary data-i18n>Sütunlar ne demek?</summary>
+      <p data-i18n>MTTR: arızaların ortalama onarım süresi. MTBF: arızalar arası ortalama çalışma süresi. Yalnız arıza sayılır: küçük duruş, ayar, hız ve kalite kayıpları ayrı gösterilir. Duruşa arıza, ayar, küçük duruş ve başlangıç girer. Planlı bakım arıza sayılmaz. Planlı süre, ekipmanın vardiyalarda kullanıldığı süredir; süren arıza şu ana kadar duruş sayılır.</p></details>
       <p data-i18n class="aciklama" id="varsayim-not" hidden>Planlı süre varsayımdır: üretim kaydı olmadığı için her vardiya tam dolu (8 saat) sayılır. MTBF ve kullanılabilirlik bu varsayıma dayanır.</p>
       <div class="tablo-kap" tabindex="0" role="region" aria-labelledby="b-ekipman">
-        <table role="table">
+        <table role="table" class="ekipman-tablo">
           <thead>
-            <tr><th data-i18n scope="col">Ekipman</th><th data-i18n scope="col" class="sag">Arıza</th><th data-i18n scope="col" class="sag">Duruş</th><th scope="col" class="sag">MTTR</th><th scope="col" class="sag">MTBF</th><th data-i18n scope="col" class="sag">Kullanılabilirlik</th><th data-i18n scope="col">En sık kayıt</th><th data-i18n scope="col">Bakım</th></tr>
+            <tr id="ekipman-baslik"></tr>
           </thead>
           <tbody id="ekipman" role="rowgroup"></tbody>
         </table>

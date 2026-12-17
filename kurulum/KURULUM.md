@@ -44,6 +44,8 @@ curl -s http://127.0.0.1:8080/healthz
 | `SENTETIK` | `false` (örnek veri üretilmez) |
 | `TANIM_ANAHTARLARI` | Tanımlar ekranının yönetici anahtarı: `openssl rand -hex 32` (boşsa ekran salt okunur) |
 | `ORNEK_TANIMLAR` | `false`: kurgusal örnek ekipman, tür ve kişiler yüklenmez; listeler boş başlar |
+| `PANO_DONEM` | Panonun açılış dönemi: `24s` (varsayılan), `7g`, `30g`, `90g` |
+| `NABIZ_URL` | Nabız da kuruluysa adresi: bulgulardaki A3 ve bakım bağlantıları |
 
 **Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API).
 

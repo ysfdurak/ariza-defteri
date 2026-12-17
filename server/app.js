@@ -25,7 +25,7 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   const BASLANGIC = simdi();
-  const servis = servisOlustur({ store, simdi, ornekTanimlar: config.ornekTanimlar, tanimDuzenleme: config.tanimDuzenleme });
+  const servis = servisOlustur({ store, simdi, ornekTanimlar: config.ornekTanimlar, tanimDuzenleme: config.tanimDuzenleme, varsayilanDonem: config.panoDonem, nabizUrl: config.nabizUrl });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);

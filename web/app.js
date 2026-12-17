@@ -73,7 +73,6 @@ const yuzde = (x, b = 0) => {
 };
 const sayi = (x, b = 0) => (x == null ? '–' : x.toLocaleString('tr-TR', { maximumFractionDigits: b }));
 const tarihTr = (g) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}` : '–');
-const RISK = { yuksek: __('Yüksek risk'), orta: __('Orta'), dusuk: __('Dağılmış') };
 
 function bar(oran, sinif = '') {
   const ic = el('span', { class: 'bar-ic ' + sinif });
@@ -92,8 +91,75 @@ function yuzdeDagit(degerler) {
   return tam.map((x) => x / 100);
 }
 
-function akis(kayitlar, simdi) {
-  $('akis').replaceChildren(...kayitlar.map((k) => el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
+// --- Süzgeç (17 Aralık 2026): dönem, ekipman tipi, ekipman, vardiya. Adres satırında durur (paylaşılabilir) ve
+// tarayıcı son seçimi hatırlar. Bütün kartlar ve bölümler aynı dönemi kullanır; uzun dönem isteyen desen bölümleri
+// (dikkat çekenler, kim çözüyor) kendi dönemini başlığında söyler.
+const SUZGEC_ALANLARI = ['donem', 'bas', 'bit', 'tip', 'ekipman', 'vardiya'];
+const depo = {
+  oku: (a) => { try { return JSON.parse(localStorage.getItem(a) ?? 'null'); } catch { return null; } },
+  yaz: (a, v) => { try { localStorage.setItem(a, JSON.stringify(v)); } catch { /* gizli kip: yalnız bu oturum */ } },
+};
+let ANA = null; // /v1/ana-veriler (tip ve ekipman seçenekleri)
+let SON = null; // son pano yanıtı
+const DONEM_AD = { '24s': __('son 24 saat'), '7g': __('son 7 gün'), '30g': __('son 30 gün'), '90g': __('son 90 gün') };
+
+function suzgecOku() {
+  const q = new URLSearchParams(location.search);
+  const kayitli = SUZGEC_ALANLARI.some((a) => q.has(a)) ? null : depo.oku('ariza-suzgec');
+  const s = {};
+  for (const a of SUZGEC_ALANLARI) { const v = kayitli ? kayitli[a] : q.get(a); if (v) s[a] = String(v); }
+  return s;
+}
+function suzgecYaz(s) {
+  const q = new URLSearchParams(location.search);
+  for (const a of SUZGEC_ALANLARI) q.delete(a);
+  for (const [a, v] of Object.entries(s)) if (v) q.set(a, v);
+  history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}`);
+  depo.yaz('ariza-suzgec', s);
+}
+function suzgecFormu(s) {
+  $('s-donem').value = s.donem || SON?.secim.varsayilan || '24s';
+  const ozel = $('s-donem').value === 'ozel';
+  document.querySelectorAll('.ozel-tarih').forEach((x) => { x.hidden = !ozel; });
+  const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  $('s-bas').value = s.bas || ''; $('s-bit').value = s.bit || bugun; $('s-bas').max = bugun; $('s-bit').max = bugun;
+  if (ANA) {
+    $('s-tip').replaceChildren(el('option', { value: '' }, __('Bütün tipler')), ...Object.entries(ANA.tipler).map(([k, t]) => el('option', { value: k }, t.ad)));
+    $('s-tip').value = s.tip || '';
+    const ekipmanlar = ANA.ekipmanlar.filter((e) => (!s.tip || e.tip === s.tip) && (!e.pasif || e.kod === s.ekipman));
+    $('s-ekipman').replaceChildren(el('option', { value: '' }, __('Bütün ekipman')), ...ekipmanlar.map((e) => el('option', { value: e.kod }, `${e.kod} · ${__d(e.ad)}`)));
+    $('s-ekipman').value = ekipmanlar.some((e) => e.kod === s.ekipman) ? s.ekipman : '';
+  }
+  $('s-vardiya').value = s.vardiya || '';
+}
+function formdanSuzgec() {
+  const s = {};
+  const donem = $('s-donem').value;
+  if (donem !== (SON?.secim.varsayilan || '24s')) s.donem = donem;
+  if (donem === 'ozel') { s.donem = 'ozel'; if ($('s-bas').value) s.bas = $('s-bas').value; if ($('s-bit').value) s.bit = $('s-bit').value; }
+  for (const a of ['tip', 'ekipman', 'vardiya']) if ($(`s-${a}`).value) s[a] = $(`s-${a}`).value;
+  // Tip değişince seçili ekipman o tipte değilse düşer
+  if (s.ekipman && s.tip && ANA?.ekipmanlar.find((e) => e.kod === s.ekipman)?.tip !== s.tip) delete s.ekipman;
+  return s;
+}
+function suzgecUygula(s) {
+  if (s.donem === 'ozel' && !s.bas) { suzgecFormu(s); $('s-bas').focus(); return; } // tarih seçilene kadar bekler
+  suzgecYaz(s);
+  suzgecFormu(s);
+  yukle();
+}
+$('suzgec').addEventListener('change', () => suzgecUygula(formdanSuzgec()));
+$('suzgec').addEventListener('submit', (ev) => ev.preventDefault());
+$('s-sifirla').addEventListener('click', () => suzgecUygula({}));
+
+/** "son 24 saat · Forklift · FL-03 · 1. vardiya" */
+function secimMetni(sec) {
+  const d = sec.donem === 'ozel' ? `${tarihTr(sec.bas.slice(0, 10))} – ${tarihTr(new Date(Date.parse(sec.bit) - 1).toISOString().slice(0, 10))}` : DONEM_AD[sec.donem];
+  return [d, sec.tip && ANA ? __d(ANA.tipler[sec.tip]?.ad ?? sec.tip) : null, sec.ekipman, sec.vardiya ? __('{0}. vardiya', [sec.vardiya]) : null].filter(Boolean).join(' · ');
+}
+
+function kayitSatiri(k, simdi) {
+  return el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
     el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic, simdi)),
     el('div', { class: 'akis-govde' },
       el('div', { class: 'akis-ust' }, el('strong', {}, k.ekipman.kod), ' ', el('span', {}, k.tur.ad)),
@@ -103,50 +169,138 @@ function akis(kayitlar, simdi) {
           : el('span', { class: 'cip' }, sure(k.sure_dk)),
         ` ${k.kayip.ad}`,
         k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
-        k.islem ? ` · ${k.islem}` : '')))));
+        k.islem ? ` · ${k.islem}` : '')));
 }
 
-function bulgular(liste) {
-  if (!liste.length) {
-    $('bulgular').replaceChildren(el('li', { class: 'bos' }, __('Şu an dikkat çeken bir desen yok.')));
-    return;
-  }
-  const etiket = { tekrarlayan_gun: __('Tekrarlayan gün'), tek_kisi: __('Tek kişiye bağımlılık'), geciken_bakim: __('Geciken bakım') };
-  $('bulgular').replaceChildren(...liste.map((b) => el('li', { class: 'bulgu bulgu-' + b.onem },
-    el('span', { class: 'bulgu-tur' }, etiket[b.tur] || b.tur), el('p', {}, b.metin))));
+/** Açık işler ve dönemin kayıtları: gerçek depoda günde birkaç kayıt olur; boş liste "kayıt yok, son kayıt şu" der. */
+function kayitlar(v, simdi) {
+  $('acik-isler').replaceChildren(...(v.acikIsler.length ? v.acikIsler.map((k) => kayitSatiri(k, simdi))
+    : [el('li', { class: 'bos' }, __('Şu an açık arıza ya da bakım yok.'))]));
+  $('b-kayitlar').textContent = __('Dönemin kayıtları ({0})', [v.kayitSayisi]);
+  const liste = v.kayitlar.filter((k) => k.durum !== 'acik');
+  $('akis').replaceChildren(...(liste.length ? liste.map((k) => kayitSatiri(k, simdi)) : [el('li', { class: 'bos' },
+    v.sonKayit ? __('Bu dönemde kayıt yok. Son kayıt {0}: {1}, {2}.', [akisZamani(v.sonKayit.baslangic, simdi), v.sonKayit.ekipman.kod, __d(v.sonKayit.tur.ad)])
+      : __('Bu dönemde kayıt yok.'))]),
+    ...(v.kayitSayisi > v.kayitlar.length ? [el('li', { class: 'bos' }, __('En yeni {0} kayıt gösteriliyor; hepsi için Excel\'e aktar ya da dönemi daralt.', [v.kayitlar.length]))] : []));
 }
 
+/** Dikkat çekenler: her bulgunun yanında ne yapılacağı; "gördüm" işareti bu tarayıcıda saklanır. */
+function bulgular(liste, baglantilar) {
+  const gorulen = new Set(depo.oku('ariza-gorulen') ?? []);
+  const etiket = { tekrarlayan_ariza: __('Tekrarlayan arıza'), tekrarlayan_gun: __('Tekrarlayan gün'), tek_kisi: __('Tek kişiye bağımlılık'), geciken_bakim: __('Geciken bakım') };
+  const nabiz = baglantilar?.nabiz;
+  const eylemler = (b) => {
+    const l = [];
+    if (b.ekipman) l.push(el('button', { type: 'button', class: 'dugme kucuk', 'data-ekipman': b.ekipman }, __('{0} ekipmanını süz', [b.ekipman])));
+    if (b.arizaTuru && nabiz) l.push(el('a', { class: 'dugme kucuk', href: `${nabiz}#/a3/${encodeURIComponent(b.arizaTuru)}`, rel: 'noopener' }, __('A3 başlat (Nabız)')));
+    if (b.tur === 'geciken_bakim' && nabiz) l.push(el('a', { class: 'dugme kucuk', href: `${nabiz}#/bakim`, rel: 'noopener' }, __('Bakım takvimi (Nabız)')));
+    if (b.tur === 'tek_kisi') l.push(el('a', { class: 'dugme kucuk', href: '#kim-cozuyor' }, __('Kim çözüyor')));
+    l.push(el('button', { type: 'button', class: 'dugme kucuk', 'data-gordum': b.id }, __('Gördüm, gizle')));
+    return l;
+  };
+  const gorunen = liste.filter((b) => !gorulen.has(b.id));
+  $('bulgular').replaceChildren(...(gorunen.length ? gorunen.map((b) => el('li', { class: 'bulgu bulgu-' + b.onem },
+    el('span', { class: 'bulgu-tur' }, etiket[b.tur] || b.tur), el('p', {}, b.metin), el('div', { class: 'dugmeler' }, eylemler(b))))
+    : [el('li', { class: 'bos' }, liste.length ? __('Gördüğün bulgular gizli; yeni bulgu yok.') : __('Şu an dikkat çeken bir desen yok.'))]));
+  const gizli = liste.length - gorunen.length;
+  $('gorulen').replaceChildren(gizli ? el('button', { type: 'button', class: 'metin-dugme', id: 'gorulen-goster' }, __('Gizlenen {0} bulguyu yeniden göster', [gizli])) : '');
+}
+document.addEventListener('click', (ev) => {
+  const g = ev.target.closest('[data-gordum]');
+  if (g) { const l = new Set(depo.oku('ariza-gorulen') ?? []); l.add(g.dataset.gordum); depo.yaz('ariza-gorulen', [...l].slice(-200)); bulgular(SON.bulgular, SON.baglantilar); return; }
+  if (ev.target.closest('#gorulen-goster')) { depo.yaz('ariza-gorulen', []); bulgular(SON.bulgular, SON.baglantilar); return; }
+  const e = ev.target.closest('[data-ekipman]');
+  if (e) { suzgecUygula({ ...suzgecOku(), ekipman: e.dataset.ekipman, tip: '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+/** Kim çözüyor: iş yükü dağılımı ve tipi düzenli çözebilen kişi sayısı. Kişi başına süre gösterilmez (hız sıralaması değil). */
 function kimler(tipler) {
+  if (!tipler.length) { $('kimler').replaceChildren(el('li', { class: 'bos' }, __('Bu süzgeçte teknisyen onarımı yok.'))); return; }
   $('kimler').replaceChildren(...tipler.map((t) => {
-    const ilk = t.kisiler[0];
+    const durum = t.veriAz ? ['dusuk', __('Veri az')] : t.cozebilen <= 1 ? ['yuksek', __('Tek kişiye bağlı')] : t.cozebilen === 2 ? ['orta', __('2 kişi')] : ['dusuk', __('{0} kişi', [t.cozebilen])];
+    const ilkUc = t.kisiler.slice(0, 3);
+    const kalan = 1 - ilkUc.reduce((x, k) => x + k.pay, 0);
     return el('li', { class: 'kim' },
-      el('div', { class: 'kim-ust' }, el('strong', {}, t.tipAd), el('span', { class: 'kim-adet' }, __('{0} onarım', [t.toplam])),
-        el('span', { class: 'rozet risk-' + (t.veriAz ? 'dusuk' : t.risk) }, t.veriAz ? __('Veri az') : RISK[t.risk])),
-      el('div', { class: 'kim-satir' }, bar(ilk?.pay ?? 0, `risk-${t.veriAz ? 'dusuk' : t.risk}`), el('span', { class: 'kim-ad' }, ilk ? `${ilk.ad} ${yuzde(ilk.pay)}` : '–')),
-      el('div', { class: 'kim-not' }, t.kisiler.slice(1, 3).map((k) => `${k.ad} ${yuzde(k.pay)}`).join(' · ') || ' '));
+      el('div', { class: 'kim-ust' }, el('strong', {}, __d(t.tipAd)), el('span', { class: 'kim-adet' }, __('{0} onarım', [t.toplam])),
+        el('span', { class: 'rozet risk-' + durum[0] }, durum[1])),
+      el('div', { class: 'kim-yigin', role: 'img', 'aria-label': ilkUc.map((k) => `${k.ad} ${yuzde(k.pay)}`).join(', ') },
+        ...ilkUc.map((k, i) => { const p = el('span', { class: `yigin-parca p${i}` }); p.style.width = `${k.pay * 100}%`; return p; }),
+        ...(kalan > 0.005 ? [(() => { const p = el('span', { class: 'yigin-parca diger' }); p.style.width = `${kalan * 100}%`; return p; })()] : [])),
+      el('div', { class: 'kim-not' }, ilkUc.map((k) => `${k.ad} ${yuzde(k.pay)}`).join(' · ') + (kalan > 0.005 ? ` · ${__('diğer')} ${yuzde(kalan)}` : '')),
+      !t.veriAz && t.cozebilen <= 1 ? el('div', { class: 'kim-not uyari' }, __('Bu tipi düzenli çözen tek kişi var: izne çıktığında onarım uzar. Yedek kişi yetiştirilmeli.')) : null);
   }));
 }
 
-function pareto(satirlar, kayiplar) {
-  const enBuyuk = satirlar[0]?.durusDk || 1;
-  $('pareto').replaceChildren(...satirlar.map((s) => el('li', { class: 'pareto-satir' },
-    el('span', { class: 'pareto-ad' }, el('code', {}, s.kod), ' ', s.ad, s.durus ? '' : el('span', { class: 'kucuk' }, ' ' + __('(duruş değil)'))),
-    bar(s.durusDk / enBuyuk),
-    el('span', { class: 'pareto-deger' }, __('{0} · {1} kez', [sure(s.durusDk), s.adet])),
-    el('span', { class: 'pareto-kum' }, yuzde(s.kumulatif)))));
+/** Pareto: SVG çubuk (kendi payı) + kümülatif çizgi + %80 çizgisi; altında tablo. Ölçü süre ya da adet. */
+let PARETO_OLCU = depo.oku('ariza-pareto-olcu') === 'adet' ? 'adet' : 'sure';
+function paretoCiz(satirlar, kayiplar) {
+  const olcu = PARETO_OLCU;
+  const sirali = [...satirlar].map((s) => ({ ...s, deger: olcu === 'adet' ? s.adet : s.durusDk })).filter((s) => s.deger > 0).sort((a, b) => b.deger - a.deger);
+  const toplam = sirali.reduce((t, s) => t + s.deger, 0) || 1;
+  let kum = 0;
+  for (const s of sirali) { s.pay = s.deger / toplam; kum += s.deger; s.kum = kum / toplam; }
+  document.querySelectorAll('[data-olcu]').forEach((b) => { const sec = b.dataset.olcu === olcu; b.classList.toggle('secili', sec); b.setAttribute('aria-pressed', String(sec)); });
+  $('p-olcu-baslik').textContent = olcu === 'adet' ? __('Adet') : __('Süre');
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const s = (ad, o = {}, ...c) => { const e = document.createElementNS(svgNs, ad); for (const [k, v] of Object.entries(o)) e.setAttribute(k, String(v)); for (const x of c) e.append(x instanceof Node ? x : document.createTextNode(String(x))); return e; };
+  const G = Math.max(300, Math.min(1100, $('pareto-grafik').clientWidth || 340)), Y = 200, sol = 34, sag = 36, ust = 12, alt = 46;
+  const n = sirali.length;
+  if (!n) { $('pareto-grafik').replaceChildren(el('p', { class: 'bos' }, __('Bu dönemde kayıp kaydı yok.'))); $('pareto').replaceChildren(); kayipCiz(kayiplar); return; }
+  const w = (G - sol - sag) / n;
+  const y = (v) => ust + (1 - v) * (Y - ust - alt);
+  // Çubuk ve kümülatif çizgi aynı 0–%100 ölçekte: ilk çubuğun tepesi ile çizginin ilk noktası aynı yerde durur
+  const yb = y;
+  const svg = s('svg', { viewBox: `0 0 ${G} ${Y}`, role: 'img', 'aria-label': __('Pareto: {0}', [sirali.slice(0, 3).map((x) => `${x.kod} ${yuzde(x.pay)}`).join(', ')]) },
+    ...[0, 0.5, 1].map((v) => s('line', { x1: sol, x2: G - sag, y1: y(v), y2: y(v), class: 'izgara' })),
+    ...[0.5, 1].map((v) => s('text', { x: sol - 4, y: y(v) + 4, class: 'eksen', 'text-anchor': 'end' }, yuzde(v))),
+    s('text', { x: G - sag + 4, y: y(0.8) + 4, class: 'eksen' }, yuzde(0.8)),
+    s('line', { x1: sol, x2: G - sag, y1: y(0.8), y2: y(0.8), class: 'seksen' }),
+    ...sirali.map((x, i) => s('rect', { x: sol + i * w + w * 0.15, y: yb(x.pay), width: w * 0.7, height: Math.max(1, Y - alt - yb(x.pay)), class: 'cubuk' + (x.durus === false ? ' durus-degil' : '') }, s('title', {}, `${x.kod}: ${yuzde(x.pay)}`))),
+    ...(w >= 26 ? sirali.map((x, i) => s('text', { x: sol + i * w + w / 2, y: yb(x.pay) - 3, class: 'deger', 'text-anchor': 'middle' }, yuzde(x.pay))) : []),
+    s('polyline', { points: sirali.map((x, i) => `${sol + i * w + w / 2},${y(x.kum)}`).join(' '), class: 'kumulatif' }),
+    ...sirali.map((x, i) => s('circle', { cx: sol + i * w + w / 2, cy: y(x.kum), r: 2.5, class: 'kumulatif-nokta' })),
+    ...sirali.map((x, i) => s('text', { x: sol + i * w + w / 2, y: Y - alt + 12, class: 'eksen etiket', 'text-anchor': 'end', transform: `rotate(-40 ${sol + i * w + w / 2} ${Y - alt + 12})` }, x.kod)));
+  $('pareto-grafik').replaceChildren(svg);
+  $('pareto').replaceChildren(...sirali.map((x) => el('tr', {},
+    el('td', {}, el('code', {}, x.kod), ' ', x.ad, x.durus ? '' : el('span', { class: 'kucuk' }, ' ' + __('(duruş değil)'))),
+    el('td', { class: 'sag' }, olcu === 'adet' ? sayi(x.adet) : sure(x.durusDk), olcu === 'adet' ? '' : el('div', { class: 'kucuk' }, __('{0} kez', [x.adet]))),
+    el('td', { class: 'sag' }, yuzde(x.pay)), el('td', { class: 'sag' }, yuzde(x.kum)))));
+  kayipCiz(kayiplar);
+}
+function kayipCiz(kayiplar) {
   const dolu = kayiplar.filter((k) => k.adet > 0);
   const paylar = yuzdeDagit(dolu.map((k) => k.durusDk));
   $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp, süreye göre:')),
     ...dolu.map((k, i) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(paylar[i])}`)),
     dolu.length < kayiplar.length ? el('span', { class: 'kayip' }, __('kalan {0} türde kayıt yok', [kayiplar.length - dolu.length])) : '');
 }
+document.querySelectorAll('[data-olcu]').forEach((b) => b.addEventListener('click', () => { PARETO_OLCU = b.dataset.olcu; depo.yaz('ariza-pareto-olcu', PARETO_OLCU); if (SON) paretoCiz(SON.pareto, SON.kayiplar); }));
 
 /** Tablo hücresi. ad: telefonda satır kart olur, sütun başlığı hücrenin içinde yazar (style.css, data-ad). */
 const hucre = (ad, sinif, ...icerik) => el('td', { role: 'cell', class: sinif, 'data-ad': ad }, el('div', {}, ...icerik));
 
+// Sıralanabilir sütunlar: [anahtar, başlık, sınıf, sıralama değeri]
+const EKIPMAN_SUTUN = [
+  ['kod', __('Ekipman'), '', (e) => e.kod],
+  ['ariza', __('Arıza'), 'sag', (e) => e.arizaSayisi],
+  ['durus', __('Duruş'), 'sag', (e) => e.durusDk],
+  ['mttr', 'MTTR', 'sag', (e) => e.mttrDk ?? -1],
+  ['mtbf', 'MTBF', 'sag', (e) => e.mtbfSaat ?? Infinity],
+  ['kul', __('Kullanılabilirlik'), 'sag', (e) => e.kullanilabilirlik ?? 2],
+  ['ensik', __('En sık kayıt'), '', (e) => (e.enSikTur && !e.enSikTur.esit ? e.enSikTur.adet : 0)],
+  ['bakim', __('Bakım'), '', (e) => (e.bakimda ? -1 : e.bakim.gecikmede ? -e.bakim.gecikmeGun - 1 : e.bakim.sonrakiPlan ? Date.parse(e.bakim.sonrakiPlan) : Infinity)],
+];
+let SIRA = depo.oku('ariza-sira') ?? { sutun: 'durus', yon: -1 };
 function ekipman(liste) {
-  $('ekipman').replaceChildren(...liste.map((e) => el('tr', { role: 'row' },
-    el('th', { scope: 'row', role: 'rowheader' }, el('code', {}, e.kod), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, ''))),
+  const sutun = EKIPMAN_SUTUN.find((x) => x[0] === SIRA.sutun) ?? EKIPMAN_SUTUN[2];
+  $('ekipman-baslik').replaceChildren(...EKIPMAN_SUTUN.map(([a, b, sinif]) => el('th', { scope: 'col', class: sinif, 'aria-sort': a === sutun[0] ? (SIRA.yon > 0 ? 'ascending' : 'descending') : null },
+    el('button', { type: 'button', class: 'sirala', 'data-sutun': a }, b, a === sutun[0] ? (SIRA.yon > 0 ? ' ▲' : ' ▼') : ''))));
+  const sirali = [...liste].sort((x, y) => {
+    const a = sutun[3](x), b = sutun[3](y);
+    return (typeof a === 'string' ? a.localeCompare(b) : a - b) * SIRA.yon || x.kod.localeCompare(y.kod);
+  });
+  $('ekipman').replaceChildren(...(sirali.length ? sirali.map((e) => el('tr', { role: 'row' },
+    el('th', { scope: 'row', role: 'rowheader' }, el('button', { type: 'button', class: 'kod-dugme', 'data-ekipman': e.kod, title: __('Yalnız bu ekipmanı süz') }, el('code', {}, e.kod)), el('span', { class: 'ekipman-ad' }, e.ad.replace(/\s*\(.*\)$/, '')), e.pasif ? el('span', { class: 'rozet' }, __('Pasif')) : null),
     hucre(__('Arıza'), 'sag', e.arizaSayisi,
       e.acik ? el('div', { class: 'kucuk acik-sayi' }, __('{0} açık kayıt', [e.acik])) : '',
       e.digerKayipSayisi ? el('div', { class: 'kucuk' }, __('+{0} diğer kayıp', [e.digerKayipSayisi])) : ''),
@@ -157,34 +311,63 @@ function ekipman(liste) {
     hucre(__('En sık kayıt'), 'kucuk', !e.enSikTur ? '–' : e.enSikTur.esit ? __('öne çıkan yok') : `${e.enSikTur.ad} (${e.enSikTur.adet})`),
     hucre(__('Bakım'), 'kucuk bakim', e.bakimda ? el('span', { class: 'rozet' }, __('Şu an bakımda')) : e.bakim.gecikmede
       ? el('span', { class: 'rozet risk-yuksek' }, __('{0} gün gecikmede', [e.bakim.gecikmeGun]))
-      : e.bakim.sonrakiPlan ? __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)]) : __('Bakım kaydı yok')))));
+      : e.bakim.sonrakiPlan ? __('Sonraki {0}', [tarihTr(e.bakim.sonrakiPlan)]) : __('Bakım kaydı yok'))))
+    : [el('tr', {}, el('td', { colspan: 8, class: 'bos' }, __('Bu süzgeçte ekipman yok.')))]));
 }
+$('ekipman-baslik').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-sutun]');
+  if (!b) return;
+  SIRA = { sutun: b.dataset.sutun, yon: SIRA.sutun === b.dataset.sutun ? -SIRA.yon : (b.dataset.sutun === 'kod' ? 1 : -1) };
+  depo.yaz('ariza-sira', SIRA);
+  if (SON) ekipman(SON.ekipmanlar);
+  $('ekipman-baslik').querySelector(`[data-sutun="${SIRA.sutun}"]`)?.focus();
+});
 
+let yuklemeSirasi = 0;
 async function yukle() {
+  const sira = ++yuklemeSirasi; // geç gelen eski yanıt yeni süzgecin ekranını ezmesin
+  const s = suzgecOku();
   try {
-    const yanit = await fetch('/v1/pano', { headers: { Accept: 'application/json' } });
+    if (!ANA) { const r = await fetch('/v1/ana-veriler'); if (r.ok) ANA = await r.json(); suzgecFormu(s); }
+    const q = new URLSearchParams(s);
+    const yanit = await fetch(`/v1/pano${q.toString() ? `?${q}` : ''}`, { headers: { Accept: 'application/json' } });
     const veri = await yanit.json();
-    if (!yanit.ok) throw new Error(veri.hata || __('Veri alınamadı.'));
+    if (sira !== yuklemeSirasi) return;
+    if (!yanit.ok) {
+      // Kayıtlı süzgeç artık geçersizse (ör. silinen ekipman, eski tarih) süzgeç sıfırlanır
+      if (yanit.status === 400 && Object.keys(s).length) { suzgecYaz({}); suzgecFormu({}); return yukle(); }
+      throw new Error(veri.hata || __('Veri alınamadı.'));
+    }
+    SON = veri;
+    suzgecFormu(s);
     $('hata').classList.add('gizli');
-    // Kart yalnız arızayı sayar (ekipman tablosuyla aynı tanım); küçük duruş ve diğer kayıplar yanında ayrı yazar
-    $('k-adet').textContent = sayi(veri.son24.ariza);
-    $('k-adet-not').textContent = __('ayrıca {0} diğer kayıp · son 7 günde {1} arıza, {2} diğer kayıp', [sayi(veri.son24.digerKayip), sayi(veri.son7.ariza), sayi(veri.son7.digerKayip)]);
-    $('k-acik').textContent = sayi(veri.acik);
-    $('k-acik-not').textContent = veri.bakimda ? __('onarımı süren · ayrıca {0} ekipman bakımda', [sayi(veri.bakimda)]) : __('onarımı süren');
-    $('k-durus').textContent = sure(veri.son24.durusDk);
-    $('k-durus-not').textContent = __('süren duruş dahil · son 7 günde {0}', [sure(veri.son7.durusDk)]);
-    $('k-kul').textContent = yuzde(veri.kullanilabilirlik30, 1);
+    const sec = veri.secim, k = veri.kartlar, ozet = secimMetni(sec), donem = sec.donem === 'ozel' ? __('seçilen dönem') : DONEM_AD[sec.donem];
+    $('secim-ozet').textContent = __('Gösterilen: {0}', [ozet]);
+    $('k-adet-ad').textContent = __('Arıza · {0}', [donem]);
+    $('k-adet').textContent = sayi(k.ariza);
+    $('k-adet-not').textContent = __('planlı bakım hariç · ayrıca {0} diğer kayıp', [sayi(k.digerKayip)]);
+    $('k-acik').textContent = sayi(k.acik);
+    $('k-acik-not').textContent = k.bakimda ? __('onarımı süren · ayrıca {0} ekipman bakımda', [sayi(k.bakimda)]) : __('onarımı süren, dönemden bağımsız');
+    $('k-durus-ad').textContent = __('Duruş · {0}', [donem]);
+    $('k-durus').textContent = sure(k.durusDk);
+    $('k-kul-ad').textContent = __('Kullanılabilirlik · {0}', [donem]);
+    $('k-kul').textContent = yuzde(k.kullanilabilirlik, 1);
+    $('k-kul-not').textContent = sec.donem === '30g' ? __('planlı süreyle ağırlıklı') : __('kıyas: son 30 gün {0}', [yuzde(k.kullanilabilirlik30, 1)]);
+    $('b-pareto').textContent = __('En çok kaybettiren arızalar (Pareto) · {0}', [ozet]);
+    $('b-ekipman').textContent = __('Ekipman · {0}', [ozet]);
+    $('csv-baglanti').href = `/v1/disa/ozet.csv?${new URLSearchParams({ ...s, donem: s.donem || sec.donem })}`;
     $('guncel').textContent = __('Güncellendi {0}', [gunSaat(veri.simdi)]);
-    akis(veri.akis, Date.parse(veri.simdi));
-    bulgular(veri.bulgular180);
-    kimler(veri.cozenler180);
-    pareto(veri.pareto30, veri.kayiplar30);
-    ekipman(veri.ekipmanlar30);
+    kayitlar(veri, Date.parse(veri.simdi));
+    bulgular(veri.bulgular, veri.baglantilar);
+    kimler(veri.cozenler);
+    paretoCiz(veri.pareto, veri.kayiplar);
+    ekipman(veri.ekipmanlar);
     document.querySelector('main').classList.remove('yukleniyor'); // ayrılan yer bırakılır (style.css)
     // Kurumda (üretici kapalı) "örnek veri" yazmaz; planlı sürenin varsayım olduğu yazar
     for (const id of ['ornek-rozet', 'ornek-not']) $(id).hidden = !veri.durum.ornekVeri;
-    $('varsayim-not').hidden = !veri.ekipmanlar30.some((e) => e.planliKaynak === 'varsayim');
+    $('varsayim-not').hidden = !veri.ekipmanlar.some((e) => e.planliKaynak === 'varsayim');
   } catch (err) {
+    if (sira !== yuklemeSirasi) return;
     // Bağlantı koptuysa (fetch TypeError) tarayıcının ham iletisi gösterilmez (hata defteri: "bağlantı kopunca ham hata kalmaz")
     $('hata').textContent = err instanceof TypeError
       ? __('Sunucuya ulaşılamadı: bağlantınızı kontrol edin. Pano bir dakika içinde kendiliğinden yeniden denenecek.')
@@ -194,8 +377,11 @@ async function yukle() {
   }
 }
 
+suzgecFormu(suzgecOku());
 yukle();
 setInterval(yukle, 60_000);
+let boyutZamani;
+window.addEventListener('resize', () => { clearTimeout(boyutZamani); boyutZamani = setTimeout(() => { if (SON) paretoCiz(SON.pareto, SON.kayiplar); }, 200); });
 
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.
