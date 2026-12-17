@@ -258,7 +258,7 @@ eklenen ekipmana uydurma arıza yazılmaz, demoda örnek ekipmanın adı değiş
 
 | Karar | Neden | Alternatif ve neden seçilmedi |
 |---|---|---|
-| Kod sonradan değişmez, kayıt silinmez (pasif) | Eski arıza kayıtları koda bağlı; silinen kod "tanınmayan ekipman" olurdu | Kod değiştirmeyi bütün kayıtlarda güncellemek: Nabız, Emanet, Analiz de kopyasını tutuyor, hepsine yayılmazdı |
+| Kod sonradan değişmez, kayıt silinmez (pasif) | Eski arıza kayıtları koda bağlı; silinen kod "tanınmayan ekipman" olurdu | Kod değiştirmeyi bütün kayıtlarda güncellemek: Nabız ve Nabız Analiz de kopyasını tutuyor, hepsine yayılmazdı |
 | Ekipmanın tipi, türün tipi/kaybı değişmez | Geçmiş OEE (ideal hız tipe bağlı) ve kayıp dağılımı yanlış hesaplanırdı | Değişince geçmişi yeniden hesaplamak: hangi tarihte değiştiği bilinmeden yanlış olur |
 | Demoda herkes değiştirir, gece silinir | Ziyaretçi özelliği deneyebilsin; ama Arıza Defteri'nde kişisel deneme alanı yok, eklenen herkese ve Nabız'a görünür | Salt okunur demo: özellik görülemezdi. Kişisel alan: tek ortak veri tabanı tasarımına aykırı |
 | Demoda günlük sınır (ziyaretçi başına 100), liste başına en çok 60 eklenen | Kötüye kullanım ve yanlışlıkla toplu ekleme | Giriş zorunluluğu: demoda hesap yok |
@@ -278,7 +278,7 @@ ekipmana bağlama, pasif ekipmana yeni arıza açma, kullanılan öneki tekrar a
 **Burada bir test daha yapalım.** Bir bakım şefine boş kurulumda "kendi 3 forkliftini, 5 arıza türünü ve ekibini Excel'le
 yükle" görevi ver; nerede takıldığını not et (özellikle arıza türünün "kayıp" seçimi: 6 büyük kayıp sahada her zaman bilinmez).
 
-**Şöyle daha iyi olur.** Nabız ve Emanet ana veriyi saatte bir alıyor; tanım değişince onlara haber veren bir uç
+**Şöyle daha iyi olur.** Nabız ana veriyi saatte bir alıyor; tanım değişince onlara haber veren bir uç
 (webhook) eklenirse yeni ekipman anında görünür. Şimdilik "en geç bir saat" kuruluma yazıldı.
 
 ## 9. Mülakat soruları

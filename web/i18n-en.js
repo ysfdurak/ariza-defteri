@@ -124,7 +124,7 @@ window.I18N_EN = {
   "Tanımlar": "Definitions",
   "Tanımlar · Arıza Defteri": "Definitions · Failure Log",
   "← Panoya dön": "← Back to dashboard",
-  "Ekipman, arıza türü, kişi ve ekipman tipi burada tanımlanır; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Kod sonradan değişmez, kayıt silinmez: kullanılmayanı pasife al, eski kayıtlar adını göstermeye devam eder.": "Equipment, failure types, people and equipment types are defined here; Nabız, Emanet and Nabız Analiz use the same list. Codes cannot change later and records are not deleted: make unused ones inactive and old records keep showing their name.",
+  "Ekipman, arıza türü, kişi ve ekipman tipi burada tanımlanır; Nabız ve Nabız Analiz aynı listeyi kullanır. Kod sonradan değişmez, kayıt silinmez: kullanılmayanı pasife al, eski kayıtlar adını göstermeye devam eder.": "Equipment, failure types, people and equipment types are defined here; Nabız and Nabız Analiz use the same list. Codes cannot change later and records are not deleted: make unused ones inactive and old records keep showing their name.",
   "Tanım listeleri": "Definition lists",
   "Excel ile": "With Excel",
   "Listeyi Excel'e aktar, düzenle, \"CSV UTF-8\" olarak kaydedip geri al. Önce dosya denetlenir; uygulamadan hiçbir şey değişmez. Dosyadaki bir satır hatalıysa hiçbiri yazılmaz.": "Export the list to Excel, edit it, save as \"CSV UTF-8\" and import it back. The file is checked first; nothing changes until you apply. If any row is wrong, none is written.",

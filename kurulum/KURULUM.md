@@ -51,7 +51,7 @@ curl -s http://127.0.0.1:8080/healthz
 ekipman tipleri (forklift, reach truck… hazır gelir; eksikse eklenir) → ekipmanlar → arıza türleri → kişiler.
 Her listede "Excel'e aktar" boş şablonu verir; doldurulup "Excel'den al" ile toplu yüklenir (önce denetlenir,
 hatalı satır varsa hiçbiri yazılmaz). Kod sonradan değişmez, kayıt silinmez: kullanılmayan pasife alınır.
-Nabız, Emanet ve Nabız Analiz yeni tanımları en geç bir saatte alır (yeniden başlatınca hemen).
+Nabız ve Nabız Analiz yeni tanımları en geç bir saatte alır (yeniden başlatınca hemen).
 
 ## 4. HTTPS (ters vekil)
 
