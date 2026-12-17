@@ -37,6 +37,10 @@ export function loadConfig(env = process.env) {
   if (!['acik', 'anahtar', 'kapali'].includes(tanimDuzenleme)) errors.push('TANIM_DUZENLEME acik, anahtar ya da kapali olmalı.');
   if (tanimDuzenleme === 'anahtar' && !tanimAnahtarlari.length) errors.push('TANIM_DUZENLEME=anahtar için TANIM_ANAHTARLARI gerekli (anahtarsız düzenleme açılmaz; kapatmak için TANIM_DUZENLEME=kapali).');
 
+  // Pano açılış dönemi (17 Aralık 2026): 24s, 7g, 30g ya da 90g. Ziyaretçi değiştirirse tarayıcısı hatırlar.
+  const panoDonem = env.PANO_DONEM || '24s';
+  if (!['24s', '7g', '30g', '90g'].includes(panoDonem)) errors.push('PANO_DONEM 24s, 7g, 30g ya da 90g olmalı.');
+
   const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
   return {
     errors,
@@ -50,6 +54,9 @@ export function loadConfig(env = process.env) {
     geriBildirim: { adres: String(env.ARIZA_GERI_BILDIRIM_ADRES || '').trim().replace(/[^A-Za-z0-9.@_+-]/g, ''), kapali: env.ARIZA_GERI_BILDIRIM === 'kapali' },
     // Gerçek veriyle kurum içi kullanımda SENTETIK=false: üretici hiç çalışmaz, yalnız gerçek kayıtlar tutulur.
     sentetik,
+    panoDonem,
+    // Nabız adresi (A3 ve bakım bağlantıları için); boşsa resmî demoda nabiz.ysfdurak.com, kurumda bağlantı gösterilmez
+    nabizUrl: (() => { const v = String(env.NABIZ_URL || '').trim(); if (v) { try { return new URL(v).href; } catch { errors.push('NABIZ_URL geçerli bir adres olmalı.'); return null; } } return /^https:\/\/ariza\.ysfdurak\.com\//.test(appUrl) ? 'https://nabiz.ysfdurak.com/' : null; })(),
     tanimDuzenleme,
     tanimAnahtarlari,
     // Örnek ekipman, arıza türü ve kişiler (Yıldız Ev & Yaşam) yüklensin mi? Yeni kurum kurulumunda false: kendi tanımlarınla başlarsın.

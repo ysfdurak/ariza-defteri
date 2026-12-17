@@ -144,15 +144,17 @@ tbody th { font-weight: 600; white-space: nowrap; }
 /* Telefon: sekiz sütunlu tablo yana kaydırılınca bakım ve MTTR ekran dışında kalıyordu. Satır karta döner; sütun adı
    hücrenin data-ad özniteliğinden gelir. Bakım adın hemen altındadır. Rol öznitelikleri tabloyu ekran okuyucuda korur. */
 @media (max-width: 760px) {
-  .tablo-kap { overflow-x: visible; }
-  table, tbody { display: block; }
-  thead { display: none; }
-  tbody tr { display: grid; grid-template-columns: 0.9fr 1fr 1.2fr; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--cizgi); }
-  .tablo-kap tbody th, .tablo-kap tbody td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  tbody th { grid-column: 1 / -1; order: -2; }
-  tbody td.bakim { grid-column: 1 / -1; order: -1; }
-  tbody td::before { content: attr(data-ad); display: block; color: var(--soluk); font-size: 0.76rem; font-weight: 400; }
-  tbody .ekipman-ad { display: inline; margin-left: 8px; }
+  .tablo-kap:has(.ekipman-tablo) { overflow-x: visible; }
+  .ekipman-tablo, .ekipman-tablo tbody { display: block; }
+  .ekipman-tablo thead { display: block; border-bottom: 1px solid var(--cizgi); }
+  .ekipman-tablo thead tr { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ekipman-tablo thead th { border: 0; padding: 0; }
+  .ekipman-tablo tbody tr { display: grid; grid-template-columns: 0.9fr 1fr 1.2fr; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--cizgi); }
+  .ekipman-tablo tbody th, .ekipman-tablo tbody td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .ekipman-tablo tbody th { grid-column: 1 / -1; order: -2; }
+  .ekipman-tablo tbody td.bakim { grid-column: 1 / -1; order: -1; }
+  .ekipman-tablo tbody td[data-ad]::before { content: attr(data-ad); display: block; color: var(--soluk); font-size: 0.76rem; font-weight: 400; }
+  .ekipman-tablo tbody .ekipman-ad { display: inline; margin-left: 8px; }
   .pareto-ad { white-space: normal; }
   .pareto-ad code { display: none; }
 }
@@ -167,10 +169,10 @@ tbody th { font-weight: 600; white-space: nowrap; }
 /* Veri gelene kadar (main.yukleniyor) listelerin yeri ayrılır: boş kartlar dolunca alttaki her şey ekrandan aşağı itiliyordu
    (düzen kayması telefonda 0,51, bilgisayarda 0,64; bütçe 0,25). Akışın boyu max-height ile aynı, ötekiler örnek verideki boy. */
 .yukleniyor .kpi-not { min-height: 3em; }
-.yukleniyor .akis { min-height: 640px; }
+.yukleniyor #akis { min-height: 300px; }
 .yukleniyor .bulgular { min-height: 290px; }
 .yukleniyor .kimler { min-height: 370px; }
-@media (max-width: 900px) { .yukleniyor .akis { min-height: 420px; } }
+@media (max-width: 900px) { .yukleniyor #akis { min-height: 200px; } }
 @media (max-width: 520px) { .yukleniyor #k-adet-not { min-height: 4.5em; } .yukleniyor .bulgular { min-height: 320px; } }
 
 /* Tanımlar ekranı (17 Aralık 2026) */
@@ -213,3 +215,42 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .tanim-form fieldset input[type=number] { width: 5.5em; }
 .form-ileti { color: var(--kotu); margin: 0; min-height: 1.2em; }
 .iz { padding-left: 18px; font-size: 0.86rem; }
+
+/* Süzgeçli pano (17 Aralık 2026) */
+.suzgec { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px; padding: 10px 14px; margin: 14px 0 16px; box-shadow: var(--golge); }
+.suzgec label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; font-weight: 600; color: var(--soluk); min-width: 0; }
+.suzgec select, .suzgec input { font: inherit; font-size: 0.9rem; font-weight: 400; color: var(--yazi); background: var(--kart); border: 1px solid var(--cizgi); border-radius: 8px; padding: 6px 8px; min-height: 40px; max-width: 100%; }
+.suzgec #s-ekipman { max-width: 15rem; }
+.secim-ozet { flex-basis: 100%; margin: 2px 0 0; font-size: 0.84rem; color: var(--soluk); }
+@media (max-width: 520px) { .suzgec label { flex: 1 1 45%; } .suzgec select, .suzgec input, .suzgec #s-ekipman { width: 100%; max-width: none; } }
+.alt-baslik { font-size: 0.86rem; margin: 10px 0 4px; color: var(--soluk); }
+.alt-baslik:first-of-type { margin-top: 0; }
+#acik-isler { max-height: 260px; }
+.metin-dugme { font: inherit; font-size: 0.84rem; background: none; border: 0; color: var(--vurgu); text-decoration: underline; cursor: pointer; padding: 4px 0; }
+.bulgu .dugmeler { margin: 6px 0 2px; }
+.kim-yigin { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--bar); margin-top: 6px; }
+.yigin-parca { display: block; height: 100%; }
+.yigin-parca.p0 { background: var(--bar-dolu); }
+.yigin-parca.p1 { background: color-mix(in srgb, var(--bar-dolu) 65%, var(--kart)); }
+.yigin-parca.p2 { background: color-mix(in srgb, var(--bar-dolu) 40%, var(--kart)); }
+.yigin-parca.diger { background: var(--bar); }
+.kim-not.uyari { color: var(--kotu); }
+.baslik-satir { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.baslik-satir h2 { margin: 0; }
+.secenek-grup { display: inline-flex; gap: 4px; }
+.dugme.secili { background: var(--bar-dolu); border-color: var(--bar-dolu); color: #fff; }
+.pareto-grafik { margin: 8px 0 4px; }
+.pareto-grafik svg { width: 100%; height: auto; display: block; }
+.pareto-grafik .cubuk { fill: var(--bar-dolu); }
+.pareto-grafik .cubuk.durus-degil { fill: color-mix(in srgb, var(--bar-dolu) 45%, var(--kart)); }
+.pareto-grafik .kumulatif { fill: none; stroke: var(--vurgu); stroke-width: 2; }
+.pareto-grafik .kumulatif-nokta { fill: var(--vurgu); }
+.pareto-grafik .seksen { stroke: var(--soluk); stroke-dasharray: 4 3; }
+.pareto-grafik .izgara { stroke: var(--cizgi); }
+.pareto-grafik .eksen { fill: var(--soluk); font-size: 10px; }
+.pareto-grafik .deger { fill: var(--yazi); font-size: 10px; }
+.pareto-tablo td, .pareto-tablo th { padding: 6px 8px; }
+.ekipman-tablo .sirala { font: inherit; font-weight: 600; color: var(--soluk); background: none; border: 0; padding: 4px 2px; cursor: pointer; white-space: nowrap; }
+.ekipman-tablo th[aria-sort] .sirala { color: var(--yazi); }
+@media (max-width: 760px) { .ekipman-tablo .sirala { border: 1px solid var(--cizgi); border-radius: 999px; padding: 4px 9px; font-size: 0.78rem; } }
+.kod-dugme { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--vurgu); text-decoration: underline; }

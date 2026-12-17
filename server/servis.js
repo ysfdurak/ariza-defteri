@@ -67,7 +67,7 @@ const kisiKodu = (v, ad, zorunlu) => {
  * @param {ReturnType<import('./store.js').openStore>} o.store
  * @param {() => number} [o.simdi]
  */
-export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSenaryo, ornekTanimlar = true, tanimDuzenleme = 'kapali' }) {
+export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSenaryo, ornekTanimlar = true, tanimDuzenleme = 'kapali', varsayilanDonem = '24s', nabizUrl = null }) {
   // Tanımlar (ekran ya da Excel'den) kataloğa açılışta uygulanır; her yazmadan sonra yeniden.
   const tanimlariYukle = () => uygula(store.tanimlar(), { ornek: ornekTanimlar });
   tanimlariYukle();
@@ -106,6 +106,63 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   };
   const ozetHesapla = (kayitlar, gunSayisi) => ekipmanOzeti(kayitlar, gunSayisi, bugun(), { simdi: simdi(), bakim: bakimBul(), ...planliBul() });
   const donemi = (gunSayisi) => ({ bas: anMs(gunEkle(bugun(), -(gunSayisi - 1))), simdi: simdi() });
+
+  /**
+   * Pano süzgeci (17 Aralık 2026): dönem, ekipman tipi, ekipman, vardiya. Dönem: 24s (kayan son 24 saat), 7g/30g/90g
+   * (bugün dahil gün), ozel (bas–bit, en çok 365 gün). Bütün kartlar ve bölümler aynı dönemi kullanır.
+   * @returns {{ donem, bas, simdi, bugun, gunSayisi, basMs, tip, ekipman, vardiya, etiket }}
+   */
+  const DONEMLER = { '24s': null, '7g': 7, '30g': 30, '90g': 90 };
+  function secimCoz(q) {
+    const an = simdi(), g = bugun();
+    const donem = q.donem || (q.bas || q.bit ? 'ozel' : varsayilanDonem);
+    let d;
+    if (donem === '24s') d = { bas: an - GUN_MS, simdi: an, bugun: g, gunSayisi: 2, basMs: an - GUN_MS };
+    else if (DONEMLER[donem]) { const n = DONEMLER[donem]; d = { bas: anMs(gunEkle(g, -(n - 1))), simdi: an, bugun: g, gunSayisi: n, basMs: null }; }
+    else if (donem === 'ozel') {
+      const bas = q.bas, bit = q.bit || g;
+      if (!gecerliGun(bas ?? '') || !gecerliGun(bit)) throw new KuralHatasi(__('Tarih aralığı için bas ve bit YYYY-AA-GG olmalı.'));
+      if (bas > bit) throw new KuralHatasi(__('bas, bit tarihinden sonra olamaz.'));
+      if (bit > g) throw new KuralHatasi(__('Bitiş tarihi bugünden sonra olamaz.'));
+      const n = Math.round((anMs(bit) - anMs(bas)) / GUN_MS) + 1;
+      if (Math.round((anMs(g) - anMs(bas)) / GUN_MS) + 1 > 365) throw new KuralHatasi(__('En çok son 365 gün seçilebilir.'));
+      d = { bas: anMs(bas), simdi: Math.min(an, anMs(gunEkle(bit, 1))), bugun: bit, gunSayisi: n, basMs: null, basGun: bas, bitGun: bit };
+    } else throw new KuralHatasi(__('Dönem 24s, 7g, 30g, 90g ya da ozel olmalı.'));
+    if (q.tip && !Object.hasOwn(TIPLER, q.tip)) throw new KuralHatasi(__('Ekipman tipi tanınmıyor. Geçerli olanlar: {0}.', [Object.keys(TIPLER).join(', ')]));
+    if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
+    const vardiya = q.vardiya == null || q.vardiya === '' ? null : Number(q.vardiya);
+    if (vardiya != null && ![1, 2, 3].includes(vardiya)) throw new KuralHatasi(__('Vardiya 1, 2 ya da 3 olmalı.'));
+    return { donem, ...d, tip: q.tip || null, ekipman: q.ekipman || null, vardiya };
+  }
+  /** Kayıt süzgeçte mi (tip, ekipman, kaydın başladığı vardiya)? */
+  const suzgecte = (sec) => (k) => {
+    const e = ekipmanBul(k.ekipman);
+    return (!sec.tip || e?.tip === sec.tip) && (!sec.ekipman || k.ekipman === sec.ekipman) && (!sec.vardiya || k.vardiya === sec.vardiya);
+  };
+  const ekipmanSuzgecte = (sec) => (e) => (!sec.tip || e.tip === sec.tip) && (!sec.ekipman || e.kod === sec.ekipman);
+  /** Dönemdeki ekipman tablosu ve kart sayıları (24 saat, gün dönemi ya da tarih aralığı). */
+  function donemGostergesi(sec, hepsi) {
+    const uyar = suzgecte(sec);
+    const k = hepsi.filter((x) => uyar(x) && donemeDeger(x, sec.bas) && x.baslangic < sec.simdi);
+    const ozetler = ekipmanOzeti(k, sec.gunSayisi, sec.bugun, { simdi: sec.simdi, bakim: bakimBul(), ...planliBul(), basMs: sec.basMs ?? sec.bas, vardiya: sec.vardiya })
+      .filter(ekipmanSuzgecte(sec));
+    const baslayan = k.filter((x) => x.baslangic >= sec.bas && x.kayip !== 'planli');
+    const dk = [...kayipDakikalari(k, { bas: sec.bas, simdi: sec.simdi }).values()];
+    const ariza = baslayan.filter((x) => x.kayip === 'ariza').length;
+    // Kullanılabilirlik planlı süreyle ağırlıklı: oranların ortalaması değil (kısa çalışan ekipman ağır basmasın)
+    const planli = ozetler.reduce((t, e) => t + (e.planliDk || 0), 0);
+    const planliDurus = ozetler.reduce((t, e) => t + (e.planliSuredeDurusDk || 0), 0);
+    return {
+      kayitlar: k,
+      ozetler,
+      kart: {
+        ariza, digerKayip: baslayan.length - ariza,
+        durusDk: dk.reduce((t, d) => t + (d.durus ? d.dk : 0), 0),
+        kullanilabilirlik: planli > 0 ? oranYuvarla(1 - planliDurus / planli, planliDurus > 0) : null,
+        planliDk: Math.round(planli),
+      },
+    };
+  }
 
   // Pano, dakikada bir kez hesaplanır (aynı dakikadaki ziyaretçiler aynı sonucu alır). Dil anahtardadır: bulgu
   // cümleleri istek dilinde kurulur; tek anahtar varken İngilizce ziyaretçinin cümleleri Türkçe ekrana da gidiyordu.
@@ -176,7 +233,15 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     ozet(q = {}) {
-      parametreler(q, 'gun', 'tip', 'ekipman');
+      parametreler(q, 'gun', 'tip', 'ekipman', 'donem', 'bas', 'bit', 'vardiya');
+      // Pano süzgeciyle (donem, tarih aralığı, vardiya): Excel'e aktarma ekrandaki dönemi verir
+      if (q.donem || q.bas || q.bit || q.vardiya) {
+        if (q.gun) throw new KuralHatasi(__('gun ile donem birlikte kullanılmaz.'));
+        const sec = secimCoz(q);
+        const hepsi = donemeDegenler(Math.max(1, Math.round((anMs(bugun()) - sec.bas) / GUN_MS) + 2));
+        const g = donemGostergesi(sec, hepsi);
+        return { donemGun: sec.gunSayisi, donem: sec.donem, ekipmanlar: g.ozetler, pareto: pareto(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }), kayiplar: kayipDagilimi(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }) };
+      }
       const n = donem(q.gun, 30);
       if (q.tip && !Object.hasOwn(TIPLER, q.tip)) throw new KuralHatasi(__('Ekipman tipi tanınmıyor. Geçerli olanlar: {0}.', [Object.keys(TIPLER).join(', ')]));
       if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
@@ -244,13 +309,18 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
 
     /** Web arayüzünün tek isteği. */
     pano(q = {}) {
-      parametreler(q);
+      parametreler(q, 'donem', 'bas', 'bit', 'tip', 'ekipman', 'vardiya');
+      const sec = secimCoz(q);
       const an = simdi();
       const dakika = Math.floor(an / 60_000);
       const dil = globalThis.I18N_DIL();
-      const onbellek = panoOnbellek.get(dil);
+      const anahtar = `${dil}|${sec.donem}|${sec.basGun ?? ''}|${sec.bitGun ?? ''}|${sec.tip ?? ''}|${sec.ekipman ?? ''}|${sec.vardiya ?? ''}`;
+      const onbellek = panoOnbellek.get(anahtar);
       if (onbellek?.dakika === dakika) return onbellek.veri;
-      const hepsi = donemeDegenler(180); // bulgular ve çözen dağılımı 6 ayda anlamlı (gerçek sıklık, surum 6)
+      if (panoOnbellek.size > 200) panoOnbellek.clear();
+      // Bulgular ve çözen dağılımı 6 ayda anlamlı (gerçek sıklık, surum 6); seçilen dönem daha uzunsa o kadar okunur
+      const geriGun = Math.max(180, Math.round((anMs(bugun()) - sec.bas) / GUN_MS) + 2);
+      const hepsi = donemeDegenler(geriGun);
       const k180 = hepsi.filter((k) => k.baslangic >= donemi(180).bas);
       const d30 = donemi(30);
       const k30 = hepsi.filter((k) => donemeDeger(k, d30.bas));
@@ -268,8 +338,29 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const ozet30 = ozetHesapla(k30, 30);
       const olculen = ozet30.filter((e) => e.kullanilabilirlik != null);
       const bakim = bakimBul();
+      // Süzgeçli dönem: kartlar, açık işler, kayıtlar, Pareto, kayıplar, ekipman tablosu aynı dönemi ve süzgeci kullanır
+      const uyar = suzgecte(sec);
+      const g = donemGostergesi(sec, hepsi);
+      const otuz = sec.donem === '30g' && !sec.vardiya ? g.kart.kullanilabilirlik
+        : donemGostergesi({ ...sec, donem: '30g', bas: d30.bas, simdi: an, bugun: bugun(), gunSayisi: 30, basMs: null }, hepsi).kart.kullanilabilirlik;
+      const donemKayitlari = g.kayitlar.filter((x) => x.baslangic >= sec.bas).sort((a, b) => b.baslangic - a.baslangic);
+      const sonKayit = hepsi.filter(uyar).sort((a, b) => b.baslangic - a.baslangic)[0];
+      const k180s = k180.filter(uyar);
       const veri = {
         simdi: isoTr(an),
+        baglantilar: { nabiz: nabizUrl },
+        secim: { donem: sec.donem, varsayilan: varsayilanDonem, bas: isoTr(sec.bas), bit: isoTr(sec.simdi), gunSayisi: sec.gunSayisi, tip: sec.tip, ekipman: sec.ekipman, vardiya: sec.vardiya },
+        kartlar: { ...g.kart, acik: aciklar.filter((k) => k.kayip !== 'planli' && uyar(k)).length, bakimda: aciklar.filter((k) => k.kayip === 'planli' && uyar(k)).length, kullanilabilirlik30: otuz },
+        acikIsler: aciklar.filter(uyar).sort((a, b) => a.baslangic - b.baslangic).map(kayitGorunumu),
+        kayitlar: donemKayitlari.slice(0, 50).map(kayitGorunumu),
+        kayitSayisi: donemKayitlari.length,
+        sonKayit: !donemKayitlari.length && sonKayit ? kayitGorunumu(sonKayit) : null,
+        ekipmanlar: g.ozetler,
+        pareto: pareto(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }).slice(0, 15),
+        kayiplar: kayipDagilimi(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }),
+        cozenler: cozenDagilimi(k180s).filter((c) => !sec.tip || c.tip === sec.tip),
+        bulgular: bulgular(k180, bugun(), { bakim }).filter((b) => (!sec.tip || (b.tip ?? ekipmanBul(b.ekipman)?.tip) === sec.tip) && (!sec.ekipman || !b.ekipman || b.ekipman === sec.ekipman)),
+        // Eski alanlar (API'yi okuyanlar için; arayüz yukarıdakileri kullanır)
         durum: this.durum(),
         acik: aciklar.filter((k) => k.kayip !== 'planli').length,
         bakimda: aciklar.filter((k) => k.kayip === 'planli').length,
@@ -283,7 +374,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         cozenler180: cozenDagilimi(k180),
         bulgular180: bulgular(k180, bugun(), { bakim }),
       };
-      panoOnbellek.set(dil, { dakika, veri });
+      panoOnbellek.set(anahtar, { dakika, veri });
       return veri;
     },
 

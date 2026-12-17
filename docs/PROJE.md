@@ -281,6 +281,41 @@ yükle" görevi ver; nerede takıldığını not et (özellikle arıza türünü
 **Şöyle daha iyi olur.** Nabız ana veriyi saatte bir alıyor; tanım değişince onlara haber veren bir uç
 (webhook) eklenirse yeni ekipman anında görünür. Şimdilik "en geç bir saat" kuruluma yazıldı.
 
+## 8e. İzleme yerinden göstergeye: süzgeçli pano (17 Aralık 2026)
+
+**Soru.** Arıza Defteri'ne kayıt Nabız'dan ya da API'den girer; kendi kayıt ekranı yoktur (aynı arıza iki yerden girilmesin).
+O hâlde buranın işi bakım şefinin ve yöneticinin bakacağı göstergedir. Eski pano sabit dönemlerle doluydu: kartlar 24 saat,
+kullanılabilirlik 30 gün, Pareto 30 gün, bulgular 180 gün; tip ya da ekipmana göre süzülemiyordu.
+
+| Karar | Neden | Alternatif ve neden seçilmedi |
+|---|---|---|
+| Tek süzgeç (dönem, tip, ekipman, vardiya), bütün sayılar aynı dönemi kullanır | Farklı pencereler yan yana çelişir: "dün 3 saat duruş, kullanılabilirlik %98" | Karta ayrı ayrı dönem: hata defterindeki "bir ekranda tek zaman penceresi" kuralına aykırı |
+| Kullanılabilirlik kartı seçilen dönem + "kıyas: son 30 gün" | 24 saatte oran oynaktır; dayanak görünür kalır | Kartı 30 güne sabitlemek: süzgeçle uyuşmaz |
+| Varsayılan son 24 saat (kullanıcı kararı), `PANO_DONEM` ile değişir, tarayıcı son seçimi hatırlar | Bakım şefinin sabah sorusu "dün ne oldu" | 7 gün: sakin günde daha dolu görünür ama sabah sorusunu cevaplamaz |
+| Kullanılabilirlik planlı süreyle ağırlıklı | Kısa çalışan ekipmanın oranı depo toplamına ağır basmasın (eski kart ekipman ortalamasıydı) | Ortalama: Nabız OEE'sinin "oranların ortalaması alınmaz" kuralıyla çelişir |
+| Süzgeç adres satırında | Bağlantıyla paylaşılır ("şu ekipmanın 30 günü") | Yalnız tarayıcı hafızası: paylaşılamaz |
+| "Canlı akış" yerine "Açık işler + dönemin kayıtları", boşken "son kayıt şu" | Gerçek depoda günde birkaç kayıt olur; akış çoğu zaman boş ya da bayat görünür | Akışı tutmak: demoda dolu, kurumda boş bir ekran |
+| Pareto: çubuk + kümülatif çizgi aynı 0–%100 ölçekte, %80 çizgisi; süre/adet | Klasik Pareto okuma biçimi; ilk çubuğun tepesi ile çizginin ilk noktası aynı yerde | Çubuğu kendi ölçeğine büyütmek: ilk denemede yapıldı, çizginin ilk noktası çubuğun altında kaldı, yanıltıcı |
+| Dikkat çekenler: eylem bağlantısı ve "gördüm" | Bulgu söylüyordu ama ne yapılacağını söylemiyordu; her gün aynı bulgu yeni gibi geliyordu | Sunucuda onay kaydı: giriş yok, kişi başına tutulamaz |
+| Yeni bulgu: tekrarlayan arıza | Onarımdan kısa süre sonra aynı arıza = onarım kalıcı olmadı; bakımda temel göstergelerden | Her 7 gün içi tekrarı bulgu saymak: sık türlerde (sıkışma) sürekli alarm. Türün sıklığıyla beklenenden fazlası aranır |
+| Kim çözüyor: iş yükü dağılımı + düzenli çözen kişi sayısı, hız sıralaması yok | Zor arıza en deneyimliye gider; kişi başına süre "kim yavaş" listesine döner | Kişi başına MTTR: adil değil, sahada güveni bozar |
+
+**Tekrarlayan arıza nasıl hesaplanır.** Son 30 günde aynı ekipman ve aynı tür için ardışık kayıtların arası (öncekinin
+bitişinden sonrakinin başlangıcına) ölçülür. Türün 180 günlük sıklığı, aynı tipteki ekipman sayısına bölünerek ekipman
+başına günlük sıklık λ bulunur. İki yol: (1) tek bir ara bile `1 − e^(−λ·ara) < 0,01` kadar kısaysa (onarımdan saatler
+sonra), (2) 7 gün içi tekrar sayısı binom testiyle beklenenden anlamlı fazlaysa (p < 0,01, en az 2 tekrar). Operatörün
+kendi giderdiği türler ve küçük duruşlar girmez. Örnek veride RT-03'ün hidroliği "onarımdan 8 saat sonra" diye çıkıyor.
+
+**Düzenli çözen kişi.** Tipin onarımlarının en az %15'ini ve en az 3 onarımı yapan kişi. %89'a %11 dağılımda ikinci kişi
+yedek sayılmaz; böylece "tek kişiye bağımlılık" bulgusu ile kartın söylediği aynı olur (ilk denemede eşik %10'du, kart
+"2 kişi" derken bulgu "tek kişi" diyordu: alan uzmanı bakışıyla yakalandı).
+
+**Burada bir test daha yapalım.** Bir bakım şefine "dünkü en büyük kaybı bul ve kimin üzerinde olduğunu söyle" görevi ver;
+süzgeci kullanmadan mı, kullanarak mı çözüyor, kaç dokunuşta?
+
+**Şöyle daha iyi olur.** "Gördüm" işareti tarayıcıda tutuluyor; ekip panosu olarak kullanılırsa kim neyi gördü bilinmez.
+Kurum kurulumunda giriş gelirse sunucuda tutulmalı.
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -328,6 +363,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-17 | Süzgeçli pano: dönem/tip/ekipman/vardiya, açık işler + dönemin kayıtları, grafikli Pareto, sıralanan ekipman tablosu, bulgulara eylem ve "gördüm", tekrarlayan arıza bulgusu, kim çözüyor: düzenli çözen kişi sayısı; bkz. 8e |
 | 2026-12-17 | Tanımlar ekranı: tip, ekipman, arıza türü, kişi ekle/düzelt/pasife al; Excel ile al ve ver; demoda gece silinir, kurumda yönetici anahtarı; üretici yalnız yerleşik kataloğu kullanır; bkz. 8d |
 | 2026-12-17 | Çok gözlü tarama: süren arıza duruşa girer; planlı süre `/v1/uretim` ile aynı ve şu ana kadar; gün dönümünü aşan ve çakışan duruş; kesilen liste `toplam`/`devamiVar`; `ozet?tip=`; telefonda ekipman kartları; ekran testleri |
 | 2026-12-02 | 0.3.0 · Excel'e aktarma, yedek, sürüm geçişi testi, /healthz sürüm; Intl bellek birikmesi düzeltildi (§8b) |

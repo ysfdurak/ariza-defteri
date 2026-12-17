@@ -53,9 +53,10 @@ export function kayipDakikalari(kayitlar, { bas = -Infinity, simdi }) {
  * aynıdır: ekipmanın vardiyada kullanıldığı süre, planlı bakım düşülmüş. Süren vardiya yalnız geçen kısmı kadar sayılır.
  * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
  */
-function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar) {
+function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar, { basMs = null, vardiya = null } = {}) {
   const ilk = anMs(gunEkle(bugun, -(gunSayisi - 1)));
-  const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no));
+  // basMs: gün başı olmayan dönem (son 24 saat); vardiya: yalnız o vardiya (pano süzgeci)
+  const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
   const sinir = (i, v) => [ilk + i * GUN_MS + v.basSaat * 3600e3, ilk + i * GUN_MS + v.bitSaat * 3600e3];
   const bakimDk = new Map();
   for (const k of bakimlar) {
@@ -77,8 +78,12 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
     const gun = istanbulGunu(ilk + i * GUN_MS);
     for (const v of vardiyalar) {
       const [vb, vs] = sinir(i, v);
-      if (vb >= simdi) continue;
-      const net = Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - (bakimDk.get(`${gun}|${v.no}`) || 0));
+      if (vb >= simdi || (basMs != null && vs <= basMs)) continue;
+      // Dönem vardiyanın ortasında başlıyorsa (son 24 saat) planlı süre ve bakım, vardiyanın döneme düşen payı kadar sayılır
+      const kesik = basMs != null && vb < basMs;
+      const net = kesik
+        ? Math.max(0, (planli(ekipman, gun, v.no) - (bakimDk.get(`${gun}|${v.no}`) || 0)) * Math.max(0, Math.min(simdi, vs) - basMs) / (vs - vb))
+        : Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - (bakimDk.get(`${gun}|${v.no}`) || 0));
       planliDk += net;
       durus += Math.min(net, durusDk.get(`${i}|${v.no}`) || 0);
     }
@@ -117,8 +122,8 @@ export function kayitGorunumu(k) {
  * @param {'uretim'|'varsayim'} [o.planliKaynak] planlı sürenin dayanağı (yanıta yazılır)
  * @param {(e: object) => object} [o.bakim] ekipmanın bakım durumu
  */
-export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1) } = {}) {
-  const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
+export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1), basMs = null, vardiya = null } = {}) {
+  const bas = basMs ?? anMs(gunEkle(bugun, -(gunSayisi - 1)));
   const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
   // Pasif ekipman, dönemde kaydı yoksa listelenmez (Tanımlar ekranı; geçmişi olan pasif ekipman görünmeye devam eder)
   return EKIPMANLAR.filter((e) => !e.pasif || kayitlar.some((k) => k.ekipman === e.kod)).map((e) => {
@@ -129,7 +134,7 @@ export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 2
     const duruslar = hepsi.map((k) => dakikalar.get(k)).filter((d) => d?.durus && d.bit > d.bas);
     const durusDk = duruslar.reduce((t, d) => t + d.dk, 0);
     const arizaDk = bitenAriza.reduce((t, k) => t + k.sure_dk, 0);
-    const p = planliSure(e, gunSayisi, bugun, simdi, planli, kendi.filter((k) => !kayipMi(k)), duruslar);
+    const p = planliSure(e, gunSayisi, bugun, simdi, planli, kendi.filter((k) => !kayipMi(k)), duruslar, { basMs, vardiya });
     const turler = {};
     for (const k of kendi.filter(kayipMi)) turler[k.tur] = (turler[k.tur] || 0) + 1;
     const [enSik, ikinci] = Object.entries(turler).sort((a, b) => b[1] - a[1]);
@@ -208,7 +213,10 @@ export function cozenDagilimi(kayitlar) {
       .map((k) => ({ kod: k.kod, ad: k.ad, adet: k.adet, pay: yuvarla(k.adet / g.toplam, 3), ortSureDk: yuvarla(k.sureDk / k.adet) }))
       .sort((a, b) => b.adet - a.adet);
     const enBuyukPay = kisiler[0]?.pay ?? 0;
-    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
+    // Düzenli çözen: onarımların en az %15'ini ve en az 3 onarımı yapan kişi. 1 ise o tip tek kişiye bağlıdır
+    // (%89'a %11 dağılımda ikinci kişi yedek sayılmaz: "tek kişiye bağımlılık" bulgusuyla aynı sonucu vermeli).
+    const cozebilen = kisiler.filter((k) => k.adet >= 3 && k.pay >= 0.15).length;
+    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, cozebilen, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
   }).sort((a, b) => b.enBuyukPay - a.enBuyukPay);
 }
 
@@ -234,8 +242,12 @@ export function binomKuyruk(k, n, p) {
  *    tesadüfle açıklanamayacak kadar sık (binom testi; 7 gün × denenen çift sayısı kadar düzeltilmiş, p < 0,01)
  *  - tek kişiye bağımlılık: bir ekipman tipinin onarımlarının %70'inden fazlası tek kişide
  *  - geciken bakım: planlı bakımı geçmiş ekipman
+ *  - tekrarlayan arıza (17 Aralık 2026): son 30 günde aynı ekipmanda aynı arıza, öncekinin bitişinden 7 gün içinde yeniden.
+ *    "Onarım kalıcı olmadı" demektir. Sık görülen türde kısa aralık zaten beklenir: türün aynı tipteki bütün ekipmanlarda
+ *    180 günlük sıklığıyla "7 gün içinde yeniden görülme" olasılığı hesaplanır, gözlenen tekrar bundan anlamlı fazlaysa
+ *    (binom, p < 0,01) ve en az 2 tekrar varsa bulgu olur. Operatörün kendi giderdiği basit duruşlar girmez.
  */
-export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1) } = {}) {
+export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1), gunSayisi = 180 } = {}) {
   const sonuc = [];
   const ciftler = new Map();
   const genel = [0, 0, 0, 0, 0, 0, 0];
@@ -278,10 +290,59 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
   }
   for (const e of EKIPMANLAR) {
     const b = bakim(e);
-    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, gunTr(b.sonrakiPlan)]) });
+    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, plan: b.sonrakiPlan, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, gunTr(b.sonrakiPlan)]) });
   }
-  const sira = { tekrarlayan_gun: 0, tek_kisi: 1, geciken_bakim: 2 };
-  return sonuc.sort((a, b) => sira[a.tur] - sira[b.tur]);
+  sonuc.push(...tekrarlayanArizalar(kayitlar, bugun, gunSayisi));
+  const sira = { tekrarlayan_ariza: 0, tekrarlayan_gun: 1, tek_kisi: 2, geciken_bakim: 3 };
+  // id: aynı bulgu her gün aynı kimlikle gelir (ekranda "gördüm" işareti buna bağlanır)
+  return sonuc.map((b) => ({ ...b, id: [b.tur, b.ekipman, b.arizaTuru, b.tip, b.kisi, b.haftaGunu, b.tur === 'geciken_bakim' ? b.plan : null].filter((x) => x != null).join('|') }))
+    .sort((a, b) => sira[a.tur] - sira[b.tur]);
+}
+
+/** Tekrarlayan arıza (bkz. bulgular). kayitlar: en az son 180 gün. */
+export function tekrarlayanArizalar(kayitlar, bugun, gunSayisi = 180, { pencereGun = 30, araGun = 7 } = {}) {
+  const sinir = anMs(gunEkle(bugun, -(pencereGun - 1)));
+  const tekrarEder = (k) => ['ariza', 'ayar'].includes(k.kayip) && !turBul(k.tur)?.operator;
+  // Türün tip başına günlük sıklığı (180 gün, aynı tipteki ekipman sayısına bölünür)
+  const turSayisi = new Map();
+  for (const k of kayitlar) if (tekrarEder(k)) turSayisi.set(k.tur, (turSayisi.get(k.tur) || 0) + 1);
+  const gruplar = new Map();
+  for (const k of kayitlar) {
+    if (!tekrarEder(k) || k.baslangic < sinir) continue;
+    const a = `${k.ekipman}|${k.tur}`;
+    if (!gruplar.has(a)) gruplar.set(a, []);
+    gruplar.get(a).push(k);
+  }
+  const sonuc = [];
+  for (const l of gruplar.values()) {
+    if (l.length < 2) continue;
+    l.sort((a, b) => a.baslangic - b.baslangic);
+    const e = ekipmanBul(l[0].ekipman);
+    const tipEkipman = EKIPMANLAR.filter((x) => x.tip === e?.tip).length || 1;
+    const gunluk = Math.max((turSayisi.get(l[0].tur) || 0) / (tipEkipman * gunSayisi), 1e-6);
+    const aralar = [];
+    for (let i = 1; i < l.length; i++) aralar.push(Math.max(0, (l[i].baslangic - (l[i - 1].bitis ?? l[i - 1].baslangic)) / GUN_MS));
+    const kisa = aralar.filter((a) => a <= araGun);
+    if (!kisa.length) continue;
+    const enKisa = Math.min(...kisa);
+    // İki yol: (1) tek bir tekrar bile bu türün sıklığıyla beklenmeyecek kadar kısa arayla geldiyse (onarımdan saatler sonra);
+    // (2) 7 gün içinde tekrar sayısı, türün sıklığıyla beklenenden anlamlı fazlaysa
+    const p0 = 1 - Math.exp(-araGun * gunluk);
+    const hizli = 1 - Math.exp(-enKisa * gunluk) < 0.01;
+    const sik = kisa.length >= 2 && binomKuyruk(kisa.length, aralar.length, Math.min(0.999, p0)) < 0.01;
+    if (!hizli && !sik) continue;
+    const ad = [e?.ad ?? l[0].ekipman, turBul(l[0].tur)?.ad ?? l[0].tur];
+    const saat = Math.round(enKisa * 24);
+    sonuc.push({
+      tur: 'tekrarlayan_ariza', onem: kisa.length >= 2 || enKisa < 1 ? 'yuksek' : 'orta', ekipman: l[0].ekipman, arizaTuru: l[0].tur, tekrar: kisa.length, adet: l.length,
+      metin: hizli && !sik
+        ? __('{0}: "{1}" onarımdan {2} sonra yeniden geldi (son {3} günde {4} kez). Bu tür için bu kadar kısa arayla tekrar beklenmez: onarım kalıcı olmamış olabilir, kök neden (A3) aranmalı.',
+          [...ad, saat < 48 ? __('{0} saat', [saat]) : __('{0} gün', [Math.round(enKisa)]), pencereGun, l.length])
+        : __('{0}: "{1}" son {2} günde {3} kez görüldü; {4} kez öncekinin onarımından sonraki {5} gün içinde yeniden geldi (bu tür için beklenen yaklaşık {6}). Onarım kalıcı olmamış olabilir: kök neden (A3) aranmalı.',
+          [...ad, pencereGun, l.length, kisa.length, araGun, String(Math.round(p0 * aralar.length * 10) / 10).replace('.', ',')]),
+    });
+  }
+  return sonuc.sort((a, b) => b.tekrar - a.tekrar);
 }
 
 /** Ana veriler (API ve MCP için). */

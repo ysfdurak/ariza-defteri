@@ -13,6 +13,7 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 - **Canlı görünür, arkada sürekli süreç yoktur.** Üretici yarının kayıtlarını önceden yazar. API yalnız saati gelmiş kaydı gösterir. Başlamış ama bitmemiş arıza "açık" görünür, sonucu gizlidir.
 - **Tekrarlanabilir.** Her günün tohumu tarihten türer. Aynı gün kaç kez üretilirse üretilsin aynı kayıtlar çıkar.
 - **Excel'e aktarma (0.3.0):** Dönem özeti ekipman başına (arıza, duruş, MTTR, MTBF, bakım gecikmesi) Türkçe Excel'de doğrudan açılır. Yedek aracı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
+- **Süzgeçli pano (0.4.0):** Dönem (son 24 saat, 7/30/90 gün ya da tarih aralığı), ekipman tipi, ekipman ve vardiya. Kartlar, açık işler, dönemin kayıtları, Pareto ve ekipman tablosu aynı dönemi kullanır; kullanılabilirlik kartı 30 günlük kıyası da yazar. Pareto grafiklidir (türün kendi payı ve kümülatif çizgi, süre ya da adet). Ekipman tablosu sütunlara göre sıralanır. Açılış dönemi `PANO_DONEM`.
 - **TPM göstergeleri:** MTTR, MTBF, kullanılabilirlik, arıza Pareto'su, 6 büyük kayıp dağılımı ve planlı bakım durumu.
 - **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir.
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.
@@ -58,7 +59,8 @@ npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 | `GET /v1/durum` | Son üretim, kayıt sayısı, bugünün tarihi |
 | `GET /v1/arizalar?gun=7&ekipman=RT-03&tur=RT-HID&acik=1&kaynak=sentetik&limit=200` | Kayıtlar (yeniden eskiye); `toplam` ve `devamiVar` listenin kesilip kesilmediğini söyler |
 | `GET /v1/arizalar/{id}` | Tek kayıt |
-| `GET /v1/ozet?gun=30&tip=forklift` | Ekipman başına MTTR/MTBF/kullanılabilirlik, Pareto, kayıplar |
+| `GET /v1/ozet?gun=30&tip=forklift` | Ekipman başına MTTR/MTBF/kullanılabilirlik, Pareto, kayıplar (`donem=24s\|7g\|30g\|90g\|ozel&bas&bit&vardiya` ile panonun süzgeci) |
+| `GET /v1/pano?donem=24s&tip&ekipman&vardiya` | Panonun tek isteği: kartlar, açık işler, dönemin kayıtları, Pareto, ekipman, bulgular, kim çözüyor |
 | `GET /v1/ekipman`, `GET /v1/ekipman/{kod}` | Ekipman ve bakım durumu, tek ekipman detayı |
 | `GET /v1/uretim?gun=30&ekipman=SR-01` | Biten vardiyalarda planlı süre, duruş, iş adedi, hatalı (OEE girdisi) |
 | `GET /v1/cozenler?gun=180` | Kim çözüyor, tek kişiye bağımlılık riski |
