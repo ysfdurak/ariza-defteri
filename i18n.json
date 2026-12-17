@@ -4,16 +4,20 @@
   "server/app.js",
   "server/servis.js",
   "src/cekirdek/katalog.js",
-  "src/cekirdek/analiz.js"
+  "src/cekirdek/analiz.js",
+  "src/cekirdek/tanimlar.js",
+  "web/tanimlar.js"
  ],
  "sunucu_kaynaklar": [
   "server/app.js",
   "server/servis.js",
   "src/cekirdek/katalog.js",
-  "src/cekirdek/analiz.js"
+  "src/cekirdek/analiz.js",
+  "src/cekirdek/tanimlar.js"
  ],
  "html": [
-  "web/index.html"
+  "web/index.html",
+  "web/tanimlar.html"
  ],
  "css": [
   "web/style.css"
@@ -22,12 +26,15 @@
  "haric_cagri": [],
  "dokunma": [
   "Allow",
+  "Bearer",
+  "&-]+$/u.test(t)) throw new TanimHatasi(__(",
   "Arıza Defteri"
  ],
  "dokunma_desen": [
   "^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$"
  ],
  "turkce_izin": [
+  "Nabız",
   "Yıldız Ev",
   "Yaşam",
   "konveyör",

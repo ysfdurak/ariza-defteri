@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.3.1 (canlıda 0.2.0; pilot bitince yayınlanır). 0.3.1: kurum kurulumunda "Geri bildirim ver" (adres ve kapatma ortamdan), arayüz dosyaları genel istek sınırına girmez |
-| **Son doğrulama** | 2026-12-15 · kurum kurulumunda "Geri bildirim ver" adresi ve kapatma ortamdan (ARIZA_GERI_BILDIRIM_ADRES / =kapali; hazır imajda index.html düzenlenemiyordu), arayüz dosyaları hız sınırına girmez; npm test (tests/geri-bildirim.test.js dahil) ve gerçek Chromium (TR/EN, kurum adresi, kapalı) · önceki: 2026-12-08 · üst kartlar 24 saatle birlikte son 7 günü de söylüyor (sakin bir günde '0 / 0 dk' yalnız kalmıyordu); 35 test; 0.3.0 ile birlikte yayınlanır (pilot 16 Aralık'tan sonra) |
+| **Sürüm** | 0.4.0 (canlıda 0.2.0; pilot bitince yayınlanır). 0.4.0: Tanımlar ekranı (ekipman, arıza türü, kişi, tip; Excel ile; demoda gece silinir). 0.3.1: kurum kurulumunda "Geri bildirim ver" (adres ve kapatma ortamdan), arayüz dosyaları genel istek sınırına girmez |
+| **Son doğrulama** | 2026-12-17 · Tanımlar ekranı: npm test 69 (tests/tanimlar.test.js: kurallar, yeni tip, Excel hep-ya-hiç, kurum anahtarı, gece temizliği, üretici çıktısı değişmez), ekran testleri 0 bulgu, 390 px TR/EN Chromium · önceki: 2026-12-15 · kurum kurulumunda "Geri bildirim ver" adresi ve kapatma ortamdan (ARIZA_GERI_BILDIRIM_ADRES / =kapali; hazır imajda index.html düzenlenemiyordu), arayüz dosyaları hız sınırına girmez; npm test (tests/geri-bildirim.test.js dahil) ve gerçek Chromium (TR/EN, kurum adresi, kapalı) · önceki: 2026-12-08 · üst kartlar 24 saatle birlikte son 7 günü de söylüyor (sakin bir günde '0 / 0 dk' yalnız kalmıyordu); 35 test; 0.3.0 ile birlikte yayınlanır (pilot 16 Aralık'tan sonra) |
 | **Test** | `npm test` (API, depolama, idempotency anahtarı yeniden oynatma) |
 | **Demo** | https://ariza.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |

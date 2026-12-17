@@ -1,9 +1,11 @@
 // Servis katmanı: web kapısı (/v1) ve MCP kapısı (/mcp) aynı fonksiyonları çağırır. Kural burada, kapılarda değil.
-import './i18n.js';
-import { EKIPMANLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
+import { dilde } from './i18n.js';
+import { EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
 import { anaVeriler, bulgular, cozenDagilimi, donemeDeger, ekipmanOzeti, kayipDagilimi, kayipDakikalari, kayitGorunumu, oranYuvarla, pareto } from '../src/cekirdek/analiz.js';
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
+import { AZAMI_EKLENEN, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, dogrula, liste as tanimListesi, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
+import { csv, csvOku } from './csv.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -65,7 +67,10 @@ const kisiKodu = (v, ad, zorunlu) => {
  * @param {ReturnType<import('./store.js').openStore>} o.store
  * @param {() => number} [o.simdi]
  */
-export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSenaryo }) {
+export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSenaryo, ornekTanimlar = true, tanimDuzenleme = 'kapali' }) {
+  // Tanımlar (ekran ya da Excel'den) kataloğa açılışta uygulanır; her yazmadan sonra yeniden.
+  const tanimlariYukle = () => uygula(store.tanimlar(), { ornek: ornekTanimlar });
+  tanimlariYukle();
   const bugun = () => istanbulGunu(simdi());
   /** Son n günün (bugün dahil) görünür kayıtları. */
   const donemKayitlari = (gunSayisi, f = {}) => store.kayitlar({ ...f, bas: anMs(gunEkle(bugun(), -(gunSayisi - 1))), simdi: simdi() });
@@ -84,7 +89,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     const ornek = gunler.has(bugun());
     return {
       planliKaynak: ornek ? 'uretim' : 'varsayim',
-      planli: (e, gun, v) => (gunler.has(gun) ? kullanimDk(e, gun, v, senaryo) : ornek ? 0 : tamVardiyaDk(e, gun, v)),
+      // Tanımlar'dan eklenen ekipmanın örnek üretimi yoktur: demoda planlı süresi 0 ("veri yok"), kurumda varsayım
+      planli: (e, gun, v) => (gunler.has(gun) ? (yerlesikMi('ekipman', e.kod) ? kullanimDk(e, gun, v, senaryo) : 0) : ornek ? 0 : tamVardiyaDk(e, gun, v)),
     };
   };
   /** Ekipmanın şu anki bakım durumu: bakım kaydının bitiş saatine göre (bitmeyen bakım yapılmış sayılmaz). */
@@ -95,7 +101,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     const bakimda = new Set(store.kayitlar({ acik: true, simdi: an }).filter((k) => k.kayip === 'planli').map((k) => k.ekipman));
     const ornek = ornekVeri();
     const bitis = (kod, gun) => bitisler.get(`${kod}|${gun}`) ?? (gun === g ? null : anMs(gun, 12));
-    return (e) => bakimGorunumu(e, an, { bitis, gercekBitis: gercek.get(e.kod) ?? null, suruyor: bakimda.has(e.kod), ornekVeri: ornek }, senaryo);
+    // Eklenen ekipmanın örnek bakım takvimi yoktur: uydurma "son bakım" göstermesin
+    return (e) => bakimGorunumu(e, an, { bitis, gercekBitis: gercek.get(e.kod) ?? null, suruyor: bakimda.has(e.kod), ornekVeri: ornek && yerlesikMi('ekipman', e.kod) }, senaryo);
   };
   const ozetHesapla = (kayitlar, gunSayisi) => ekipmanOzeti(kayitlar, gunSayisi, bugun(), { simdi: simdi(), bakim: bakimBul(), ...planliBul() });
   const donemi = (gunSayisi) => ({ bas: anMs(gunEkle(bugun(), -(gunSayisi - 1))), simdi: simdi() });
@@ -286,9 +293,11 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const ekipman = metin(g.ekipman, 'ekipman', { zorunlu: true });
       const e = ekipmanBul(ekipman);
       if (!e) throw new KuralHatasi(__('Ekipman kodu tanınmıyor. Liste: /v1/ana-veriler'));
+      if (e.pasif) throw new KuralHatasi(__('Bu ekipman pasif: yeni kayıt açılmaz.'), { kod: 'pasif' });
       const turKod = metin(g.tur, 'tur', { zorunlu: true });
       const t = turBul(turKod);
       if (!t || (t.tip && t.tip !== e.tip) || (!t.tip && turKod !== planliKod(e.tip))) throw new KuralHatasi(__('Arıza türü bu ekipman tipine ait değil.'));
+      if (t.pasif) throw new KuralHatasi(__('Bu arıza türü pasif: yeni kayıtta kullanılmaz.'), { kod: 'pasif' });
       const baslangic = zamanOku(g.baslangic, 'baslangic', an);
       const gun = istanbulGunu(baslangic);
       const saat = istanbulSaati(baslangic);
@@ -316,5 +325,124 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     kisiler: () => KISILER,
+
+    // --- Tanımlar (17 Aralık 2026) ---------------------------------------------------------------------------------
+    /** Tanımlar ekranı: bütün listeler, düzenleme kipi, son değişiklikler. */
+    tanimlar(q = {}) {
+      parametreler(q);
+      return {
+        duzenleme: tanimDuzenleme,
+        ornekVeri: ornekVeri(),
+        geceSilinir: tanimDuzenleme === 'acik' && ornekVeri(),
+        secenekler: { roller: ROLLER, uzmanliklar: UZMANLIKLAR, onemler: ONEMLER, kayiplar: TANIM_KAYIPLARI.map((k) => ({ kod: k, ad: KAYIPLAR[k] })) },
+        ...tanimListesi({ ornekVeri: ornekVeri() }),
+        sonDegisiklikler: store.tanimIzi(15).map((x) => ({ zaman: isoTr(x.zaman), tur: x.tur, kod: x.kod, islem: x.islem })),
+      };
+    },
+
+    /**
+     * Bir ya da birkaç tanımı yazar (kapı yetkiyi denetler). Hepsi önce doğrulanır, sonra tek işlemde yazılır: biri
+     * hatalıysa hiçbiri yazılmaz. kim: demoda ziyaretçinin tuzlu özeti (günlük sınır), kurumda "anahtar".
+     */
+    tanimKaydet(tur, kayitlar, { kim = null, gunlukSinir = null } = {}) {
+      if (!TANIM_TURLERI.includes(tur)) throw new KuralHatasi(__('Tanım türü tip, ekipman, tur ya da kisi olmalı.'));
+      if (!Array.isArray(kayitlar) || !kayitlar.length) throw new KuralHatasi(__('En az bir kayıt gerekli.'));
+      if (kayitlar.length > 200) throw new KuralHatasi(__('Bir seferde en çok 200 kayıt yazılır.'));
+      const an = simdi();
+      if (gunlukSinir != null && kim && store.tanimSayisi(kim, anMs(bugun())) + kayitlar.length > gunlukSinir) {
+        throw new KuralHatasi(__('Demoda bir ziyaretçi günde en çok {0} tanım değiştirebilir. Yarın yeniden dene.', [gunlukSinir]), { durum: 429, kod: 'sinir' });
+      }
+      const ortam = { ornekVeri: ornekVeri(), bugun: bugun() };
+      const satirlar = [];
+      const kodlar = new Set();
+      for (const [i, g] of kayitlar.entries()) {
+        try {
+          const d = dogrula(tur, g, ortam);
+          if (kodlar.has(d.kod)) throw new TanimHatasi(__('Aynı kod dosyada iki kez var.'), 'kod');
+          kodlar.add(d.kod);
+          satirlar.push({ tur, kod: d.kod, veri: d.veri, islem: d.yeni ? 'ekle' : 'duzelt' });
+        } catch (err) {
+          if (!(err instanceof TanimHatasi)) throw err;
+          throw new KuralHatasi(kayitlar.length > 1 ? __('{0}. kayıt ({1}): {2}', [i + 1, String(g?.kod ?? '').slice(0, 20), err.message]) : err.message, { kod: err.alan ? `alan:${err.alan}` : 'kural' });
+        }
+      }
+      const eklenen = tanimListesi({ ornekVeri: ortam.ornekVeri })[{ tip: 'tipler', ekipman: 'ekipmanlar', tur: 'turler', kisi: 'kisiler' }[tur]].filter((x) => !x.yerlesik).length;
+      if (eklenen + satirlar.filter((x) => x.islem === 'ekle').length > AZAMI_EKLENEN) throw new KuralHatasi(__('Bu listeye en çok {0} kayıt eklenebilir.', [AZAMI_EKLENEN]));
+      store.tanimYaz(satirlar, { kim, zaman: an });
+      tanimlariYukle();
+      panoOnbellek.clear();
+      return { yazilan: satirlar.length, eklenen: satirlar.filter((x) => x.islem === 'ekle').length, kayitlar: satirlar.map((x) => ({ kod: x.kod, islem: x.islem })) };
+    },
+
+    /** Excel (CSV) için sütunlar: dışa aktarılan dosya içe aktarmanın şablonudur. */
+    tanimSutunlari(tur) {
+      const S = {
+        tip: [['kod', __('Kod')], ['ad', __('Ad')], ['onek', __('Önek')], ['bakimGun', __('Bakım aralığı (gün)')], ['vardiyalar', __('Vardiyalar')], ['idealHiz', __('İdeal hız (saatte)')], ['birim', __('Birim')]],
+        ekipman: [['kod', __('Kod')], ['ad', __('Ad')], ['tip', __('Tip')], ['bolge', __('Bölge')], ['devreye', __('Devreye alma')], ['pasif', __('Pasif')]],
+        tur: [['kod', __('Kod')], ['ad', __('Ad')], ['tip', __('Tip')], ['kayip', __('Kayıp')], ['uzmanlik', __('Uzmanlık')], ['onem', __('Önem')], ['operator', __('Operatör giderir')], ['pasif', __('Pasif')]],
+        kisi: [['kod', __('Kod')], ['ad', __('Ad')], ['rol', __('Rol')], ['vardiya', __('Vardiya')], ['uzmanlik', __('Uzmanlık')], ['pasif', __('Pasif')]],
+      };
+      if (!S[tur]) throw new KuralHatasi(__('Tanım türü tip, ekipman, tur ya da kisi olmalı.'));
+      return S[tur];
+    },
+    tanimCsv(tur) {
+      const sutunlar = this.tanimSutunlari(tur);
+      const l = tanimListesi({ ornekVeri: ornekVeri() })[{ tip: 'tipler', ekipman: 'ekipmanlar', tur: 'turler', kisi: 'kisiler' }[tur]];
+      const deger = (x, a) => (a === 'pasif' || a === 'operator' ? (x[a] ? __('evet') : __('hayır'))
+        : a === 'vardiyalar' ? x[a].join(' ') : a === 'uzmanlik' && typeof x[a] === 'object' ? Object.entries(x[a] ?? {}).map(([k, v]) => `${k}:${v}`).join(' ')
+          : a === 'ad' || a === 'bolge' || a === 'birim' ? __d(x[a] ?? '') : x[a]);
+      return csv(sutunlar.map(([, b]) => b), l.map((x) => sutunlar.map(([a]) => deger(x, a))));
+    },
+    /** CSV içe aktarma: başlıklar Türkçe ya da İngilizce olabilir; dene=true yalnız denetler, yazmaz. */
+    tanimCsvIce(tur, metin, { dene = false, kim = null, gunlukSinir = null } = {}) {
+      if (typeof metin !== 'string' || !metin.trim()) throw new KuralHatasi(__('CSV metni gerekli.'));
+      const satirlar = csvOku(metin);
+      if (satirlar.length < 2) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
+      const sutunlar = this.tanimSutunlari(tur);
+      const sade = (x) => String(x).trim().toLocaleLowerCase('tr-TR');
+      const esle = new Map();
+      for (const d of ['tr', 'en']) for (const [alan, baslik] of dilde(d, () => this.tanimSutunlari(tur))) esle.set(sade(baslik), alan);
+      for (const [alan] of sutunlar) esle.set(sade(alan), alan);
+      const basliklar = satirlar[0].map((b) => esle.get(sade(b)) ?? null);
+      if (!basliklar.includes('kod') || !basliklar.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      const kayitlar = satirlar.slice(1).map((r) => {
+        const g = {};
+        basliklar.forEach((a, i) => { if (a && r[i] != null && r[i].trim() !== '') g[a] = r[i].trim(); });
+        if (g.pasif != null) g.pasif = ['evet', 'yes', 'pasif', 'inactive', '1', 'true'].includes(sade(g.pasif));
+        if (g.operator != null) g.operator = ['evet', 'yes', '1', 'true'].includes(sade(g.operator));
+        return g;
+      });
+      if (dene) {
+        // Yazmadan doğrula: hatayı satır numarasıyla söyle, özet dön
+        const ortam = { ornekVeri: ornekVeri(), bugun: bugun() };
+        const kodlar = new Set();
+        let ekle = 0, duzelt = 0;
+        for (const [i, g] of kayitlar.entries()) {
+          try {
+            const d = dogrula(tur, g, ortam);
+            if (kodlar.has(d.kod)) throw new TanimHatasi(__('Aynı kod dosyada iki kez var.'));
+            kodlar.add(d.kod);
+            if (d.yeni) ekle++; else duzelt++;
+          } catch (err) {
+            if (!(err instanceof TanimHatasi)) throw err;
+            throw new KuralHatasi(__('{0}. satır: {1}', [i + 2, err.message]));
+          }
+        }
+        return { dene: true, kayit: kayitlar.length, ekle, duzelt };
+      }
+      try {
+        return this.tanimKaydet(tur, kayitlar, { kim, gunlukSinir });
+      } catch (err) {
+        // "3. kayıt" yerine Excel'deki satır numarası (başlık 1. satır)
+        if (err instanceof KuralHatasi) err.message = err.message.replace(/^(\d+)\. kayıt/, (_, n) => __('{0}. satır', [Number(n) + 1]));
+        throw err;
+      }
+    },
+    /** Demonun gece temizliği: bugünden önce yazılmış tanımlar silinir, katalog yerleşik hâline döner. */
+    tanimGeceTemizligi() {
+      const silinen = store.tanimTemizle(anMs(bugun()));
+      if (silinen) { tanimlariYukle(); panoOnbellek.clear(); }
+      return silinen;
+    },
   };
 }

@@ -42,8 +42,16 @@ curl -s http://127.0.0.1:8080/healthz
 | `APP_URL` | HTTPS adres |
 | `YAZMA_ANAHTARLARI` | Kayıt yazacak uygulamaların anahtarları (virgülle): `openssl rand -hex 32` |
 | `SENTETIK` | `false` (örnek veri üretilmez) |
+| `TANIM_ANAHTARLARI` | Tanımlar ekranının yönetici anahtarı: `openssl rand -hex 32` (boşsa ekran salt okunur) |
+| `ORNEK_TANIMLAR` | `false`: kurgusal örnek ekipman, tür ve kişiler yüklenmez; listeler boş başlar |
 
 **Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API).
+
+**İlk iş: tanımlar.** `https://ariza.kurum.local/tanimlar.html` açılır, yönetici anahtarı girilir. Sıra:
+ekipman tipleri (forklift, reach truck… hazır gelir; eksikse eklenir) → ekipmanlar → arıza türleri → kişiler.
+Her listede "Excel'e aktar" boş şablonu verir; doldurulup "Excel'den al" ile toplu yüklenir (önce denetlenir,
+hatalı satır varsa hiçbiri yazılmaz). Kod sonradan değişmez, kayıt silinmez: kullanılmayan pasife alınır.
+Nabız, Emanet ve Nabız Analiz yeni tanımları en geç bir saatte alır (yeniden başlatınca hemen).
 
 ## 4. HTTPS (ters vekil)
 
