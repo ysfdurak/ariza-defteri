@@ -163,3 +163,12 @@ tbody th { font-weight: 600; white-space: nowrap; }
 /* Dil düğmesi (ceviri.js) */
 .dil-dugmesi { font: inherit; font-size: 0.82rem; padding: 0.2rem 0.6rem; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .dil-dugmesi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Veri gelene kadar (main.yukleniyor) listelerin yeri ayrılır: boş kartlar dolunca alttaki her şey ekrandan aşağı itiliyordu
+   (düzen kayması telefonda 0,51, bilgisayarda 0,64; bütçe 0,25). Akışın boyu max-height ile aynı, ötekiler örnek verideki boy. */
+.yukleniyor .kpi-not { min-height: 3em; }
+.yukleniyor .akis { min-height: 640px; }
+.yukleniyor .bulgular { min-height: 290px; }
+.yukleniyor .kimler { min-height: 370px; }
+@media (max-width: 900px) { .yukleniyor .akis { min-height: 420px; } }
+@media (max-width: 520px) { .yukleniyor #k-adet-not { min-height: 4.5em; } .yukleniyor .bulgular { min-height: 320px; } }
