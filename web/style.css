@@ -168,7 +168,7 @@ tbody th { font-weight: 600; white-space: nowrap; }
 
 /* Veri gelene kadar (main.yukleniyor) listelerin yeri ayrılır: boş kartlar dolunca alttaki her şey ekrandan aşağı itiliyordu
    (düzen kayması telefonda 0,51, bilgisayarda 0,64; bütçe 0,25). Akışın boyu max-height ile aynı, ötekiler örnek verideki boy. */
-.yukleniyor .kpi-not { min-height: 3em; }
+.kpi-not { min-height: 2.5em; }
 .yukleniyor #akis { min-height: 300px; }
 .yukleniyor .bulgular { min-height: 290px; }
 .yukleniyor .kimler { min-height: 370px; }
@@ -257,3 +257,4 @@ tbody th { font-weight: 600; white-space: nowrap; }
 @media (max-width: 520px) { .pareto-tablo { font-size: 0.82rem; } .pareto-tablo th { white-space: normal; } .pareto-tablo td, .pareto-tablo th { padding: 5px 4px; } .pareto-tablo td:first-child { overflow-wrap: anywhere; } }
 .bulgu .dugme { white-space: normal; text-align: left; }
 .kim-ust { flex-wrap: wrap; } .kim, .bulgu, .kimler, .bulgular { min-width: 0; } .rozet { max-width: 100%; }
+.secim-ozet { min-height: 1.3em; }
