@@ -71,7 +71,7 @@ with sync_playwright() as p:
     # Çevirmen Türkçe kipte hiçbir şeye dokunmamalı
     sayfa.goto(adres.rstrip("/") + "/?lang=tr")
     sayfa.wait_for_selector("#ekipman tr")
-    assert sayfa.locator("#dil").inner_text() == "English" and "Canlı akış" in sayfa.inner_text("main")
+    assert sayfa.locator("#dil").inner_text() == "English" and "Son kayıtlar" in sayfa.inner_text("main")
     sayfa.close()
     tarayici.close()
     if hatalar:

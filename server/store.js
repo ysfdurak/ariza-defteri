@@ -51,6 +51,21 @@ export function openStore(dosya) {
   const tekrarOku = db.prepare('SELECT istek, yanit, durum FROM tekrar_anahtari WHERE anahtar = ?');
   const tekrarYaz = db.prepare('INSERT INTO tekrar_anahtari (anahtar, istek, yanit, durum, zaman) VALUES (?, ?, ?, ?, ?)');
 
+  /** Kayıt süzgecini SQL koşuluna çevirir (liste ve sayım aynı koşulu kullanır). */
+  function suzgec(f) {
+    const simdi = f.simdi ?? Date.now();
+    const kosul = ['baslangic <= ?'];
+    const deger = [simdi];
+    if (f.bas != null) { kosul.push('baslangic >= ?'); deger.push(f.bas); }
+    if (f.bit != null) { kosul.push('baslangic < ?'); deger.push(f.bit); }
+    if (f.ekipman) { kosul.push('ekipman = ?'); deger.push(f.ekipman); }
+    if (f.tur) { kosul.push('tur = ?'); deger.push(f.tur); }
+    if (f.kaynak) { kosul.push('kaynak = ?'); deger.push(f.kaynak); }
+    if (f.acik) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(simdi); }
+    if (f.bitisSonra != null) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(f.bitisSonra); }
+    return { simdi, kosul: kosul.join(' AND '), deger };
+  }
+
   function islem(fn) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -114,22 +129,32 @@ export function openStore(dosya) {
 
     /**
      * Görünür kayıtlar. Filtreler isteğe bağlı. simdi: görünürlük sınırı (varsayılan şimdi).
-     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, limit?: number, simdi?: number, yeniEnUstte?: boolean }} f
+     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, bitisSonra?: number, limit?: number, simdi?: number, yeniEnUstte?: boolean }} f
      */
     kayitlar(f = {}) {
-      const simdi = f.simdi ?? Date.now();
-      const kosul = ['baslangic <= ?'];
-      const deger = [simdi];
-      if (f.bas != null) { kosul.push('baslangic >= ?'); deger.push(f.bas); }
-      if (f.bit != null) { kosul.push('baslangic < ?'); deger.push(f.bit); }
-      if (f.ekipman) { kosul.push('ekipman = ?'); deger.push(f.ekipman); }
-      if (f.tur) { kosul.push('tur = ?'); deger.push(f.tur); }
-      if (f.kaynak) { kosul.push('kaynak = ?'); deger.push(f.kaynak); }
-      if (f.acik) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(simdi); }
+      const { simdi, kosul, deger } = suzgec(f);
       const sira = f.yeniEnUstte === false ? 'ASC' : 'DESC';
       const limit = Math.min(Math.max(1, f.limit ?? 100_000), 100_000);
-      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosul.join(' AND ')} ORDER BY baslangic ${sira}, id ${sira} LIMIT ${limit}`)
+      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosul} ORDER BY baslangic ${sira}, id ${sira} LIMIT ${limit}`)
         .all(...deger).map((s) => gorunur(s, simdi));
+    },
+
+    /** Aynı süzgeçle (limitsiz) kaç görünür kayıt var. */
+    kayitSayisi(f = {}) {
+      const { kosul, deger } = suzgec(f);
+      return Number(db.prepare(`SELECT COUNT(*) AS n FROM ariza WHERE ${kosul}`).get(...deger).n);
+    },
+
+    /** Üreticinin biten planlı bakımları: "ekipman|gün" → bitiş (ms). */
+    bakimBitisleri(bas, simdi) {
+      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
+        .all(bas, simdi).map((r) => [`${r.ekipman}|${r.gun}`, r.bitis]));
+    },
+
+    /** Ekipman → son biten GERÇEK planlı bakımın bitişi (ms), ne kadar eski olursa olsun. */
+    gercekBakimlar(simdi) {
+      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND bitis <= ? GROUP BY ekipman")
+        .all(simdi).map((r) => [r.ekipman, r.bitis]));
     },
 
     kayitBul(id, simdi = Date.now()) {

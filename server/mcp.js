@@ -17,7 +17,8 @@ export const MCP_ARAC_ADLARI = ['durum', 'ana_veriler', 'arizalari_listele', 'ek
 const TALIMAT = `Arıza Defteri, Yıldız Ev & Yaşam deposundaki ekipmanın (forklift, reach truck, konveyör, sorter, streç makinesi) arıza ve planlı bakım kayıtlarıdır.
 Veri SENTETİKTİR: hikâyeli desenlerle her gün üretilir. Cevaplarda bunu belirt.
 Kodlar: ekipman FL-01, RT-03, SR-01…; arıza türü FL-HID, SR-OKU…; kişi K-MKAYA… Adlar için ana_veriler.
-Göstergeler: MTTR (ortalama onarım, dk), MTBF (arızalar arası ortalama, saat), kullanılabilirlik (0-1). Planlı bakım arıza sayılmaz.
+Göstergeler: MTTR (ortalama onarım, dk), MTBF (arızalar arası ortalama, saat), kullanılabilirlik (0-1). Planlı bakım arıza sayılmaz. Süren arıza şu ana kadar duruş sayılır, MTTR'ye girmez.
+arizalari_listele yanıtında devamiVar=true ise liste kesilmiştir; sayı için toplam alanını kullan. kim_cozuyor'da veriAz=true ise payı risk diye yorumlama.
 "Neden" sorularında önce bulgular ve pareto araçlarına bak; kim_cozuyor tek kişiye bağımlılığı gösterir.`;
 
 export function createMcpHandler({ servis, log = () => {} }) {
@@ -25,10 +26,10 @@ export function createMcpHandler({ servis, log = () => {} }) {
     ['durum', 'Verinin durumu: son üretim, kayıt sayısı, bugünün tarihi.', {}, () => servis.durum()],
     ['ana_veriler', 'Ekipman, arıza türü, kişi ve kayıp sınıfı listeleri (kodlar ve adlar).', {}, () => servis.anaVeriler()],
     ['arizalari_listele', 'Arıza ve bakım kayıtlarını listeler (yeniden eskiye). Filtreler isteğe bağlı.', {
-      gun: gun(7),
+      gun: gun('7 (acik=true ise sınırsız)'),
       ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. RT-03.'),
       tur: z.string().max(10).optional().describe('Arıza türü kodu, ör. RT-HID.'),
-      acik: z.boolean().optional().describe('Yalnız şu an açık (onarımı süren) arızalar.'),
+      acik: z.boolean().optional().describe('Yalnız şu an açık (süren) arıza ve bakımlar; gun verilmezse bütün açıklar.'),
       limit: z.number().int().min(1).max(200).optional().describe('En fazla kaç kayıt. Varsayılan 50.'),
     }, (a) => servis.arizalar({ gun: a.gun, ekipman: a.ekipman, tur: a.tur, acik: a.acik, limit: a.limit ?? 50 })],
     ['ekipman_ozeti', 'Her ekipman için arıza sayısı, toplam duruş, MTTR, MTBF, kullanılabilirlik, en sık arıza ve bakım durumu.', { gun: gun(30) },
@@ -36,7 +37,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
     ['ekipman_detayi', 'Tek ekipmanın özeti, arıza Pareto\'su ve son kayıtları.', {
       kod: z.string().max(10).describe('Ekipman kodu, ör. RT-03.'), gun: gun(30),
     }, (a) => servis.ekipmanDetayi(a.kod, { gun: a.gun })],
-    ['pareto', 'Arıza türleri duruş süresine göre (büyükten küçüğe, kümülatif pay) ve 6 büyük kayba göre dağılım.', {
+    ['pareto', 'Arıza türleri kayıp süresine göre (büyükten küçüğe, kümülatif pay; durus=false satır ekipman duruşuna girmez) ve 6 büyük kayba göre dağılım.', {
       gun: gun(30),
       tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional().describe('Yalnız bu ekipman tipi.'),
       ekipman: z.string().max(10).optional().describe('Yalnız bu ekipman.'),

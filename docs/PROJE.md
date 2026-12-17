@@ -73,8 +73,8 @@ API'ye 25 Kasım 10:20'de sorulur:
 | --- | --- | --- |
 | `src/cekirdek/katalog.js` | 18 ekipman, 24 arıza türü, 23 kişi. `oran` vardiya başı olasılık, `mttr` medyan onarım süresi, `operator: true` basit duruşu operatörün kendisinin giderdiğini belirtir. | Kod silinmez, yeni kod eklenir (eski kayıtlar bağlı). |
 | `src/cekirdek/rastgele.js` | FNV-1a özet + mulberry32 üreteci. Poisson, normal ve ağırlıklı seçim. | Kriptografik değil, yalnız simülasyon için. |
-| `src/cekirdek/uretici.js` | `gunuUret(gun)` bir günün kayıtlarını, `vardiyaUretimi` vardiya üretimini üretir. `bakimDurumu`, `izinde`, `carpanlar`, `asinmaCarpani` hepsi tarihten hesaplanır. | Döngü sırası sabit (vardiya → ekipman → tür). Sıra değişirse aynı tohum farklı veri üretir. |
-| `src/cekirdek/analiz.js` | `ekipmanOzeti` (MTTR, MTBF, kullanılabilirlik), `pareto`, `kayipDagilimi`, `cozenDagilimi`, `bulgular` | Planlı bakım duruş sayılmaz ve çalışma süresinden düşülür. MTBF/MTTR yalnız arızadan; duruş = arıza, ayar, küçük duruş, başlangıç (docs/KIYAS.md). |
+| `src/cekirdek/uretici.js` | `gunuUret(gun)` bir günün kayıtlarını, `vardiyaUretimi` vardiya üretimini üretir. `bakimDurumu`, `izinde`, `carpanlar`, `asinmaCarpani` hepsi tarihten hesaplanır. `bakimGorunumu` API'nin gösterdiği durumdur: saate bakar, bitmeyen bakımı yapılmış saymaz. | Döngü sırası sabit (vardiya → ekipman → tür). Sıra değişirse aynı tohum farklı veri üretir. |
+| `src/cekirdek/analiz.js` | `ekipmanOzeti` (MTTR, MTBF, kullanılabilirlik), `pareto`, `kayipDagilimi`, `cozenDagilimi`, `bulgular` | Planlı bakım duruş sayılmaz ve çalışma süresinden düşülür. MTBF/MTTR yalnız arızadan; duruş = arıza, ayar, küçük duruş, başlangıç (docs/KIYAS.md). Dakikalar tek yerden dağıtılır (`kayipDakikalari`): süren arıza şu ana kadar, çakışan kayıt bir kez, döneme düşen kısım; tablo, Pareto ve kartlar bu yüzden tutar. Planlı süre `/v1/uretim` ile aynıdır. |
 | `server/store.js` | SQLite. `gunuYaz` önce o günün sentetiklerini siler, sonra yazar (çift kayıt olmaz). `kayitlar` görünürlük kuralını uygular. | Bütün SQL parametreli. |
 | `server/servis.js` | Web ve MCP'nin çağırdığı kurallar: girdi denetimi, dönem, pano önbelleği (dakikada bir), gerçek kayıt bildir ve kapat. | Kişi kodu, ekipman kodu ve tür-ekipman uyumu burada denetlenir. |
 | `server/app.js` | Yollar, güvenlik başlıkları, CSP, hız sınırı, Origin ve Sec-Fetch-Site denetimi, gövde sınırı, anahtar karşılaştırması (sabit sürede). | Kural içermez. |
@@ -146,6 +146,8 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 | --- | --- |
 | `uretici.test.js` | Aynı gün aynı çıktı. Kayıtlar tutarlı. RT-03 cuma payı %40'ın üstünde. Sorter'da Murat'ın payı %70'in üstünde, izindeyken ortalama onarım 1,4 katından uzun. Geciken bakımda arıza 1,4 katından sık. Otonom bakımdan sonra forklift arızası azalıyor. |
 | `analiz.test.js` | MTTR, MTBF ve kullanılabilirlik elle hesaplananla aynı. Pareto sırası ve kümülatif doğru. Üç farklı 180 günlük dönemde bulgular **yalnız** RT-03 cuma ve sorter/Murat. |
+| `gosterge.test.js` | Sabit saatte: süren arıza, gece yarısını aşan arıza, çakışan kayıt, süren bakım, planlı sürenin `/v1/uretim` ile eşitliği, Pareto = tablo, kesilen liste, süzgeçler. |
+| `ekran/` | Sabit saatli sunucu (12.12.2026 00:30, RT-03 arızalı) üzerinde ekran testleri: aynı sayı her yerde aynı mı, TR/EN, telefon düzeni, CSV. Araç: ysfdurak.com/sablonlar/ekran-testleri. |
 | `store.test.js` | Yeniden yazmada çift kayıt yok. Gelecek kayıt görünmüyor, açık arızanın sonucu gizli. Zamanlayıcı ikinci çalıştırmada bir şey yapmıyor, eski kayıt özetleniyor. |
 | `api.test.js` | Güvenlik başlıkları, 400/404, gelecek kaydın 404 dönmesi, yazmada 401/403/413/409, hız sınırında 429, MCP anahtarsız 401, araçların salt okuma olması. |
 | `gercek-ip.test.js` | Sahte `X-Forwarded-For` / `CF-Connecting-IP` ile hız sınırı atlatılamıyor. |
@@ -249,7 +251,7 @@ yoksa varsayılan Türkçe, böylece makine okuyucuları değişmeyen bir sözle
 5. **"Cuma deseni"ni nasıl buldun, neden basit eşik değil?** Her ekipman-tür çifti için o günün payı, deponun genel gün dağılımıyla binom testinden geçiyor ve çoklu karşılaştırma için düzeltiliyor. Basit eşik 90 günde 4 yanlış alarm verdi, test yalnız gerçeğini buluyor.
 6. **Tek kişiye bağımlılığı nasıl ölçüyorsun?** Ekipman tipi başına teknisyenlerin onarım payı. Operatörün kendi giderdiği basit duruşlar hariç. %70'in üstü yüksek risk.
 7. **Güvenlik?** Okuma açık ama hız sınırlı. Yazma ve MCP için ayrı anahtarlar var, bellekte yalnız özetleri tutuluyor ve sabit sürede karşılaştırılıyor. Origin ve Sec-Fetch-Site denetimi, gövde sınırı, parametreli SQL, CSP `default-src 'self'`, konteyner salt okunur ve yetkisiz.
-8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır.
+8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır. Üretim verisi olmadığından planlı süre varsayımdır (vardiya başına 8 saat) ve ekranda öyle yazar; bakım takvimi ilk gerçek bakım kaydından başlar.
 9. **Neden yapay zekâ yok?** Kurallar açıklanabilir ve maliyeti sıfır. MCP ile Claude'a soru sorulabiliyor, yani yapay zekâ dışarıdan, veriye erişerek kullanılıyor.
 10. **En zor kısım?** Bakım gecikmesini tarihten hesaplamak. Döngü planı, gecikme ve "bugün bakım günü mü" bilgisi bir önceki günün durumuna bakmadan bulunmalıydı.
 
@@ -287,6 +289,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-17 | Çok gözlü tarama: süren arıza duruşa girer; planlı süre `/v1/uretim` ile aynı ve şu ana kadar; gün dönümünü aşan ve çakışan duruş; kesilen liste `toplam`/`devamiVar`; `ozet?tip=`; telefonda ekipman kartları; ekran testleri |
 | 2026-12-02 | 0.3.0 · Excel'e aktarma, yedek, sürüm geçişi testi, /healthz sürüm; Intl bellek birikmesi düzeltildi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7b): canlı akışta gün etiketi; kontrast; odaklanabilir akış ve tablo |
 | 26.11.2026 | surum 6: gerçek sıklık. Veri sahadakinin 10-20 katıydı (`yogunluk: 3` + yüksek oranlar); tür başına gerekçeli yıllık sıklık, `yogunluk` 1, RT-03 deseni ayda 1-2. Geçmiş 3 yıl (`GECMIS_GUN=1095`), ekipman devreye girmeden veri yok; bulgular ve çözenler 180 gün. Desen testleri 15 kat yoğun senaryoyla, gerçekçilik ayrı testle. 24 test. |

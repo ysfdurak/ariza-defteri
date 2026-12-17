@@ -16,7 +16,7 @@
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KISILER, PLANLI_BAKIM, TIPLER, VARDIYALAR, planliKod } from './katalog.js';
 import { ozet32, uretec } from './rastgele.js';
-import { anMs, ay, gunEkle, gunFarki, haftaGunu } from './zaman.js';
+import { anMs, ay, gunEkle, gunFarki, haftaGunu, istanbulGunu } from './zaman.js';
 import varsayilanSenaryo from './senaryo.json' with { type: 'json' };
 
 export { varsayilanSenaryo };
@@ -108,6 +108,61 @@ export function bakimDurumu(ekipman, gun, senaryo = varsayilanSenaryo) {
     // Sayaç: bakımdan beri çalışılan saat (günün sonuna kadar) ve bir periyodun ortalama çalışma saati
     bakimdanBeriSaat: sonBakim ? Math.round(bakimdanBeriKullanimDk(ekipman, sonBakim, gun, 2, senaryo) / 60) : null,
     periyotSaat: Math.round((periyot * nominal) / 60),
+  };
+}
+
+/** Ekipmanın [bas, bit) aralığında çalıştığı süre (dk): her vardiyanın kullanımı, aralıkla kesişen kısmı oranında. */
+export function calisilanDk(ekipman, bas, bit, senaryo = varsayilanSenaryo, kullanim = kullanimDk) {
+  let t = 0;
+  for (let gun = istanbulGunu(bas); anMs(gun) < bit; gun = gunEkle(gun, 1)) {
+    for (const v of VARDIYALAR) {
+      const ortak = Math.min(bit, anMs(gun, v.bitSaat)) - Math.max(bas, anMs(gun, v.basSaat));
+      if (ortak > 0) t += (kullanim(ekipman, gun, v.no, senaryo) * ortak) / (VARDIYA_DK * 60_000);
+    }
+  }
+  return t;
+}
+
+/** Üretim kaydı olmayan kurulumda planlı süre varsayımı: ekipmanın çalıştığı her vardiya tam dolu (8 saat). */
+export const tamVardiyaDk = (ekipman, gun, vardiya) => (TIPLER[ekipman.tip].vardiyalar.includes(vardiya) ? VARDIYA_DK : 0);
+
+/**
+ * Ekipmanın ŞU ANKİ bakım durumu (API'nin gösterdiği). bakimDurumu güne bakar ve bakım gününü baştan "yapıldı" sayar
+ * (üretici böyle kullanır); burada saat de bilinir: bakım bitmeden sonBakim değişmez, sayaç bakımın bitişinden şimdiye
+ * kadar çalışılan süredir (geçen süreyi aşamaz). Son biten bakım gerçek kayıtsa (kaynak=gercek) son bakım odur ve
+ * sonraki plan ondan bir periyot sonradır. Bakım sürerken gecikme bildirilmez.
+ * @param {object} [o]
+ * @param {(kod: string, gun: string) => number|null} [o.bitis] üreticinin o günkü bakımının bitişi (ms); bitmediyse null
+ * @param {number|null} [o.gercekBitis] son biten gerçek planlı bakımın bitişi (ms)
+ * @param {boolean} [o.suruyor] ekipman şu an planlı bakımda
+ * @param {boolean} [o.ornekVeri] false: üretici kapalı (kurum); demonun bakım takvimi ve kullanımı karışmaz
+ */
+export function bakimGorunumu(ekipman, simdi, { bitis = (kod, gun) => anMs(gun, 12), gercekBitis = null, suruyor = false, ornekVeri = true } = {}, senaryo = varsayilanSenaryo) {
+  const bugun = istanbulGunu(simdi);
+  const tip = TIPLER[ekipman.tip];
+  let b, son = null;
+  if (ornekVeri) {
+    b = bakimDurumu(ekipman, bugun, senaryo);
+    if (b.bugunBakim) {
+      const biten = bitis(ekipman.kod, bugun);
+      if (biten == null || biten > simdi) b = { ...bakimDurumu(ekipman, gunEkle(bugun, -1), senaryo), bugunBakim: true };
+    }
+    if (b.sonBakim) son = bitis(ekipman.kod, b.sonBakim) ?? anMs(b.sonBakim, 12);
+  } else {
+    b = { periyotGun: tip.bakimGun, sonBakim: null, sonrakiPlan: null, bugunBakim: false, periyotSaat: (tip.bakimGun * tip.vardiyalar.length * VARDIYA_DK) / 60 };
+  }
+  if (gercekBitis != null && (son == null || gercekBitis > son)) {
+    son = gercekBitis;
+    const gun = istanbulGunu(son);
+    b = { ...b, sonBakim: gun, sonrakiPlan: gunEkle(gun, tip.bakimGun), bugunBakim: gun === bugun };
+  }
+  const gecikmeGun = suruyor || !b.sonrakiPlan ? 0 : Math.max(0, gunFarki(b.sonrakiPlan, bugun));
+  return {
+    ...b,
+    gecikmede: gecikmeGun > 0,
+    gecikmeGun,
+    bakimdanBeriGun: b.sonBakim ? gunFarki(b.sonBakim, bugun) : null,
+    bakimdanBeriSaat: son == null ? null : Math.floor(calisilanDk(ekipman, son, simdi, senaryo, ornekVeri ? kullanimDk : tamVardiyaDk) / 60),
   };
 }
 

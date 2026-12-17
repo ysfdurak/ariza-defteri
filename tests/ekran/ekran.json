@@ -1,0 +1,279 @@
+{
+ "ortak_oturum": true,
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "?lang=en"
+ },
+ "dil_dugmesi": "#dil",
+ "gorunum": [
+  390,
+  844
+ ],
+ "bekle_ms": 900,
+ "dil_yoksay": [
+  "\\b\\d{2}\\.\\d{2}\\b",
+  "6 büyük",
+  "Shield 1\\.0\\.0",
+  "\\d+(/| of )\\d+(?= (tanesi|\"))"
+ ],
+ "hazirla": [
+  {
+   "bekle": 800
+  },
+  {
+   "js": "() => { if (document.querySelectorAll('#ekipman tr').length !== 18) throw new Error('pano dolmadı') }"
+  }
+ ],
+ "esit": [
+  {
+   "ad": "P1: süren arıza bugünün duruşunda ve akışta süresiyle görünür",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { const e = (await al('/v1/ozet?gun=1')).ekipmanlar.find(x => x.kod === 'RT-03'); return e.durusDk === 30 && e.kullanilabilirlik < 1 && /Açık · 1 sa 37 dk/.test(document.getElementById('akis').innerText); })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P2: planlı süre özet = üretim (süren vardiyanın en çok 30 dakikası fark eder)",
+   "tolerans": 0.6,
+   "kaynaklar": [
+    {
+     "ad": "özet",
+     "js": "async () => { const e = (await (await fetch('/v1/ozet?gun=30')).json()).ekipmanlar.find(x => x.kod === 'RT-03'); return (e.mtbfSaat * e.arizaSayisi * 60 + (e.planliSuredeDurusDk ?? e.durusDk)) / 60; }"
+    },
+    {
+     "ad": "üretim",
+     "js": "async () => (await (await fetch('/v1/uretim?gun=30&ekipman=RT-03')).json()).satirlar.reduce((t, r) => t + r.planli_dk, 0) / 60"
+    }
+   ]
+  },
+  {
+   "ad": "P3: açık arıza sayısı: kart = API'nin bugünkü özeti = açık kayıt listesi",
+   "kaynaklar": [
+    {
+     "ad": "kart",
+     "js": "() => Number(document.getElementById('k-acik').innerText)"
+    },
+    {
+     "ad": "özet, 1 gün",
+     "js": "async () => (await (await fetch('/v1/ozet?gun=1')).json()).ekipmanlar.reduce((t, e) => t + e.acik, 0)"
+    },
+    {
+     "ad": "liste",
+     "js": "async () => (await (await fetch('/v1/arizalar?acik=1')).json()).kayitlar.filter(k => k.kayip.kod !== 'planli').length"
+    }
+   ]
+  },
+  {
+   "ad": "P4: kesilen kayıt listesi toplamı ve devamı olduğunu söyler",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { const a = await al('/v1/arizalar?gun=180'), h = await al('/v1/arizalar?gun=180&limit=2000'); return a.kayitlar.length < h.kayitlar.length && a.toplam === h.kayitlar.length && a.devamiVar === true; })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P5: son 7 günün arıza sayısı: kart = kayıtlardan sayım",
+   "kaynaklar": [
+    {
+     "ad": "kart",
+     "desen": "son 7 günde (\\d+) arıza"
+    },
+    {
+     "ad": "kayıtlar",
+     "js": "async () => { const p = await (await fetch('/v1/pano')).json(); const s = Date.parse(p.simdi) - 7 * 864e5; return (await (await fetch('/v1/arizalar?gun=8&limit=2000')).json()).kayitlar.filter(k => k.kayip.kod === 'ariza' && Date.parse(k.baslangic) >= s).length; }"
+    }
+   ]
+  },
+  {
+   "ad": "P6: Pareto'nun duruş satırları = ekipman tablosunun duruş toplamı (API)",
+   "kaynaklar": [
+    {
+     "ad": "Pareto",
+     "js": "async () => (await (await fetch('/v1/ozet?gun=180')).json()).pareto.filter(s => s.durus !== false).reduce((t, s) => t + s.durusDk, 0)"
+    },
+    {
+     "ad": "tablo",
+     "js": "async () => (await (await fetch('/v1/ozet?gun=180')).json()).ekipmanlar.reduce((t, e) => t + e.durusDk, 0)"
+    }
+   ]
+  },
+  {
+   "ad": "P11: tip süzgeci uygulanır, tanınmayan değer 400 verir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { const s = await al('/v1/ozet?tip=sorter'); return s.ekipmanlar.length === 1 && (await fetch('/v1/ozet?tip=YOK')).status === 400; })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P13: kim çözüyor satırında onarım adedi yazar",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return ([...document.querySelectorAll('#kimler li')].every(x => /\\d+ onarım/.test(x.innerText))) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P14: telefonda ekipmanın bakımı ve MTTR'si ekranda",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return ([...document.querySelectorAll('#ekipman tr')].every(r => [...r.children].every(h => { const k = h.getBoundingClientRect(); return k.right <= innerWidth && k.width > 0; })) && /gecikmede|Sonraki/.test(satir('ST-02').lastElementChild.innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P18: duruşu olan ekipman %100,0 görünmez",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return ([...document.querySelectorAll('#ekipman tr')].every(r => { return !/%100,0/.test(r.children[5].innerText) || r.children[2].innerText.trim() === '0 dk'; })) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "P19: ekranda ISO tarih (2026-12-15) yok",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (!/\\d{4}-\\d{2}-\\d{2}/.test(document.querySelector('main').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Telefonda Pareto'nun arıza adları kesilmez",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return ([...document.querySelectorAll('.pareto-ad')].every(x => x.scrollWidth <= x.clientWidth + 1)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "6 büyük kayıp payları toplamı %100",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return ([...document.querySelectorAll('#kayiplar .kayip')].reduce((t, x) => t + Number((/%(\\d+)/.exec(x.innerText) || [0, 0])[1]), 0) === 100) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Bulgu cümleleri istek dilinde (aynı dakikada İngilizce istekten sonra)",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const al = async (y) => (await fetch(y)).json(); const satir = (k) => [...document.querySelectorAll('#ekipman tr')].find(r => r.innerText.includes(k)); return (await (async () => { await fetch('/v1/pano', {headers: {'X-Dil': 'en'}}); return !/ overdue| failures /.test((await al('/v1/pano')).bulgular180.map(b => b.metin).join(' ')); })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  }
+ ],
+ "dil": [
+  {
+   "ad": "pano",
+   "adimlar": [
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  }
+ ],
+ "duzen": [
+  {
+   "ad": "pano",
+   "adimlar": [
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  }
+ ],
+ "dosya": [
+  {
+   "ad": "Dönem özeti CSV",
+   "sayfa": "",
+   "indir": "a[href^='/v1/disa/ozet.csv?']"
+  }
+ ],
+ "rastgele": [
+  {
+   "ad": "Rastgele dönem ve süzgeç",
+   "adet": 25,
+   "eylemler": [
+    {
+     "ad": "özet iste",
+     "agirlik": 1,
+     "js": "async () => { const g = [1, 2, 7, 30, 90, 180][window.__r(6)], t = ['', 'forklift', 'reach_truck', 'konveyor', 'sorter', 'strec'][window.__r(6)]; window.__s = { g, t, o: await (await fetch(`/v1/ozet?gun=${g}` + (t && `&tip=${t}`))).json() }; }"
+    }
+   ],
+   "kurallar": [
+    {
+     "ad": "Pareto duruşu = tablo duruşu",
+     "js": "() => { if (!window.__s) return true; const { o, g, t } = window.__s; const a = o.pareto.filter(s => s.durus !== false).reduce((x, s) => x + s.durusDk, 0), b = o.ekipmanlar.reduce((x, e) => x + e.durusDk, 0); return a === b || `${g} gün ${t}: ${a} / ${b}`; }"
+    },
+    {
+     "ad": "süzülen tip dışında ekipman yok",
+     "js": "() => !window.__s || !window.__s.t || window.__s.o.ekipmanlar.every(e => e.tip === window.__s.t) || 'başka tip var'"
+    },
+    {
+     "ad": "açık arızası olan ekipmanın duruşu ve kaybı var",
+     "js": "() => !window.__s || window.__s.o.ekipmanlar.every(e => !e.acik || (e.durusDk > 0 && e.kullanilabilirlik < 1)) || 'açık ama duruş 0'"
+    },
+    {
+     "ad": "duruş dönemin süresini aşmaz",
+     "js": "() => !window.__s || window.__s.o.ekipmanlar.every(e => e.durusDk <= window.__s.g * 1440) || 'duruş dönemden uzun'"
+    }
+   ]
+  }
+ ],
+ "yok": {
+  "gecersiz": "Panoda giriş alanı yok; API'nin hatalı değerleri tests/gosterge.test.js ve tests/api.test.js'te",
+  "taslak": "Panoda yazı alanı yok",
+  "bos": "Panoda form yok"
+ }
+}

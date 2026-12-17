@@ -58,15 +58,12 @@ h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
 .guncel { color: var(--soluk); font-size: 0.82rem; }
 
 .rozet { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; background: var(--bar); color: var(--yazi); }
-.canli { background: var(--vurgu-acik); color: var(--vurgu); }
-.nokta { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: nabiz 2s ease-in-out infinite; }
-@keyframes nabiz { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .nokta { animation: none; } }
+.ornek { background: var(--vurgu-acik); color: var(--vurgu); }
 .risk-yuksek { background: var(--kotu-acik); color: var(--kotu); }
 .risk-orta { background: var(--uyari-acik); color: var(--uyari); }
 .risk-dusuk { background: var(--bar); color: var(--yazi); } /* denetim 2026-12-02: soluk yazı 3,89 */
 
-main { padding-top: 20px; padding-bottom: 8px; }
+main.sarmal { padding-top: 20px; padding-bottom: 8px; }
 .hata { background: var(--kotu-acik); color: var(--kotu); padding: 10px 14px; border-radius: 8px; }
 
 .kpiler { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
@@ -102,6 +99,7 @@ h2 { margin: 0; font-size: 1.05rem; }
 .bos { color: var(--soluk); font-size: 0.9rem; }
 
 .kim-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kim-adet { margin-left: auto; color: var(--soluk); font-size: 0.78rem; }
 .kim-satir { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin-top: 4px; }
 .kim-ad { font-size: 0.86rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kim-not { color: var(--soluk); font-size: 0.78rem; min-height: 1.2em; }
@@ -129,15 +127,34 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .sag { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kucuk { font-size: 0.82rem; color: var(--soluk); }
 
+.acik-sayi { color: var(--vurgu); font-weight: 600; }
+#gizlilik-baglanti::before { content: "· "; }
+
 .alt-bilgi { color: var(--soluk); font-size: 0.84rem; padding-top: 4px; padding-bottom: 32px; }
 .alt-bilgi p { margin: 6px 0; max-width: 820px; }
 
 @media (max-width: 900px) {
   .kpiler { grid-template-columns: repeat(2, 1fr); }
   .izgara { grid-template-columns: 1fr; }
-  .pareto-satir { grid-template-columns: 1fr 90px 44px; }
+  .pareto-satir { grid-template-columns: 1fr auto 44px; }
   .pareto-satir .bar { grid-column: 1 / -1; grid-row: 2; }
   .ust-sag { align-items: flex-start; }
+}
+
+/* Telefon: sekiz sütunlu tablo yana kaydırılınca bakım ve MTTR ekran dışında kalıyordu. Satır karta döner; sütun adı
+   hücrenin data-ad özniteliğinden gelir. Bakım adın hemen altındadır. Rol öznitelikleri tabloyu ekran okuyucuda korur. */
+@media (max-width: 760px) {
+  .tablo-kap { overflow-x: visible; }
+  table, tbody { display: block; }
+  thead { display: none; }
+  tbody tr { display: grid; grid-template-columns: 0.9fr 1fr 1.2fr; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--cizgi); }
+  .tablo-kap tbody th, .tablo-kap tbody td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  tbody th { grid-column: 1 / -1; order: -2; }
+  tbody td.bakim { grid-column: 1 / -1; order: -1; }
+  tbody td::before { content: attr(data-ad); display: block; color: var(--soluk); font-size: 0.76rem; font-weight: 400; }
+  tbody .ekipman-ad { display: inline; margin-left: 8px; }
+  .pareto-ad { white-space: normal; }
+  .pareto-ad code { display: none; }
 }
 
 /* hidden özniteliği bileşen display kuralına ezilmesin (hata defteri: "CSS display, hidden özniteliğini ezdi") */

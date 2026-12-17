@@ -7,20 +7,84 @@
 // IEC 60050-192 de MTBF/MTTR'yi arıza üzerinden tanımlar). Küçük duruş, ayar ve başlangıç kayıpları
 // duruştur (kullanılabilirliği düşürür, MTBF'nin payını azaltır) ama arıza sayısına girmez; hız ve kalite kayıpları
 // duruş da değildir (OEE'nin performans ve kalite oranındadır). Planlı bakım planlı süreden düşülür.
+// Planlı çalışma süresi /v1/uretim'in planli_dk'sıdır (vardiyadaki kullanım) ve simdi'de biter; süren arıza simdi'ye
+// kadar duruş sayılır, MTTR'ye girmez. Önceden vardiya × 8 saat alınıyor, süren arıza hiç sayılmıyordu (Aralık 2026).
 // Önceden kayıp türü ayrılmıyordu: 90 günlük veride 19 arızaya 41 küçük duruş eklenince MTBF üçte birine iniyordu
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, turBul } from './katalog.js';
-import { bakimDurumu } from './uretici.js';
-import { haftaGunu, isoTr } from './zaman.js';
+import { bakimGorunumu, kullanimDk } from './uretici.js';
+import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
-const VARDIYA_SAAT = 8;
 const yuvarla = (x, b = 1) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** b) / 10 ** b);
 const kapali = (k) => k.bitis != null;
 const kayipMi = (k) => k.kayip !== 'planli';
 
-/** Ekipmanın bir dönemdeki planlı çalışma süresi (saat): çalıştığı vardiya sayısı × 8 saat × gün. */
-export const calismaSaati = (ekipman, gunSayisi) => TIPLER[ekipman.tip].vardiyalar.length * VARDIYA_SAAT * gunSayisi;
+/** Oran üç haneye yuvarlanır; kayıp varken 1 (%100,0) yazılmaz: 15 dk duran ekipman "hiç durmadı" görünüyordu. */
+export const oranYuvarla = (x, kayipVar) => (x == null ? null : Math.min(kayipVar ? 0.999 : 1, yuvarla(x, 3)));
+
+/** Kayıt [bas, ...) dönemine değiyor mu: içinde başlamış, önceden başlayıp dönemde bitmiş ya da hâlâ süren. */
+export const donemeDeger = (k, bas) => k.baslangic >= bas || !kapali(k) || k.bitis > bas;
+
+/**
+ * Her kaydın döneme düşen dakikası: [bas, simdi] ile kesişen kısım. Süren kayıt simdi'ye kadar sayılır. Aynı ekipmanda
+ * çakışan duruşlar bir kez sayılır: ortak dakika önce başlayana yazılır. Ekipman tablosu, Pareto, kayıp dağılımı ve
+ * 24 saatlik kart aynı dağıtımı kullanır; bu yüzden toplamları birbirini tutar.
+ * Hız ve kalite kayıpları duruş değildir: süreleri kesişir ama duruşla çakışması düşülmez.
+ * @returns {Map<object, { dk: number, bas: number, bit: number, durus: boolean }>} planlı bakım girmez
+ */
+export function kayipDakikalari(kayitlar, { bas = -Infinity, simdi }) {
+  const sonuc = new Map();
+  const doluluk = new Map(); // ekipman → şimdiye kadar sayılan duruşun bitişi
+  const sirali = kayitlar.filter(kayipMi).sort((a, b) => a.baslangic - b.baslangic || String(a.id).localeCompare(String(b.id)));
+  for (const k of sirali) {
+    const durus = DURUS_KAYIPLARI.has(k.kayip);
+    const b = Math.max(k.baslangic, bas, durus ? doluluk.get(k.ekipman) ?? -Infinity : -Infinity);
+    const s = Math.min(k.bitis ?? simdi, simdi);
+    const tam = kapali(k) && b === k.baslangic && s === k.bitis;
+    sonuc.set(k, { dk: tam ? k.sure_dk : Math.max(0, Math.round((s - b) / 60_000)), bas: b, bit: s, durus });
+    if (durus && s > b) doluluk.set(k.ekipman, s);
+  }
+  return sonuc;
+}
+
+/**
+ * Ekipmanın dönemdeki planlı süresi ve bu sürenin duruşta geçen kısmı (dk). Planlı süre /v1/uretim'deki planli_dk ile
+ * aynıdır: ekipmanın vardiyada kullanıldığı süre, planlı bakım düşülmüş. Süren vardiya yalnız geçen kısmı kadar sayılır.
+ * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
+ */
+function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar) {
+  const ilk = anMs(gunEkle(bugun, -(gunSayisi - 1)));
+  const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no));
+  const sinir = (i, v) => [ilk + i * GUN_MS + v.basSaat * 3600e3, ilk + i * GUN_MS + v.bitSaat * 3600e3];
+  const bakimDk = new Map();
+  for (const k of bakimlar) {
+    const a = `${k.gun}|${k.vardiya}`;
+    bakimDk.set(a, (bakimDk.get(a) || 0) + (kapali(k) ? k.sure_dk : (simdi - k.baslangic) / 60_000));
+  }
+  const durusDk = new Map();
+  for (const d of duruslar) {
+    for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS)); ilk + i * GUN_MS < d.bit; i++) {
+      for (const v of vardiyalar) {
+        const [vb, vs] = sinir(i, v);
+        const ortak = Math.min(vs, d.bit) - Math.max(vb, d.bas);
+        if (ortak > 0) durusDk.set(`${i}|${v.no}`, (durusDk.get(`${i}|${v.no}`) || 0) + ortak / 60_000);
+      }
+    }
+  }
+  let planliDk = 0, durus = 0;
+  for (let i = 0; i < gunSayisi; i++) {
+    const gun = istanbulGunu(ilk + i * GUN_MS);
+    for (const v of vardiyalar) {
+      const [vb, vs] = sinir(i, v);
+      if (vb >= simdi) continue;
+      const net = Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - (bakimDk.get(`${gun}|${v.no}`) || 0));
+      planliDk += net;
+      durus += Math.min(net, durusDk.get(`${i}|${v.no}`) || 0);
+    }
+  }
+  return { planliDk, durus };
+}
 
 /** Bir kaydın dışarıya verilen biçimi: kodların yanında adlar, saatler okunur biçimde. */
 export function kayitGorunumu(k) {
@@ -44,45 +108,63 @@ export function kayitGorunumu(k) {
   };
 }
 
-/** Ekipman başına özet (dönem: gunSayisi gün). bugun: bakım durumunun hesaplanacağı gün. */
-export function ekipmanOzeti(kayitlar, gunSayisi, bugun) {
+/**
+ * Ekipman başına özet (dönem: bugün dahil gunSayisi gün, simdi'ye kadar). kayitlar dönemden önce başlayıp dönemde süren
+ * kayıtları da içermelidir (duruşları kesişen dakika kadar sayılır, arıza sayısına girmezler).
+ * @param {object} [o]
+ * @param {number} [o.simdi] varsayılan: bugünün sonu
+ * @param {(e: object, gun: string, vardiya: number) => number} [o.planli] vardiyanın planlı dakikası
+ * @param {'uretim'|'varsayim'} [o.planliKaynak] planlı sürenin dayanağı (yanıta yazılır)
+ * @param {(e: object) => object} [o.bakim] ekipmanın bakım durumu
+ */
+export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1) } = {}) {
+  const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
+  const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
   return EKIPMANLAR.map((e) => {
-    const kendi = kayitlar.filter((k) => k.ekipman === e.kod);
+    const hepsi = kayitlar.filter((k) => k.ekipman === e.kod);
+    const kendi = hepsi.filter((k) => k.baslangic >= bas);
     const arizalar = kendi.filter((k) => k.kayip === 'ariza');
     const bitenAriza = arizalar.filter(kapali);
-    const durusDk = kendi.filter((k) => DURUS_KAYIPLARI.has(k.kayip) && kapali(k)).reduce((t, k) => t + k.sure_dk, 0);
+    const duruslar = hepsi.map((k) => dakikalar.get(k)).filter((d) => d?.durus && d.bit > d.bas);
+    const durusDk = duruslar.reduce((t, d) => t + d.dk, 0);
     const arizaDk = bitenAriza.reduce((t, k) => t + k.sure_dk, 0);
-    const planliDk = kendi.filter((k) => !kayipMi(k) && kapali(k)).reduce((t, k) => t + k.sure_dk, 0);
-    const calisma = calismaSaati(e, gunSayisi) - planliDk / 60;
+    const p = planliSure(e, gunSayisi, bugun, simdi, planli, kendi.filter((k) => !kayipMi(k)), duruslar);
     const turler = {};
     for (const k of kendi.filter(kayipMi)) turler[k.tur] = (turler[k.tur] || 0) + 1;
-    const enSik = Object.entries(turler).sort((a, b) => b[1] - a[1])[0];
-    const b = bakimDurumu(e, bugun);
+    const [enSik, ikinci] = Object.entries(turler).sort((a, b) => b[1] - a[1]);
+    const b = bakim(e);
     return {
       kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge,
       arizaSayisi: arizalar.length,
       digerKayipSayisi: kendi.filter((k) => kayipMi(k) && k.kayip !== 'ariza').length,
-      acik: kendi.filter((k) => !kapali(k)).length,
+      acik: hepsi.filter((k) => kayipMi(k) && !kapali(k)).length,
+      bakimda: hepsi.some((k) => !kayipMi(k) && !kapali(k)),
       durusDk,
+      planliDk: Math.round(p.planliDk),
+      planliKaynak,
+      planliSuredeDurusDk: Math.round(p.durus),
       mttrDk: bitenAriza.length ? yuvarla(arizaDk / bitenAriza.length) : null,
-      mtbfSaat: arizalar.length ? yuvarla((calisma - durusDk / 60) / arizalar.length) : null,
-      kullanilabilirlik: calisma > 0 ? yuvarla(Math.max(0, 1 - durusDk / 60 / calisma), 3) : null,
-      enSikTur: enSik ? { kod: enSik[0], ad: turBul(enSik[0])?.ad, adet: enSik[1] } : null,
+      mtbfSaat: arizalar.length ? yuvarla((p.planliDk - p.durus) / 60 / arizalar.length) : null,
+      kullanilabilirlik: p.planliDk > 0 ? oranYuvarla(1 - p.durus / p.planliDk, p.durus > 0) : null,
+      enSikTur: enSik ? { kod: enSik[0], ad: turBul(enSik[0])?.ad, adet: enSik[1], esit: ikinci?.[1] === enSik[1] } : null,
       bakim: { sonBakim: b.sonBakim, sonrakiPlan: b.sonrakiPlan, gecikmede: b.gecikmede, gecikmeGun: b.gecikmeGun, bakimdanBeriSaat: b.bakimdanBeriSaat, periyotSaat: b.periyotSaat },
     };
   });
 }
 
-/** Pareto: arıza türleri duruş süresine göre büyükten küçüğe, kümülatif payıyla. tip verilirse yalnız o ekipman tipi. */
-export function pareto(kayitlar, { tip, ekipman } = {}) {
+/**
+ * Pareto: arıza türleri kayıp süresine göre büyükten küçüğe, kümülatif payıyla. tip verilirse yalnız o ekipman tipi.
+ * Süren kayıt simdi'ye kadar sayılır. durus: false olan satır (hız, kalite) ekipmanın duruş toplamına girmez;
+ * durus: true satırların toplamı ekipman tablosunun duruş toplamına eşittir.
+ */
+export function pareto(kayitlar, { tip, ekipman, bas, simdi = Date.now() } = {}) {
   const gruplar = new Map();
-  for (const k of kayitlar) {
-    if (!kayipMi(k) || !kapali(k)) continue;
+  for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) {
     if (ekipman && k.ekipman !== ekipman) continue;
     if (tip && ekipmanBul(k.ekipman)?.tip !== tip) continue;
-    const g = gruplar.get(k.tur) || { kod: k.tur, adet: 0, durusDk: 0 };
+    const g = gruplar.get(k.tur) || { kod: k.tur, adet: 0, durusDk: 0, durus: d.durus };
     g.adet++;
-    g.durusDk += k.sure_dk;
+    g.durusDk += d.dk;
     gruplar.set(k.tur, g);
   }
   const satirlar = [...gruplar.values()].sort((a, b) => b.durusDk - a.durusDk || b.adet - a.adet);
@@ -91,14 +173,14 @@ export function pareto(kayitlar, { tip, ekipman } = {}) {
   return satirlar.map((s) => {
     kum += s.durusDk;
     const t = turBul(s.kod);
-    return { ...s, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(s.durusDk / toplam, 3), kumulatif: yuvarla(kum / toplam, 3) };
+    return { ...s, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(s.durusDk / (toplam || 1), 3), kumulatif: yuvarla(kum / (toplam || 1), 3) };
   });
 }
 
-/** 6 büyük kayba göre duruş dağılımı. */
-export function kayipDagilimi(kayitlar) {
+/** 6 büyük kayba göre kayıp süresi (duruş kayıpları + hız + kalite); dakikalar Pareto ile aynı dağıtımdan. */
+export function kayipDagilimi(kayitlar, { bas, simdi = Date.now() } = {}) {
   const t = Object.fromEntries(Object.keys(KAYIPLAR).filter((k) => k !== 'planli').map((k) => [k, { kod: k, ad: KAYIPLAR[k], adet: 0, durusDk: 0 }]));
-  for (const k of kayitlar) if (kayipMi(k) && kapali(k) && t[k.kayip]) { t[k.kayip].adet++; t[k.kayip].durusDk += k.sure_dk; }
+  for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) if (t[k.kayip]) { t[k.kayip].adet++; t[k.kayip].durusDk += d.dk; }
   return Object.values(t).sort((a, b) => b.durusDk - a.durusDk);
 }
 
@@ -125,9 +207,12 @@ export function cozenDagilimi(kayitlar) {
       .map((k) => ({ kod: k.kod, ad: k.ad, adet: k.adet, pay: yuvarla(k.adet / g.toplam, 3), ortSureDk: yuvarla(k.sureDk / k.adet) }))
       .sort((a, b) => b.adet - a.adet);
     const enBuyukPay = kisiler[0]?.pay ?? 0;
-    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, kisiler, enBuyukPay, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
+    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
   }).sort((a, b) => b.enBuyukPay - a.enBuyukPay);
 }
+
+/** Bundan az onarımda pay bir şey söylemez (tek onarım = %100): ekranda risk etiketi yerine "veri az" yazılır. */
+export const AZ_ONARIM = 5;
 
 const GUN_ADLARI = [__n('pazar'), __n('pazartesi'), __n('salı'), __n('çarşamba'), __n('perşembe'), __n('cuma'), __n('cumartesi')];
 
@@ -149,7 +234,7 @@ export function binomKuyruk(k, n, p) {
  *  - tek kişiye bağımlılık: bir ekipman tipinin onarımlarının %70'inden fazlası tek kişide
  *  - geciken bakım: planlı bakımı geçmiş ekipman
  */
-export function bulgular(kayitlar, bugun) {
+export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1) } = {}) {
   const sonuc = [];
   const ciftler = new Map();
   const genel = [0, 0, 0, 0, 0, 0, 0];
@@ -191,8 +276,8 @@ export function bulgular(kayitlar, bugun) {
     }
   }
   for (const e of EKIPMANLAR) {
-    const b = bakimDurumu(e, bugun);
-    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, b.sonrakiPlan]) });
+    const b = bakim(e);
+    if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, gunTr(b.sonrakiPlan)]) });
   }
   const sira = { tekrarlayan_gun: 0, tek_kisi: 1, geciken_bakim: 2 };
   return sonuc.sort((a, b) => sira[a.tur] - sira[b.tur]);
