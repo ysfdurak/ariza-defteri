@@ -73,7 +73,7 @@ main.sarmal { padding-top: 20px; padding-bottom: 8px; }
 .kpi-not { color: var(--soluk); font-size: 0.78rem; }
 
 .izgara { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.yan { display: grid; gap: 16px; }
+.yan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px; padding: 16px 18px; box-shadow: var(--golge); margin-bottom: 16px; }
 .izgara .kart, .yan .kart { margin-bottom: 0; }
 .izgara { margin-bottom: 16px; }
@@ -255,3 +255,4 @@ tbody th { font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) { .ekipman-tablo .sirala { border: 1px solid var(--cizgi); border-radius: 999px; padding: 4px 9px; font-size: 0.78rem; } }
 .kod-dugme { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--vurgu); text-decoration: underline; }
 @media (max-width: 520px) { .pareto-tablo { font-size: 0.82rem; } .pareto-tablo th { white-space: normal; } .pareto-tablo td, .pareto-tablo th { padding: 5px 4px; } .pareto-tablo td:first-child { overflow-wrap: anywhere; } }
+.bulgu .dugme { white-space: normal; text-align: left; }
