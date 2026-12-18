@@ -1788,6 +1788,14 @@
    "devreye": "2023-03-01"
   },
   {
+   "kod": "TP-03",
+   "tip": "transpalet",
+   "ad": "Akülü transpalet 3",
+   "depo": "GBZ",
+   "bolge": "Sevkiyat",
+   "devreye": "2024-09-01"
+  },
+  {
    "kod": "KP-01",
    "tip": "kompresor",
    "ad": "Kompresör",
