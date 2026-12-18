@@ -39,7 +39,8 @@ def kim_cozuyor(sayfa):
 
 def pareto(sayfa):
     sayfa.locator("#b-pareto").scroll_into_view_if_needed()
-    sayfa.wait_for_selector("#pareto li")
+    # Pareto #38'den beri tablo (tbody#pareto > tr); eski "#pareto li" ajanı her gece 30 sn bekletti (18 Aralık 2026).
+    sayfa.wait_for_selector("#pareto tr")
 
 
 def ekipman(sayfa):
@@ -50,7 +51,8 @@ def ekipman(sayfa):
 
 def excel(sayfa):
     with sayfa.expect_download() as indirme:
-        sayfa.get_by_role("link", name="Excel'e aktar (CSV, son 30 gün)").click()
+        # Bağlantının yazısı süzgeçle değişir (#38: "bu süzgeçle"); kimliği değişmez.
+        sayfa.locator("#csv-baglanti").click()
     assert indirme.value.suggested_filename.endswith(".csv")
 
 
