@@ -137,7 +137,7 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
 
   // kisi
   if (kilitli) sabit(['rol', 'vardiya'], __('Örnek veri açıkken örnek kişinin yalnız adı değişir.'));
-  const rol = secim(String(g.rol ?? mevcut?.rol ?? ''), ROLLER, __('Rol operatör, teknisyen ya da şef olmalı.'), 'rol');
+  const rol = secim(String(g.rol ?? mevcut?.rol ?? ''), ROLLER, __('Rol operatör, teknisyen ya da vardiya amiri olmalı.'), 'rol');
   let uzmanlik = mevcut?.uzmanlik ?? {};
   if (g.uzmanlik != null && !kilitli) {
     // { mekanik: 0.8 } ya da "mekanik:0.8 elektrik:1" (Excel'den)

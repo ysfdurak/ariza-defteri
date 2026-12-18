@@ -3,6 +3,7 @@
 // Bir kod değişirse eski kayıtlar o koda bağlı kalır: kod silmek yerine yeni kod eklenir.
 
 import '../../server/i18n.js';
+import evren from '../evren/evren.json' with { type: 'json' };
 /** TPM'in 6 büyük kaybı + planlı bakım (kayıp sayılmaz, ayrı tutulur). */
 export const KAYIPLAR = {
   ariza: __n('Ekipman arızası'),
@@ -42,27 +43,14 @@ export const TIPLER = {
   strec: { ad: __n('Streç makinesi'), bakimGun: 60, vardiyalar: [1, 2], kullanim: 0.6, idealHiz: 30, birim: 'palet' },
 };
 
-/** Ekipman listesi. devreye: ilk çalışma tarihi (yaş hesabı). */
-export const EKIPMANLAR = [
-  { kod: 'FL-01', tip: 'forklift', ad: 'Forklift 1', bolge: __n('Mal kabul'), devreye: '2017-03-01' },
-  { kod: 'FL-02', tip: 'forklift', ad: 'Forklift 2', bolge: __n('Mal kabul'), devreye: '2018-06-15' },
-  { kod: 'FL-03', tip: 'forklift', ad: 'Forklift 3', bolge: __n('Mal kabul'), devreye: '2021-02-01' },
-  { kod: 'FL-04', tip: 'forklift', ad: 'Forklift 4', bolge: __n('Sevkiyat'), devreye: '2019-09-10' },
-  { kod: 'FL-05', tip: 'forklift', ad: 'Forklift 5', bolge: __n('Sevkiyat'), devreye: '2022-04-01' },
-  { kod: 'FL-06', tip: 'forklift', ad: 'Forklift 6', bolge: __n('Sevkiyat'), devreye: '2023-11-20' },
-  { kod: 'FL-07', tip: 'forklift', ad: 'Forklift 7', bolge: __n('Ana depo'), devreye: '2016-08-01' },
-  { kod: 'FL-08', tip: 'forklift', ad: 'Forklift 8', bolge: __n('Ana depo'), devreye: '2024-05-06' },
-  { kod: 'RT-01', tip: 'reach_truck', ad: __n('Reach truck 1'), bolge: __n('Yüksek raf'), devreye: '2019-01-15' },
-  { kod: 'RT-02', tip: 'reach_truck', ad: __n('Reach truck 2'), bolge: __n('Yüksek raf'), devreye: '2020-07-01' },
-  { kod: 'RT-03', tip: 'reach_truck', ad: __n('Reach truck 3'), bolge: __n('Yüksek raf'), devreye: '2018-03-12' },
-  { kod: 'RT-04', tip: 'reach_truck', ad: __n('Reach truck 4'), bolge: __n('Yüksek raf'), devreye: '2023-02-01' },
-  { kod: 'KV-01', tip: 'konveyor', ad: __n('Konveyör hattı 1 (mal kabul)'), bolge: __n('Mal kabul'), devreye: '2018-01-10' },
-  { kod: 'KV-02', tip: 'konveyor', ad: __n('Konveyör hattı 2 (toplama)'), bolge: __n('Ana depo'), devreye: '2018-01-10' },
-  { kod: 'KV-03', tip: 'konveyor', ad: __n('Konveyör hattı 3 (sevkiyat)'), bolge: __n('Sevkiyat'), devreye: '2022-09-01' },
-  { kod: 'SR-01', tip: 'sorter', ad: __n('Sorter'), bolge: __n('Sevkiyat'), devreye: '2021-10-01' },
-  { kod: 'ST-01', tip: 'strec', ad: __n('Streç makinesi 1'), bolge: __n('Sevkiyat'), devreye: '2020-02-01' },
-  { kod: 'ST-02', tip: 'strec', ad: __n('Streç makinesi 2'), bolge: __n('Sevkiyat'), devreye: '2024-01-15' },
-];
+/**
+ * Ekipman listesi ortak evrenden gelir (src/evren/evren.json, kaynak ysfdurak.com/sablonlar/evren): Gebze deposunun
+ * bu servisin tanıdığı tipteki ekipmanı. Kodlar, adlar ve devreye alma tarihleri bütün projelerde aynıdır.
+ * devreye: ilk çalışma tarihi (yaş hesabı).
+ */
+export const EKIPMANLAR = evren.ekipmanlar
+  .filter((e) => e.depo === 'GBZ' && TIPLER[e.tip])
+  .map((e) => ({ kod: e.kod, tip: e.tip, ad: __n(e.ad), bolge: __n(e.bolge), devreye: e.devreye }));
 
 /**
  * Arıza türleri (tip başına).
@@ -160,25 +148,24 @@ export const PLANLI_BAKIM = { ad: __n('Planlı bakım'), kayip: 'planli', mttr: 
 export const planliKod = (tip) => `${TIPLER[tip]?.onek ?? (tip === 'reach_truck' ? 'RT' : tip === 'konveyor' ? 'KV' : tip === 'sorter' ? 'SR' : tip === 'strec' ? 'ST' : 'FL')}-PLN`;
 
 /**
- * Kişiler. Teknisyenlerin uzmanlıkları 0-1 arası (1 = tam hâkim). Murat Kaya sorter'ı neredeyse tek başına bilir:
- * Emanet bu bağımlılığı gösterir, Usta çağrıyı ona yönlendirir; o izindeyken onarımlar uzar.
+ * Kişiler ortak evrenden gelir (Gebze teknisyenleri, vardiya amirleri, operatörler). Uzmanlıklar bu servise özgüdür
+ * (0-1, 1 = tam hâkim). Murat Kaya sorter'ı neredeyse tek başına bilir: Emanet bu bağımlılığı gösterir, Usta çağrıyı ona
+ * yönlendirir; o izindeyken onarımlar uzar. Rol "sef" evrenin vardiya amiridir; ekranda "Vardiya amiri" yazar.
  */
-export const KISILER = [
-  { kod: 'K-MKAYA', ad: 'Murat Kaya', rol: 'teknisyen', vardiya: 1, uzmanlik: { sorter: 1, elektrik: 0.9, mekanik: 0.5 } },
-  { kod: 'K-SAYDIN', ad: 'Serkan Aydın', rol: 'teknisyen', vardiya: 1, uzmanlik: { hidrolik: 1, mekanik: 0.9, aku: 0.7 } },
-  { kod: 'K-ECELIK', ad: 'Emre Çelik', rol: 'teknisyen', vardiya: 2, uzmanlik: { aku: 1, elektrik: 0.8, hidrolik: 0.5, mekanik: 0.6 } },
-  { kod: 'K-HYILDIZ', ad: 'Hakan Yıldız', rol: 'teknisyen', vardiya: 2, uzmanlik: { mekanik: 1, hidrolik: 0.6, elektrik: 0.5, sorter: 0.3 } },
-  { kod: 'K-ODEMIR', ad: 'Oğuz Demir', rol: 'teknisyen', vardiya: 3, uzmanlik: { mekanik: 0.8, elektrik: 0.7, aku: 0.8, hidrolik: 0.4, sorter: 0.2 } },
-  { kod: 'K-BSAHIN', ad: 'Burak Şahin', rol: 'teknisyen', vardiya: 1, uzmanlik: { mekanik: 0.6, aku: 0.6, elektrik: 0.4 } },
-  { kod: 'K-AKOC', ad: 'Ayşe Koç', rol: 'sef', vardiya: 1, uzmanlik: {} },
-  { kod: 'K-TOZTURK', ad: 'Tolga Öztürk', rol: 'sef', vardiya: 2, uzmanlik: {} },
-  { kod: 'K-SARSLAN', ad: 'Selin Arslan', rol: 'sef', vardiya: 3, uzmanlik: {} },
-  ...[
-    ['Ali Yılmaz', 1], ['Mehmet Kurt', 1], ['Fatma Doğan', 1], ['Kemal Aksoy', 1], ['Zeynep Polat', 1],
-    ['Cem Öz', 2], ['Hüseyin Kılıç', 2], ['Gülay Erdem', 2], ['Volkan Şen', 2], ['Derya Tekin', 2],
-    ['İsmail Uçar', 3], ['Rıza Bulut', 3], ['Sibel Avcı', 3], ['Okan Güler', 3],
-  ].map(([ad, vardiya], i) => ({ kod: `K-O${String(i + 1).padStart(2, '0')}`, ad, rol: 'operator', vardiya, uzmanlik: {} })),
-];
+const UZMANLIK = {
+  'K-MKAYA': { sorter: 1, elektrik: 0.9, mekanik: 0.5 },
+  'K-SAYDIN': { hidrolik: 1, mekanik: 0.9, aku: 0.7 },
+  'K-ECELIK': { aku: 1, elektrik: 0.8, hidrolik: 0.5, mekanik: 0.6 },
+  'K-HYILDIZ': { mekanik: 1, hidrolik: 0.6, elektrik: 0.5, sorter: 0.3 },
+  'K-ODEMIR': { mekanik: 0.8, elektrik: 0.7, aku: 0.8, hidrolik: 0.4, sorter: 0.2 },
+  'K-BSAHIN': { mekanik: 0.6, aku: 0.6, elektrik: 0.4 },
+  'K-KYILMAZ': { elektrik: 0.8, sorter: 0.25, mekanik: 0.4 },
+  'K-UTEKIN': { elektrik: 1, aku: 0.5, mekanik: 0.3 },
+};
+const ROL = { teknisyen: 'teknisyen', vardiya_amiri: 'sef', operator: 'operator' };
+export const KISILER = evren.kisiler
+  .filter((k) => k.depo === 'GBZ' && ROL[k.rol] && (k.rol !== 'teknisyen' || UZMANLIK[k.kod]))
+  .map((k) => ({ kod: k.kod, ad: k.ad, rol: ROL[k.rol], vardiya: k.vardiya, uzmanlik: UZMANLIK[k.kod] || {} }));
 
 export const ekipmanBul = (kod) => EKIPMANLAR.find((e) => e.kod === kod);
 export const turBul = (kod) => ARIZA_TURLERI.find((t) => t.kod === kod)
