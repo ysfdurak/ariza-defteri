@@ -159,7 +159,6 @@ const UZMANLIK = {
   'K-HYILDIZ': { mekanik: 1, hidrolik: 0.6, elektrik: 0.5, sorter: 0.3 },
   'K-ODEMIR': { mekanik: 0.8, elektrik: 0.7, aku: 0.8, hidrolik: 0.4, sorter: 0.2 },
   'K-BSAHIN': { mekanik: 0.6, aku: 0.6, elektrik: 0.4 },
-  'K-KYILMAZ': { elektrik: 0.8, sorter: 0.25, mekanik: 0.4 },
   'K-UTEKIN': { elektrik: 1, aku: 0.5, mekanik: 0.3 },
   'K-FERDEM': { mekanik: 0.7, hidrolik: 0.6, aku: 0.5 },
 };
