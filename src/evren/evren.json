@@ -474,6 +474,18 @@
    "rol": "uzman"
   },
   {
+   "kod": "K-DAYDIN",
+   "ad": "Deniz Aydın",
+   "ad_en": "Emily Ross",
+   "unvan": "İşyeri Hekimi (dış hizmet)",
+   "unvan_en": "Occupational Physician (external)",
+   "birim": "İSG ve Kalite",
+   "depo": "GBZ",
+   "vardiya": null,
+   "yonetici": "K-NBOZKURT",
+   "rol": "uzman"
+  },
+  {
    "kod": "K-AKARACA",
    "ad": "Ayşe Karaca",
    "ad_en": "Julia Hunt",
