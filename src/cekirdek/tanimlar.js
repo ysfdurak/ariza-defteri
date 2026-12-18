@@ -42,7 +42,10 @@ function ad(v, alan = 'ad') {
 }
 const secim = (v, liste, mesaj, alan) => { if (!liste.includes(v)) throw new TanimHatasi(mesaj, alan); return v; };
 const tamsayi = (v, alt, ust, mesaj, alan) => {
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v.replace(',', '.')) : v;
+  // Ayraçlı yazım iki anlamlıdır: Türkçe Excel "1.000"ı, İngilizce "1,000"ı binlik yazar; Number() ikisini de 1 okuyup
+  // ideal hızı bin kat küçültüyordu (ön test, 18 Aralık 2026; ShiftFlow, İvme kayıtlarının tekrarı). Ayraçsız istenir.
+  if (typeof v === 'string' && /[.,]/.test(v.trim())) throw new TanimHatasi(__('{0} Sayıyı ayraçsız yaz (ör. 1000); 1.000 ve 1,000 iki anlama gelir.', [mesaj]), alan);
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v.trim()) : v;
   if (!Number.isInteger(n) || n < alt || n > ust) throw new TanimHatasi(mesaj, alan);
   return n;
 };

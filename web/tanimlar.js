@@ -206,15 +206,20 @@ function form(tur, x) {
     if (tur === 'tip' && !kilit) g.vardiyalar = [1, 2, 3].filter((v) => d.get(`v-${v}`) === 'on');
     if (tur === 'tip' && g.onek) g.onek = g.onek.toUpperCase();
     if (tur !== 'tip' && !yeni) g.pasif = d.get('pasif') === 'on';
+    // Kaydedilirken ikinci basış ikinci istek göndermez (art arda 10 basış 1 ekleme + 9 düzeltme izi bırakıyordu)
+    const gonder = f.querySelector('button[type=submit]');
+    if (gonder.disabled) return;
+    gonder.disabled = true;
     ileti.textContent = __('Kaydediliyor…');
     try {
-      await api(`/v1/tanimlar/${tur}`, { kayit: g });
+      await api(`/v1/tanimlar/${tur}`, yeni ? { kayit: g, yeni: true } : { kayit: g });
       acik = null;
       await yukle();
       const satir = [...document.querySelectorAll('.tanim-satir strong')].find((s) => s.textContent === g.kod);
       satir?.closest('li')?.classList.add('yeni-kaydedildi');
       satir?.scrollIntoView({ block: 'nearest' });
     } catch (err) {
+      gonder.disabled = false;
       ileti.textContent = __d(err.message);
       const alanAdi = String(err.kod ?? '').startsWith('alan:') ? err.kod.slice(5) : null;
       f.elements.namedItem(alanAdi)?.focus?.();
@@ -229,7 +234,11 @@ async function iceAl(tur, girdi) {
   if (!dosya) return;
   const sonuc = $('ice-sonuc');
   if (dosya.size > 120 * 1024) { sonuc.replaceChildren(el('p', { class: 'hata' }, __('Dosya çok büyük (en çok 120 KB).'))); return; }
-  const csv = await dosya.text();
+  // Türkçe Excel "CSV (virgülle ayrılmış)" kaydını Windows-1254 yazar; File.text() UTF-8 varsayıp "Ayşe"yi bozuyordu
+  // (hata defteri: İvme, Termin, Sırdaş). Önce katı UTF-8, olmazsa Windows-1254.
+  const ham = await dosya.arrayBuffer();
+  let csv;
+  try { csv = new TextDecoder('utf-8', { fatal: true }).decode(ham); } catch { csv = new TextDecoder('windows-1254').decode(ham); }
   try {
     const d = await api(`/v1/tanimlar/${tur}/ice`, { csv, dene: true });
     sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' },

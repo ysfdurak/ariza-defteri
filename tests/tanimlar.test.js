@@ -173,3 +173,35 @@ test('demo gece temizliği: dünden kalan tanımlar silinir, katalog yerleşik h
     assert.ok([400, 429].includes(r.durum), JSON.stringify(r.govde));
   } finally { await kapat(); }
 });
+
+test('"Yeni ekle" var olan kodu düzeltmez: 409 ve kaydın adı; düzeltme ayrı istekle (ön test, 18 Aralık 2026)', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    const ekle = { kod: 'K-ONTEST', ad: 'Ayşegül Işık', rol: 'operator', vardiya: 1 };
+    assert.equal((await iste('/v1/tanimlar/kisi', { kayit: ekle, yeni: true })).durum, 200);
+    const r = await iste('/v1/tanimlar/kisi', { kayit: { ...ekle, ad: 'Başka Biri' }, yeni: true });
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.match(r.govde.hata, /zaten var \(Ayşegül Işık\)/);
+    assert.equal(r.govde.kod, 'alan:kod');
+    // Yerleşik koda da: örnek kişinin adı ekleme formundan ezilmez
+    assert.equal((await iste('/v1/tanimlar/kisi', { kayit: { kod: 'K-MKAYA', ad: 'Ezen Ad', rol: 'teknisyen', vardiya: 1 }, yeni: true })).durum, 409);
+    const t = (await iste('/v1/tanimlar')).govde;
+    assert.deepEqual([t.kisiler.find((k) => k.kod === 'K-ONTEST').ad, t.kisiler.find((k) => k.kod === 'K-MKAYA').ad], ['Ayşegül Işık', 'Murat Kaya']);
+    // Düzenle yolu (yeni bayrağı yok) düzeltir
+    assert.equal((await iste('/v1/tanimlar/kisi', { kayit: { kod: 'K-ONTEST', ad: 'Ayşegül Işık Yılmaz' } })).durum, 200);
+  } finally { await kapat(); }
+});
+
+test('Excel\'den alınan tamsayıda binlik ayraç bin kat küçültmez: "1.000" ve "1,000" reddedilir (ön test, 18 Aralık 2026)', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    const satir = (hiz) => `Kod;Ad;Önek;Bakım aralığı (gün);Vardiyalar;İdeal hız (saatte);Birim\r\ntranspalet;Transpalet;TP;30;1 2;${hiz};palet\r\n`;
+    for (const hiz of ['"1.000"', '"1,000"', '"1,5"']) {
+      const r = await iste('/v1/tanimlar/tip/ice', { csv: satir(hiz), dene: true });
+      assert.equal(r.durum, 400, `${hiz} → ${JSON.stringify(r.govde)}`);
+    }
+    assert.match((await iste('/v1/tanimlar/tip/ice', { csv: satir('"1.000"'), dene: true })).govde.hata, /ayraçsız/);
+    assert.equal((await iste('/v1/tanimlar/tip/ice', { csv: satir('1000') })).durum, 200);
+    assert.equal((await iste('/v1/tanimlar')).govde.tipler.find((t) => t.kod === 'transpalet').idealHiz, 1000);
+  } finally { await kapat(); }
+});
