@@ -35,7 +35,8 @@ tarayıcı duman testi İngilizce ekranda Türkçe kalmadığını denetler. API
 ## Yapı
 
 ```
-src/cekirdek/  katalog (ekipman, kişi, arıza türü) · üretici (tohumlu, saf fonksiyon) · analiz (MTBF, Pareto, bulgular)
+src/evren/     ortak demo evreni (Yıldız Ev & Yaşam; kaynak ysfdurak.com/sablonlar/evren, elle değişmez)
+src/cekirdek/  katalog (ekipman ve kişi evrenden; arıza türü, uzmanlık) · üretici (tohumlu, saf fonksiyon) · analiz (MTBF, Pareto, bulgular)
 server/        servis (kurallar) ─┬─ web kapısı  /v1   ─▶ arayüz (web/), Nabız, Usta, Emanet
                                   └─ MCP kapısı  /mcp  ─▶ Claude ve diğer MCP istemcileri (salt okuma)
                store (SQLite) · zamanlayıcı (saatlik: eksik günleri tamamla, eskileri özetle)
