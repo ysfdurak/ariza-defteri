@@ -9,6 +9,7 @@
 // Depoda her satır { tur, kod, veri } olarak durur: eklenen kayıt tam hâliyle, yerleşik kayıttaki düzeltme yalnız
 // değişen alanlarla. uygula() kataloğu her seferinde yerleşikten baştan kurar; sıra ve sonuç hep aynıdır.
 import { ARIZA_TURLERI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, YERLESIK, planliKod } from './katalog.js';
+import { gecerliGun } from './zaman.js';
 
 export const TANIM_TURLERI = ['tip', 'ekipman', 'tur', 'kisi'];
 export const ROLLER = ['operator', 'teknisyen', 'sef'];
@@ -115,7 +116,8 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
     const tip = yeni ? String(g.tip ?? '') : mevcut.tip;
     if (yeni && (!TIPLER[tip] || TIPLER[tip].pasif)) throw new TanimHatasi(__('Ekipman tipi tanınmıyor.'), 'tip');
     const devreye = g.devreye || mevcut?.devreye || bugun;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(devreye) || Number.isNaN(Date.parse(devreye)) || devreye > bugun) throw new TanimHatasi(__('Devreye alma tarihi YYYY-AA-GG olmalı ve bugünden sonra olamaz.'), 'devreye');
+    // gecerliGun: takvimde olmayan gün (2026-11-31) Date.parse'tan geçiyordu (18 Aralık 2026)
+    if (!gecerliGun(devreye) || devreye > bugun) throw new TanimHatasi(__('Devreye alma tarihi YYYY-AA-GG olmalı ve bugünden sonra olamaz.'), 'devreye');
     return { kod, yeni, veri: { tip, ad: ad(g.ad ?? mevcut?.ad), bolge: ad(g.bolge ?? mevcut?.bolge ?? '', 'bolge'), devreye, pasif } };
   }
 
@@ -139,7 +141,14 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
   }
 
   // kisi
-  if (kilitli) sabit(['rol', 'vardiya'], __('Örnek veri açıkken örnek kişinin yalnız adı değişir.'));
+  if (kilitli) sabit(['rol', 'vardiya', 'ayrilis'], __('Örnek veri açıkken örnek kişinin yalnız adı değişir.'));
+  // Ayrılış tarihi (18 Aralık 2026): bu tarihten sonra başlayan kayıtta kişi bildiren ya da çözen olamaz; önceki günler
+  // girilebilir. Boş gönderilirse silinir (yanlış girilen tarih düzelir); hiç gönderilmezse eski değer kalır.
+  let ayrilis = mevcut?.ayrilis ?? null;
+  if (g.ayrilis !== undefined) {
+    ayrilis = g.ayrilis === null || String(g.ayrilis).trim() === '' ? null : String(g.ayrilis).trim();
+    if (ayrilis && !gecerliGun(ayrilis)) throw new TanimHatasi(__('Ayrılış tarihi YYYY-AA-GG olmalı (takvimde olan bir gün).'), 'ayrilis');
+  }
   const rol = secim(String(g.rol ?? mevcut?.rol ?? ''), ROLLER, __('Rol operatör, teknisyen ya da vardiya amiri olmalı.'), 'rol');
   let uzmanlik = mevcut?.uzmanlik ?? {};
   if (g.uzmanlik != null && !kilitli) {
@@ -156,7 +165,7 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
     }
   }
   if (rol !== 'teknisyen') uzmanlik = {};
-  return { kod, yeni, veri: { ad: ad(g.ad ?? mevcut?.ad), rol, vardiya: tamsayi(g.vardiya ?? mevcut?.vardiya, 1, 3, __('Vardiya 1, 2 ya da 3 olmalı.'), 'vardiya'), uzmanlik, pasif } };
+  return { kod, yeni, veri: { ad: ad(g.ad ?? mevcut?.ad), rol, vardiya: tamsayi(g.vardiya ?? mevcut?.vardiya, 1, 3, __('Vardiya 1, 2 ya da 3 olmalı.'), 'vardiya'), uzmanlik, pasif, ...(ayrilis ? { ayrilis } : {}) } };
 }
 
 /** "mekanik:0,8 hidrolik:1" (Türkçe Excel ondalık virgülle yazar) → { mekanik: 0.8, hidrolik: 1 }; tanınmayan parça hata. */
@@ -203,6 +212,6 @@ export function liste({ ornekVeri }) {
     tipler: Object.entries(TIPLER).map(([kod, t]) => isaret('tip', { kod, ad: t.ad, bakimGun: t.bakimGun, vardiyalar: t.vardiyalar, idealHiz: t.idealHiz, birim: t.birim, onek: planliKod(kod).slice(0, -4) })),
     ekipmanlar: EKIPMANLAR.map((e) => isaret('ekipman', { kod: e.kod, ad: e.ad, tip: e.tip, bolge: e.bolge, devreye: e.devreye, pasif: e.pasif })),
     turler: ARIZA_TURLERI.map((t) => isaret('tur', { kod: t.kod, ad: t.ad, tip: t.tip, kayip: t.kayip, uzmanlik: t.uzmanlik, onem: t.onem, operator: !!t.operator, pasif: t.pasif })),
-    kisiler: KISILER.map((k) => isaret('kisi', { kod: k.kod, ad: k.ad, rol: k.rol, vardiya: k.vardiya, uzmanlik: k.uzmanlik, pasif: k.pasif })),
+    kisiler: KISILER.map((k) => isaret('kisi', { kod: k.kod, ad: k.ad, rol: k.rol, vardiya: k.vardiya, uzmanlik: k.uzmanlik, pasif: k.pasif, ayrilis: k.ayrilis ?? null })),
   };
 }

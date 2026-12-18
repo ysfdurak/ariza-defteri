@@ -131,7 +131,10 @@ test('çakışan iki arıza makineyi iki kez durdurmaz', () => {
   ekle('RT-03', 'RT-SNS', 'kucuk_durus', anMs('2026-11-13', 15), anMs('2026-11-13', 15, 20)); // ilkinin içinde
   const e = satir('RT-03', 1);
   assert.equal(e.durusDk, 383);
-  assert.equal(e.mttrDk, 200, 'onarım süresi kayıt başınadır: (333 + 67) / 2');
+  // 18 Aralık 2026 kararı: aynı türden çakışan ikinci kayıt aynı arızadır (çift bildirim); bir arıza, 14:11–20:34 onarım.
+  // Önceden iki arıza sayılıyor, MTTR (333 + 67) / 2 = 200 çıkıyordu.
+  assert.equal(e.arizaSayisi, 1);
+  assert.equal(e.mttrDk, 383, 'çakışan aynı tür kayıt tek arıza: ilk başlangıçtan son bitişe');
 });
 
 test('süren planlı bakım açık arıza sayılmaz, "bakımda" görünür', () => {

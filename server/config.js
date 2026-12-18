@@ -24,7 +24,25 @@ export function loadConfig(env = process.env) {
     errors.push('APP_URL geçerli bir adres olmalı (ör. https://ariza.ysfdurak.com/).');
   }
 
-  const yazmaAnahtarlari = anahtarlar(env.YAZMA_ANAHTARLARI, 'YAZMA_ANAHTARLARI', errors);
+  // Yazma anahtarları (18 Aralık 2026): her istemcinin kendi anahtarı ve adı (ISTEMCI_ANAHTARLARI=nabiz:...,elle:...);
+  // kayda "yazan uygulama" olarak bu ad girer. Eski tek liste (YAZMA_ANAHTARLARI) çalışmaya devam eder: adı "yazma"
+  // (birden çoksa yazma-1, yazma-2). Düzeltme ve iptal yalnız YONETICI_ANAHTARLARI ile (adı "yonetici").
+  const eskiYazma = anahtarlar(env.YAZMA_ANAHTARLARI, 'YAZMA_ANAHTARLARI', errors);
+  const istemciler = [];
+  for (const parca of String(env.ISTEMCI_ANAHTARLARI || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const m = /^([a-z0-9][a-z0-9-]{1,29}):(.+)$/.exec(parca);
+    if (!m) { errors.push('ISTEMCI_ANAHTARLARI: her öğe ad:anahtar biçiminde olmalı (ad 2-30 küçük harf, rakam, tire; ör. nabiz:...).'); continue; }
+    if (m[1] === 'yonetici' || /^yazma(-\d+)?$/.test(m[1])) { errors.push(`ISTEMCI_ANAHTARLARI: "${m[1]}" adı ayrılmış; başka bir ad seç.`); continue; }
+    if (istemciler.some((x) => x.ad === m[1])) errors.push(`ISTEMCI_ANAHTARLARI: "${m[1]}" adı iki kez yazılmış.`);
+    istemciler.push({ ad: m[1], anahtar: anahtarlar(m[2], 'ISTEMCI_ANAHTARLARI', errors)[0] });
+  }
+  const yoneticiAnahtarlari = anahtarlar(env.YONETICI_ANAHTARLARI, 'YONETICI_ANAHTARLARI', errors);
+  const yazmaAnahtarlari = [
+    ...eskiYazma.map((anahtar, i) => ({ ad: eskiYazma.length > 1 ? `yazma-${i + 1}` : 'yazma', anahtar })),
+    ...istemciler.filter((x) => x.anahtar),
+    ...yoneticiAnahtarlari.map((anahtar) => ({ ad: 'yonetici', anahtar, yonetici: true })),
+  ];
+  if (new Set(yazmaAnahtarlari.map((x) => x.anahtar)).size !== yazmaAnahtarlari.length) errors.push('Aynı anahtar iki yerde yazılmış (YAZMA_ANAHTARLARI, ISTEMCI_ANAHTARLARI, YONETICI_ANAHTARLARI): her istemciye ayrı anahtar ver.');
   const mcpEnabled = env.MCP_ENABLED === 'true';
   const mcpAnahtarlari = anahtarlar(env.MCP_ANAHTARLARI, 'MCP_ANAHTARLARI', errors);
   if (mcpEnabled && !mcpAnahtarlari.length) errors.push('MCP_ENABLED=true için MCP_ANAHTARLARI gerekli (anahtarsız MCP kapısı açılmaz).');
@@ -40,6 +58,14 @@ export function loadConfig(env = process.env) {
   // Pano açılış dönemi (17 Aralık 2026): 24s, 7g, 30g ya da 90g. Ziyaretçi değiştirirse tarayıcısı hatırlar.
   const panoDonem = env.PANO_DONEM || '24s';
   if (!['24s', '7g', '30g', '90g'].includes(panoDonem)) errors.push('PANO_DONEM 24s, 7g, 30g ya da 90g olmalı.');
+
+  // "Kim çözüyor" (kişi başına onarım payı; 18 Aralık 2026): kişiyi değerlendiren bölüm. Demoda herkese açık; kurumda
+  // varsayılan kapalı, açılırsa okuma anahtarı (OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI) ister. Kurumda herkese açılmaz.
+  const okumaAnahtarlari = anahtarlar(env.OKUMA_ANAHTARLARI, 'OKUMA_ANAHTARLARI', errors);
+  const kimCozuyor = env.KIM_COZUYOR || (sentetik ? 'acik' : 'kapali');
+  if (!['acik', 'anahtar', 'kapali'].includes(kimCozuyor)) errors.push('KIM_COZUYOR acik, anahtar ya da kapali olmalı.');
+  else if (kimCozuyor === 'acik' && !sentetik) errors.push('KIM_COZUYOR=acik yalnız demoda (SENTETIK=true) olur: kurumda kişi bazlı onarım payı anahtarla okunur (KIM_COZUYOR=anahtar).');
+  if (kimCozuyor === 'anahtar' && !okumaAnahtarlari.length && !yoneticiAnahtarlari.length) errors.push('KIM_COZUYOR=anahtar için OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI gerekli.');
 
   const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
   return {
@@ -66,7 +92,9 @@ export function loadConfig(env = process.env) {
     gecmisGun: sayi(env.GECMIS_GUN, 1095, 0, 1095), // güvenilirlik analizi gerçek sıklıkta birkaç yıl ister
     // Okuma API'si herkese açık (veri sentetik); ziyaretçi başına dakikada bu kadar istek.
     dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 60, 5, 1000),
-    yazmaAnahtarlari,
+    yazmaAnahtarlari, // [{ ad, anahtar, yonetici? }]
+    kimCozuyor,
+    okumaAnahtarlari,
     mcpEnabled,
     mcpAnahtarlari,
   };

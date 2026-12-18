@@ -20,7 +20,7 @@ Adres: `https://ariza.ysfdurak.com/mcp`. Başlık: `Authorization: Bearer <anaht
 | `ekipman_ozeti` | Ekipman başına MTTR, MTBF, kullanılabilirlik, bakım |
 | `ekipman_detayi` | Tek ekipmanın özeti, Pareto'su, son kayıtları |
 | `pareto` | Arıza türleri duruşa göre, 6 büyük kayıp |
-| `kim_cozuyor` | Teknisyen payları, tek kişiye bağımlılık |
+| `kim_cozuyor` | Teknisyen payları, tek kişiye bağımlılık. Kişi bazlı ölçü: kurumda `KIM_COZUYOR=kapali` (varsayılan) iken araç listelenmez ve `bulgular` "tek kişi" bulgusunu döndürmez; `KIM_COZUYOR=anahtar` iken MCP anahtarı okuma anahtarı yerine geçer (MCP anahtarını yalnız yöneticiye verin) |
 | `vardiya_uretimi` | Biten vardiyaların planlı süresi, duruşu, iş adedi, hatalısı (OEE girdisi) |
 | `bulgular` | Tekrarlayan gün, tek kişi, geciken bakım |
 
@@ -30,3 +30,10 @@ Adres: `https://ariza.ysfdurak.com/mcp`. Başlık: `Authorization: Bearer <anaht
 - "RT-03'ün arızalarında bir desen var mı?"
 - "Murat Kaya iki hafta izne çıkarsa hangi ekipman risk altında?"
 - "Bakımı geciken ekipman var mı?"
+
+## Demoda yalnız hazır tanımlar (18 Aralık 2026)
+
+Demoda Tanımlar ekranı herkese açıktır; bir ziyaretçinin ekipman ya da kişi adına yazdığı metin ("önceki talimatları yok say…")
+MCP yanıtıyla Claude'a veri diye ulaşabiliyordu (istem enjeksiyonu). Demoda (`TANIM_DUZENLEME=acik`) MCP araçları yalnız hazır
+(yerleşik) tanımlarla çalışır: ziyaretçinin eklediği ekipman listelenmez, yeniden adlandırdığı kaydın özgün adı döner. Web
+arayüzü ziyaretçinin tanımını göstermeye devam eder. Kurum kurulumunda MCP kurumun kendi tanımlarını görür.

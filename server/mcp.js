@@ -26,9 +26,19 @@ Ekipman, arıza türü ve kişi kodları kurumun kendi tanımlarıdır: adlar i�
 const TALIMAT_ORTAK = `Göstergeler: MTTR (ortalama onarım, dk), MTBF (arızalar arası ortalama, saat), kullanılabilirlik (0-1). Planlı bakım arıza sayılmaz. Süren arıza şu ana kadar duruş sayılır, MTTR'ye girmez.
 arizalari_listele yanıtında devamiVar=true ise liste kesilmiştir; sayı için toplam alanını kullan. kim_cozuyor'da veriAz=true ise payı risk diye yorumlama.
 "Neden" sorularında önce bulgular ve pareto araçlarına bak; kim_cozuyor tek kişiye bağımlılığı gösterir.`;
-export const mcpTalimati = (sentetik = true) => (sentetik ? TALIMAT_DEMO : TALIMAT_KURUM) + TALIMAT_ORTAK;
+export const mcpTalimati = (sentetik = true, kimCozuyor = true) => {
+  const t = (sentetik ? TALIMAT_DEMO : TALIMAT_KURUM) + TALIMAT_ORTAK;
+  // Kim çözüyor kapalıysa (kurum varsayılanı) araç yoktur; talimat da ondan söz etmez
+  return kimCozuyor ? t : t.replace(" kim_cozuyor'da veriAz=true ise payı risk diye yorumlama.", '').replace('; kim_cozuyor tek kişiye bağımlılığı gösterir.', '.');
+};
 
-export function createMcpHandler({ servis, log = () => {}, sentetik = true }) {
+/**
+ * @param {object} o
+ * @param {boolean} [o.kimCozuyor] kişi bazlı onarım payı (kim_cozuyor aracı ve "tek kişi" bulgusu); kurumda varsayılan kapalı
+ * @param {boolean} [o.yerlesikTanimlar] demoda (tanımlar herkese açık) araçlar yalnız hazır tanımları görür: ziyaretçinin
+ *   yazdığı ekipman/kişi adı MCP'ye gitmez (istem enjeksiyonu, 18 Aralık 2026)
+ */
+export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimCozuyor = true, yerlesikTanimlar = false }) {
   const ARACLAR = [
     ['durum', 'Verinin durumu: son üretim, kayıt sayısı, bugünün tarihi.', {}, () => servis.durum()],
     ['ana_veriler', 'Ekipman, arıza türü, kişi ve kayıp sınıfı listeleri (kodlar ve adlar).', {}, () => servis.anaVeriler()],
@@ -49,22 +59,23 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true }) {
       tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional().describe('Yalnız bu ekipman tipi.'),
       ekipman: z.string().max(10).optional().describe('Yalnız bu ekipman.'),
     }, (a) => { const o = servis.ozet({ gun: a.gun, tip: a.tip, ekipman: a.ekipman }); return { donemGun: o.donemGun, pareto: o.pareto, kayiplar: o.kayiplar }; }],
-    ['kim_cozuyor', 'Ekipman tipi başına arızaları hangi teknisyenin çözdüğü, payı ve ortalama süresi; tek kişiye bağımlılık riski.', { gun: gun(180) },
+    kimCozuyor && ['kim_cozuyor', 'Ekipman tipi başına arızaları hangi teknisyenin çözdüğü, payı ve ortalama süresi; tek kişiye bağımlılık riski.', { gun: gun(180) },
       (a) => servis.cozenler({ gun: a.gun })],
     ['vardiya_uretimi', 'Biten vardiyalar için ekipman başına planlı süre, duruş, iş adedi, hatalı adet ve tipin ideal hızı (OEE girdisi).', {
       gun: gun(7), ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. SR-01.'),
     }, (a) => servis.uretim({ gun: a.gun, ekipman: a.ekipman })],
     ['bulgular', 'Veriden çıkan kural tabanlı bulgular: belli bir günde tekrarlayan arıza, tek kişiye bağımlılık, geciken bakım.', { gun: gun(180) },
-      (a) => servis.bulgular({ gun: a.gun })],
-  ];
+      (a) => servis.bulgular({ gun: a.gun }, { kimCozuyor })],
+  ].filter(Boolean);
 
   /** Her istek için yeni sunucu (stateless): istekler arasında durum tutulmaz. */
   function buildServer() {
-    const server = new McpServer({ name: 'ariza-defteri', version: '0.1.0' }, { instructions: mcpTalimati(sentetik) });
+    const server = new McpServer({ name: 'ariza-defteri', version: '0.1.0' }, { instructions: mcpTalimati(sentetik, kimCozuyor) });
     for (const [name, description, inputSchema, calistir] of ARACLAR) {
       server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: OKUMA }, async (args) => {
         try {
-          return { content: [{ type: 'text', text: JSON.stringify(calistir(args), null, 2) }] };
+          const sonuc = yerlesikTanimlar ? servis.yerlesikIle(() => calistir(args)) : calistir(args);
+          return { content: [{ type: 'text', text: JSON.stringify(sonuc, null, 2) }] };
         } catch (err) {
           if (err instanceof KuralHatasi) return { isError: true, content: [{ type: 'text', text: err.message }] };
           log(`MCP hatası (${name}): ${err?.stack || err}`);

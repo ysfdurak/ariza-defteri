@@ -158,7 +158,7 @@ function secimMetni(sec) {
   return [d, sec.tip && ANA ? __d(ANA.tipler[sec.tip]?.ad ?? sec.tip) : null, sec.ekipman, sec.vardiya ? __('{0}. vardiya', [sec.vardiya]) : null].filter(Boolean).join(' · ');
 }
 
-function kayitSatiri(k, simdi) {
+function kayitSatiri(k, simdi, cift = null) {
   return el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
     el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic, simdi)),
     el('div', { class: 'akis-govde' },
@@ -169,12 +169,22 @@ function kayitSatiri(k, simdi) {
           : el('span', { class: 'cip' }, sure(k.sure_dk)),
         ` ${k.kayip.ad}`,
         k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
-        k.islem ? ` · ${k.islem}` : '')));
+        k.islem ? ` · ${k.islem}` : '',
+        // Aynı ekipmanda aynı türden önceki açık kayıt (18 Aralık 2026): kabul edilir, göstergeler tek arıza sayar
+        cift ? el('span', { class: 'cip cip-uyari', title: __('Göstergeler ikisini tek arıza sayar.') }, __('Aynı arıza zaten açık: #{0}', [cift])) : '')));
 }
 
 /** Açık işler ve dönemin kayıtları: gerçek depoda günde birkaç kayıt olur; boş liste "kayıt yok, son kayıt şu" der. */
 function kayitlar(v, simdi) {
-  $('acik-isler').replaceChildren(...(v.acikIsler.length ? v.acikIsler.map((k) => kayitSatiri(k, simdi))
+  const ilkAcik = new Map(); // ekipman|tür → ilk açık kaydın kimliği (liste başlangıca göre sıralı gelir)
+  const cift = (k) => {
+    if (k.kayip.kod === 'planli') return null;
+    const a = `${k.ekipman.kod}|${k.tur.kod}`;
+    if (ilkAcik.has(a)) return ilkAcik.get(a);
+    ilkAcik.set(a, k.id);
+    return null;
+  };
+  $('acik-isler').replaceChildren(...(v.acikIsler.length ? v.acikIsler.map((k) => kayitSatiri(k, simdi, cift(k)))
     : [el('li', { class: 'bos' }, __('Şu an açık arıza ya da bakım yok.'))]));
   $('b-kayitlar').textContent = __('Dönemin kayıtları ({0})', [v.kayitSayisi]);
   const liste = v.kayitlar.filter((k) => k.durum !== 'acik');
@@ -211,6 +221,48 @@ document.addEventListener('click', (ev) => {
   if (ev.target.closest('#gorulen-goster')) { depo.yaz('ariza-gorulen', []); bulgular(SON.bulgular, SON.baglantilar); return; }
   const e = ev.target.closest('[data-ekipman]');
   if (e) { suzgecUygula({ ...suzgecOku(), ekipman: e.dataset.ekipman, tip: '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+/**
+ * Kim çözüyor bölümü (18 Aralık 2026): kişi başına onarım payı kişiyi değerlendirir. Demoda herkese açık; kurumda
+ * varsayılan kapalı (bölüm görünmez), açıksa okuma anahtarıyla /v1/cozenler'den gelir. Anahtar yalnız bu sekmede tutulur.
+ */
+const OKUMA_ANAHTARI = 'ariza-okuma-anahtari';
+const okumaAnahtari = () => { try { return sessionStorage.getItem(OKUMA_ANAHTARI) || ''; } catch { return ''; } };
+async function kimCozuyorBolumu(v) {
+  $('kim-cozuyor').hidden = v.kimCozuyor === 'kapali';
+  if (v.kimCozuyor === 'kapali') return;
+  if (v.cozenler) { $('kim-anahtar').replaceChildren(); kimler(v.cozenler); return; }
+  const anahtar = okumaAnahtari();
+  let hata = null;
+  if (anahtar) {
+    const r = await fetch('/v1/cozenler', { headers: { Accept: 'application/json', Authorization: `Bearer ${anahtar}` } }).catch(() => null);
+    if (r?.ok) {
+      const d = await r.json();
+      $('kim-anahtar').replaceChildren(el('p', { class: 'aciklama' }, __('Okuma anahtarı girildi (yalnız bu sekmede).'), ' ',
+        el('button', { type: 'button', class: 'metin-dugme', id: 'kim-unut' }, __('Anahtarı unut'))));
+      kimler(d.tipler.filter((t) => !v.secim.tip || t.tip === v.secim.tip));
+      return;
+    }
+    if (r?.status === 401) { try { sessionStorage.removeItem(OKUMA_ANAHTARI); } catch { /* gizli kip */ } hata = __('Anahtar geçersiz.'); }
+    else hata = __('Veri alınamadı.');
+  }
+  const girdi = el('input', { type: 'password', id: 'kim-girdi', autocomplete: 'off', 'aria-label': __('Okuma anahtarı'), placeholder: __('Okuma anahtarı') });
+  $('kim-anahtar').replaceChildren(el('form', { class: 'durum-kutu anahtar', id: 'kim-form' },
+    el('span', {}, __('Bu bölüm kişi bazlıdır: yalnız yönetici ve ekip lideri görür. Görmek için okuma anahtarını gir (kurulumdaki OKUMA_ANAHTARLARI).')),
+    girdi, el('button', { type: 'submit', class: 'dugme kucuk' }, __('Gir')), hata ? el('span', { class: 'hata', role: 'alert' }, hata) : ''));
+  $('kimler').replaceChildren();
+}
+document.addEventListener('submit', (ev) => {
+  if (ev.target.id !== 'kim-form') return;
+  ev.preventDefault();
+  try { sessionStorage.setItem(OKUMA_ANAHTARI, $('kim-girdi').value.trim()); } catch { /* gizli kip */ }
+  if (SON) kimCozuyorBolumu(SON);
+});
+document.addEventListener('click', (ev) => {
+  if (!ev.target.closest('#kim-unut')) return;
+  try { sessionStorage.removeItem(OKUMA_ANAHTARI); } catch { /* gizli kip */ }
+  if (SON) kimCozuyorBolumu(SON);
 });
 
 /** Kim çözüyor: iş yükü dağılımı ve tipi düzenli çözebilen kişi sayısı. Kişi başına süre gösterilmez (hız sıralaması değil). */
@@ -359,7 +411,7 @@ async function yukle() {
     $('guncel').textContent = __('Güncellendi {0}', [gunSaat(veri.simdi)]);
     kayitlar(veri, Date.parse(veri.simdi));
     bulgular(veri.bulgular, veri.baglantilar);
-    kimler(veri.cozenler);
+    kimCozuyorBolumu(veri);
     paretoCiz(veri.pareto, veri.kayiplar);
     ekipman(veri.ekipmanlar);
     document.querySelector('main').classList.remove('yukleniyor'); // ayrılan yer bırakılır (style.css)

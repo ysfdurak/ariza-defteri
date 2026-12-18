@@ -23,6 +23,48 @@ const kayipMi = (k) => k.kayip !== 'planli';
 /** Oran üç haneye yuvarlanır; kayıp varken 1 (%100,0) yazılmaz: 15 dk duran ekipman "hiç durmadı" görünüyordu. */
 export const oranYuvarla = (x, kayipVar) => (x == null ? null : Math.min(kayipVar ? 0.999 : 1, yuvarla(x, 3)));
 
+/**
+ * Aynı ekipmanda aynı türden çakışan kayıtlar tek arıza sayılır (18 Aralık 2026). Arıza Defteri ikinci açık kaydı
+ * reddetmez (Nabız 4xx'i kalıcı hata sayar, kapatma kuyruğu takılırdı), uyarıyla kabul eder; göstergeler ise onu
+ * çift saymaz: aynı RT-HID iki kez bildirilince arıza sayısı 2, MTBF yarı oluyordu. Kural: önceki kayıt (ya da küme)
+ * kapanmadan başlayan aynı ekipman + aynı tür kaydı ona katılır; küme ilk başlangıçtan son bitişe kadar sürer, biri
+ * açıksa küme açıktır, çözen ve işlem en son biten kayıttan gelir. Planlı bakım birleştirilmez.
+ * Birleşmeyen kayıt aynı nesne olarak döner (kayipDakikalari'nın Map anahtarları bozulmaz); sıra korunur. İdempotenttir.
+ * @returns {object[]} birleşen kümenin temsilcisinde birlesen: [katılan kimlikler]
+ */
+export function cakisanlariBirlestir(kayitlar) {
+  const sirali = kayitlar.filter(kayipMi).sort((a, b) => a.baslangic - b.baslangic || String(a.id).localeCompare(String(b.id)));
+  const son = new Map(); // ekipman|tür → { bas, bit (null: açık), uyeler }
+  const kumeler = new Map(); // baş kayıt → küme
+  const katilan = new Set();
+  for (const k of sirali) {
+    const a = `${k.ekipman}|${k.tur}`;
+    const c = son.get(a);
+    if (c && (c.bit == null || k.baslangic < c.bit)) {
+      c.uyeler.push(k);
+      c.bit = c.bit == null || k.bitis == null ? null : Math.max(c.bit, k.bitis);
+      katilan.add(k);
+      continue;
+    }
+    const yeni = { bas: k.baslangic, bit: k.bitis ?? null, uyeler: [k] };
+    son.set(a, yeni);
+    kumeler.set(k, yeni);
+  }
+  if (!katilan.size) return kayitlar;
+  const sonuc = [];
+  for (const k of kayitlar) {
+    if (katilan.has(k)) continue;
+    const c = kumeler.get(k);
+    if (!c || c.uyeler.length === 1) { sonuc.push(k); continue; }
+    const enSon = c.bit == null ? null : c.uyeler.reduce((x, y) => (y.bitis > x.bitis ? y : x));
+    sonuc.push({
+      ...k, bitis: c.bit, sure_dk: c.bit == null ? null : Math.max(1, Math.round((c.bit - c.bas) / 60_000)),
+      cozen: enSon ? enSon.cozen : null, islem: enSon ? enSon.islem : null, birlesen: c.uyeler.slice(1).map((x) => x.id),
+    });
+  }
+  return sonuc;
+}
+
 /** Kayıt [bas, ...) dönemine değiyor mu: içinde başlamış, önceden başlayıp dönemde bitmiş ya da hâlâ süren. */
 export const donemeDeger = (k, bas) => k.baslangic >= bas || !kapali(k) || k.bitis > bas;
 
@@ -123,6 +165,7 @@ export function kayitGorunumu(k) {
  * @param {(e: object) => object} [o.bakim] ekipmanın bakım durumu
  */
 export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1), basMs = null, vardiya = null } = {}) {
+  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const bas = basMs ?? anMs(gunEkle(bugun, -(gunSayisi - 1)));
   const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
   // Pasif ekipman, dönemde kaydı yoksa listelenmez (Tanımlar ekranı; geçmişi olan pasif ekipman görünmeye devam eder)
@@ -164,6 +207,7 @@ export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 2
  * durus: true satırların toplamı ekipman tablosunun duruş toplamına eşittir.
  */
 export function pareto(kayitlar, { tip, ekipman, bas, simdi = Date.now() } = {}) {
+  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const gruplar = new Map();
   for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) {
     if (ekipman && k.ekipman !== ekipman) continue;
@@ -185,6 +229,7 @@ export function pareto(kayitlar, { tip, ekipman, bas, simdi = Date.now() } = {})
 
 /** 6 büyük kayba göre kayıp süresi (duruş kayıpları + hız + kalite); dakikalar Pareto ile aynı dağıtımdan. */
 export function kayipDagilimi(kayitlar, { bas, simdi = Date.now() } = {}) {
+  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const t = Object.fromEntries(Object.keys(KAYIPLAR).filter((k) => k !== 'planli').map((k) => [k, { kod: k, ad: KAYIPLAR[k], adet: 0, durusDk: 0 }]));
   for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) if (t[k.kayip]) { t[k.kayip].adet++; t[k.kayip].durusDk += d.dk; }
   return Object.values(t).sort((a, b) => b.durusDk - a.durusDk);
@@ -195,6 +240,7 @@ export function kayipDagilimi(kayitlar, { bas, simdi = Date.now() } = {}) {
  * Tek kişinin payı yüksekse o kişi ayrılınca/izne çıkınca o ekipman tipinde onarım uzar: Emanet'in risk sinyali.
  */
 export function cozenDagilimi(kayitlar) {
+  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const tipler = {};
   for (const k of kayitlar) {
     if (!kayipMi(k) || !kapali(k) || !k.cozen) continue;
@@ -248,6 +294,7 @@ export function binomKuyruk(k, n, p) {
  *    (binom, p < 0,01) ve en az 2 tekrar varsa bulgu olur. Operatörün kendi giderdiği basit duruşlar girmez.
  */
 export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1), gunSayisi = 180 } = {}) {
+  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const sonuc = [];
   const ciftler = new Map();
   const genel = [0, 0, 0, 0, 0, 0, 0];
@@ -351,7 +398,8 @@ export const anaVeriler = () => ({
   // oran ve asinma gizlidir: üreticinin "gerçeği"; Nabız Analiz bunları veriden tahmin eder.
   arizaTurleri: ARIZA_TURLERI.map(({ islemler, oran, asinma, eklenen, ...t }) => ({ ...t, kayipAd: KAYIPLAR[t.kayip] })),
   // pasif: Tanımlar ekranında pasife alınan kayıt; eski kayıtlarda adı görünür, yeni işlemde seçilmez
-  kisiler: KISILER.map(({ kod, ad, rol, vardiya, uzmanlik, pasif }) => ({ kod, ad, rol, vardiya, uzmanlik, ...(pasif ? { pasif: true } : {}) })),
+  // ayrilis: bu tarihten sonra başlayan kayıtta kişi bildiren/çözen olamaz (Nabız gibi istemciler seçimde düşebilir)
+  kisiler: KISILER.map(({ kod, ad, rol, vardiya, uzmanlik, pasif, ayrilis }) => ({ kod, ad, rol, vardiya, uzmanlik, ...(pasif ? { pasif: true } : {}), ...(ayrilis ? { ayrilis } : {}) })),
   kayiplar: KAYIPLAR,
   tipler: Object.fromEntries(Object.entries(TIPLER).map(([k, t]) => [k, { ad: t.ad, vardiyalar: t.vardiyalar, bakimGun: t.bakimGun, idealHiz: t.idealHiz, birim: t.birim, onek: planliKod(k).slice(0, -4) }])),
   vardiyalar: VARDIYALAR,

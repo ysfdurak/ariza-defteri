@@ -80,7 +80,9 @@ test('tekrarlayan arıza: onarımdan saatler sonra aynı arıza bulgu olur; tür
 });
 
 test('kim çözüyor: düzenli çözen kişi sayısı; %89/%11 dağılım tek kişiye bağlıdır', () => {
-  const k = (cozen, n) => Array.from({ length: n }, (_, i) => ({ id: `${cozen}${i}`, ekipman: 'SR-01', tur: 'SR-TRY', kayip: 'ariza', baslangic: 1, bitis: 2, sure_dk: 30, cozen }));
+  // Kayıtlar ayrı zamanlarda (çakışan aynı tür kayıt tek arıza sayılır, 18 Aralık 2026)
+  let t = 0;
+  const k = (cozen, n) => Array.from({ length: n }, (_, i) => ({ id: `${cozen}${i}`, ekipman: 'SR-01', tur: 'SR-TRY', kayip: 'ariza', baslangic: (t += 100), bitis: t + 30, sure_dk: 30, cozen }));
   const [sr] = cozenDagilimi([...k('K-MKAYA', 16), ...k('K-HYILDIZ', 2)]);
   assert.equal(sr.cozebilen, 1);
   const [sr2] = cozenDagilimi([...k('K-MKAYA', 10), ...k('K-HYILDIZ', 5), ...k('K-ECELIK', 5)]);

@@ -40,14 +40,25 @@ curl -s http://127.0.0.1:8080/healthz
 | Ayar | Ne yazılır |
 |---|---|
 | `APP_URL` | HTTPS adres |
-| `YAZMA_ANAHTARLARI` | Kayıt yazacak uygulamaların anahtarları (virgülle): `openssl rand -hex 32` |
+| `ISTEMCI_ANAHTARLARI` | Kayıt yazacak her uygulamaya ayrı anahtar, adıyla: `nabiz:<anahtar>,elle:<anahtar>` (`openssl rand -hex 32`). Kayda "yazan uygulama" olarak ad girer |
+| `YONETICI_ANAHTARLARI` | Yanlış kaydı düzelten ve iptal eden yönetici anahtarı (eski değer kaydın geçmişinde kalır; silme yok) |
+| `KIM_COZUYOR` | "Kim çözüyor" (kişi başına onarım payı): varsayılan `kapali`; açmak için `anahtar` ve `OKUMA_ANAHTARLARI` (yalnız yönetici ve ekip liderine verin) |
 | `SENTETIK` | `false` (örnek veri üretilmez) |
 | `TANIM_ANAHTARLARI` | Tanımlar ekranının yönetici anahtarı: `openssl rand -hex 32` (boşsa ekran salt okunur) |
 | `ORNEK_TANIMLAR` | `false`: kurgusal örnek ekipman, tür ve kişiler yüklenmez; listeler boş başlar |
 | `PANO_DONEM` | Panonun açılış dönemi: `24s` (varsayılan), `7g`, `30g`, `90g` |
 | `NABIZ_URL` | Nabız da kuruluysa adresi: bulgulardaki A3 ve bakım bağlantıları |
 
-**Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API).
+**Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API). Kişiyi değerlendiren "Kim çözüyor"
+bölümü kurumda varsayılan kapalıdır; açılırsa panoda okuma anahtarıyla görünür.
+
+**Eski kurulumdan geçiş (0.5.0, tek `YAZMA_ANAHTARLARI`):** hiçbir şey yapmadan çalışmaya devam eder; Nabız'ın ayarı
+(`ARIZA_YAZMA_ANAHTARI`) değişmez, yeni kayıtlarda yazan uygulama `yazma` görünür. Uygulamaları ayırmak için:
+1. Her uygulamaya yeni anahtar üretin (`openssl rand -hex 32`) ve `ISTEMCI_ANAHTARLARI=nabiz:<yeni>,elle:<yeni>` yazın;
+   eski anahtarı şimdilik `YAZMA_ANAHTARLARI`'nda bırakın, `docker compose up -d`.
+2. Nabız'ın `.env`'inde `ARIZA_YAZMA_ANAHTARI`'nı yeni `nabiz` anahtarıyla değiştirip Nabız'ı yeniden başlatın.
+3. Bütün uygulamalar yeni anahtara geçince `YAZMA_ANAHTARLARI`'nı boşaltın. Aynı anahtar iki listede olamaz (sunucu başlamaz).
+Düzeltme ve iptal için `YONETICI_ANAHTARLARI` ekleyin. Eski kayıtların yazanı bilinmez (`null`).
 
 **İlk iş: tanımlar.** `https://ariza.kurum.local/tanimlar.html` açılır, yönetici anahtarı girilir. Sıra:
 ekipman tipleri (forklift, reach truck… hazır gelir; eksikse eklenir) → ekipmanlar → arıza türleri → kişiler.
