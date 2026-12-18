@@ -13,7 +13,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 
-const SUTUNLAR = 'id, gun, kaynak, ekipman, tur, kayip, vardiya, baslangic, bitis, sure_dk, bildiren, cozen, islem, aciklama, onem';
+const SUTUNLAR = 'id, gun, kaynak, ekipman, tur, kayip, vardiya, baslangic, bitis, sure_dk, bildiren, cozen, islem, aciklama, onem, yazan, kapatan, iptal';
+// Sütun sırası satirEkle'deki değerlerle aynıdır (yazan: kaydı açan uygulama; kapatan: kapatan uygulama; iptal: 0/1)
 
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
@@ -38,14 +39,26 @@ export function openStore(dosya) {
     CREATE TABLE IF NOT EXISTS tanim (tur TEXT NOT NULL, kod TEXT NOT NULL, veri TEXT NOT NULL, zaman INTEGER NOT NULL, PRIMARY KEY (tur, kod));
     CREATE TABLE IF NOT EXISTS tanim_iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, tur TEXT NOT NULL, kod TEXT NOT NULL,
       islem TEXT NOT NULL, kim TEXT, onceki TEXT, sonraki TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS ariza_iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, ariza_id TEXT NOT NULL,
+      islem TEXT NOT NULL, uygulama TEXT, onceki TEXT, sonraki TEXT, gerekce TEXT);
+    CREATE INDEX IF NOT EXISTS ariza_iz_kayit ON ariza_iz (ariza_id, id);
     CREATE TABLE IF NOT EXISTS aylik_ozet (
       ay TEXT NOT NULL, kaynak TEXT NOT NULL, ekipman TEXT NOT NULL, tur TEXT NOT NULL, adet INTEGER NOT NULL, durus_dk INTEGER NOT NULL,
       PRIMARY KEY (ay, kaynak, ekipman, tur));
   `);
 
-  const ekle = db.prepare(`INSERT INTO ariza (${SUTUNLAR}, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  // Sürüm geçişi (0.5.0, 18 Aralık 2026): her istemcinin kendi anahtarı ve kaydın yazan/kapatan uygulaması; silme yerine iptal.
+  // Eski veritabanına sütunlar eklenir; eski kayıtlarda yazan boştur (hangi anahtarla yazıldığı bilinmiyordu).
+  const sutunlar = new Set(db.prepare('PRAGMA table_info(ariza)').all().map((r) => r.name));
+  if (!sutunlar.has('yazan')) db.exec('ALTER TABLE ariza ADD COLUMN yazan TEXT');
+  if (!sutunlar.has('kapatan')) db.exec('ALTER TABLE ariza ADD COLUMN kapatan TEXT');
+  if (!sutunlar.has('iptal')) db.exec('ALTER TABLE ariza ADD COLUMN iptal INTEGER NOT NULL DEFAULT 0');
+
+  const ekle = db.prepare(`INSERT INTO ariza (${SUTUNLAR}, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const satirEkle = (k, zaman) => ekle.run(k.id, k.gun, k.kaynak, k.ekipman, k.tur, k.kayip, k.vardiya ?? null, k.baslangic, k.bitis ?? null,
-    k.sure_dk ?? null, k.bildiren ?? null, k.cozen ?? null, k.islem ?? null, k.aciklama ?? null, k.onem, zaman);
+    k.sure_dk ?? null, k.bildiren ?? null, k.cozen ?? null, k.islem ?? null, k.aciklama ?? null, k.onem, k.yazan ?? null, k.kapatan ?? null, k.iptal ? 1 : 0, zaman);
+  const izYaz = db.prepare('INSERT INTO ariza_iz (zaman, ariza_id, islem, uygulama, onceki, sonraki, gerekce) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const izSatiri = (s) => (s ? JSON.stringify(Object.fromEntries(Object.entries(s).filter(([a]) => !['id', 'kaynak'].includes(a)))) : null);
 
   /** Zamanı gelmemiş bilgiyi gizler: bitişi gelecekteyse kayıt açık görünür. */
   const gorunur = (satir, simdi) => (satir.bitis != null && satir.bitis > simdi
@@ -61,6 +74,8 @@ export function openStore(dosya) {
     const simdi = f.simdi ?? Date.now();
     const kosul = ['baslangic <= ?'];
     const deger = [simdi];
+    // İptal edilen kayıt göstergelerden ve listelerden düşer; izde ve /v1/arizalar/<id>'de kalır (iptalDahil: liste ?iptal=1)
+    if (!f.iptalDahil) kosul.push('iptal = 0');
     if (f.bas != null) { kosul.push('baslangic >= ?'); deger.push(f.bas); }
     if (f.bit != null) { kosul.push('baslangic < ?'); deger.push(f.bit); }
     if (f.ekipman) { kosul.push('ekipman = ?'); deger.push(f.ekipman); }
@@ -71,7 +86,14 @@ export function openStore(dosya) {
     return { simdi, kosul: kosul.join(' AND '), deger };
   }
 
+  // İç içe çağrı (tekrarIleYaz içinde gercekEkle) dıştaki işleme katılır: SQLite iç içe BEGIN kabul etmez.
+  let derinlik = 0;
   function islem(fn) {
+    if (derinlik) return fn();
+    derinlik++;
+    try { return islemBaslat(fn); } finally { derinlik--; }
+  }
+  function islemBaslat(fn) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const sonuc = fn();
@@ -158,30 +180,68 @@ export function openStore(dosya) {
 
     /** Ekipman → son biten GERÇEK planlı bakımın bitişi (ms), ne kadar eski olursa olsun. */
     gercekBakimlar(simdi) {
-      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND bitis <= ? GROUP BY ekipman")
+      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND iptal = 0 AND bitis <= ? GROUP BY ekipman")
         .all(simdi).map((r) => [r.ekipman, r.bitis]));
     },
 
+    /** Tek kayıt (iptal edilmiş olsa da döner: iptal alanına bak). */
     kayitBul(id, simdi = Date.now()) {
       const s = db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE id = ? AND baslangic <= ?`).get(id, simdi);
       return s ? gorunur(s, simdi) : null;
     },
 
-    /** Gerçek kayıt (Nabız gibi yazma anahtarı olan istemciden). */
+    /** Gerçek kayıt (Nabız gibi yazma anahtarı olan istemciden). yazan: anahtarın uygulama adı; ize "ekle" yazılır. */
     gercekEkle(k, zaman = Date.now()) {
       const id = `G-${k.gun.replaceAll('-', '')}-${randomBytes(4).toString('hex')}`;
-      satirEkle({ ...k, id, kaynak: 'gercek' }, zaman);
+      islem(() => {
+        satirEkle({ ...k, id, kaynak: 'gercek' }, zaman);
+        izYaz.run(zaman, id, 'ekle', k.yazan ?? null, null, izSatiri(k), null);
+      });
       return id;
     },
 
     /** Açık gerçek kaydı kapatır. Sentetik kayıtlar kapatılamaz. Döner: güncellenen satır sayısı. */
-    gercekKapat(id, { bitis, cozen, islem: yapilan }) {
-      const s = db.prepare("SELECT baslangic FROM ariza WHERE id = ? AND kaynak = 'gercek' AND bitis IS NULL").get(id);
-      if (!s) return 0;
-      const sure = Math.max(1, Math.round((bitis - s.baslangic) / 60_000));
-      return Number(db.prepare("UPDATE ariza SET bitis = ?, sure_dk = ?, cozen = ?, islem = ? WHERE id = ? AND kaynak = 'gercek' AND bitis IS NULL")
-        .run(bitis, sure, cozen, yapilan, id).changes);
+    gercekKapat(id, { bitis, cozen, islem: yapilan, kapatan = null }, zaman = Date.now()) {
+      return islem(() => {
+        const s = db.prepare("SELECT baslangic FROM ariza WHERE id = ? AND kaynak = 'gercek' AND bitis IS NULL").get(id);
+        if (!s) return 0;
+        const sure = Math.max(1, Math.round((bitis - s.baslangic) / 60_000));
+        const n = Number(db.prepare("UPDATE ariza SET bitis = ?, sure_dk = ?, cozen = ?, islem = ?, kapatan = ? WHERE id = ? AND kaynak = 'gercek' AND bitis IS NULL")
+          .run(bitis, sure, cozen, yapilan, kapatan, id).changes);
+        if (n) izYaz.run(zaman, id, 'kapat', kapatan, null, JSON.stringify({ bitis, sure_dk: sure, cozen, islem: yapilan }), null);
+        return n;
+      });
     },
+
+    /**
+     * Yönetici düzeltmesi: değişen alanlar yazılır, eski ve yeni değer ize girer (eski değer kaybolmaz).
+     * degisen: { gun, ekipman, tur, kayip, onem, vardiya, baslangic, bitis, sure_dk, bildiren, cozen, islem, aciklama } alt kümesi.
+     */
+    gercekDuzelt(id, degisen, { uygulama, gerekce }, zaman = Date.now()) {
+      const IZINLI = ['gun', 'ekipman', 'tur', 'kayip', 'onem', 'vardiya', 'baslangic', 'bitis', 'sure_dk', 'bildiren', 'cozen', 'islem', 'aciklama'];
+      return islem(() => {
+        const s = db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE id = ? AND kaynak = 'gercek'`).get(id);
+        if (!s) return 0;
+        const alanlar = Object.keys(degisen).filter((a) => IZINLI.includes(a) && degisen[a] !== s[a]);
+        if (!alanlar.length) return 0;
+        db.prepare(`UPDATE ariza SET ${alanlar.map((a) => `${a} = ?`).join(', ')} WHERE id = ?`).run(...alanlar.map((a) => degisen[a] ?? null), id);
+        izYaz.run(zaman, id, 'duzelt', uygulama, JSON.stringify(Object.fromEntries(alanlar.map((a) => [a, s[a]]))), JSON.stringify(Object.fromEntries(alanlar.map((a) => [a, degisen[a] ?? null]))), gerekce);
+        return alanlar.length;
+      });
+    },
+
+    /** Silme yok: kayıt iptal edilir (göstergelerden düşer, izde kalır). Döner: 1 iptal edildi, 0 zaten iptal ya da yok. */
+    gercekIptal(id, { uygulama, gerekce }, zaman = Date.now()) {
+      return islem(() => {
+        const n = Number(db.prepare("UPDATE ariza SET iptal = 1 WHERE id = ? AND kaynak = 'gercek' AND iptal = 0").run(id).changes);
+        if (n) izYaz.run(zaman, id, 'iptal', uygulama, JSON.stringify({ iptal: 0 }), JSON.stringify({ iptal: 1 }), gerekce);
+        return n;
+      });
+    },
+
+    /** Kaydın geçmişi (eskiden yeniye). */
+    arizaIzi: (id) => db.prepare('SELECT zaman, islem, uygulama, onceki, sonraki, gerekce FROM ariza_iz WHERE ariza_id = ? ORDER BY id').all(id)
+      .map((r) => ({ ...r, onceki: r.onceki ? JSON.parse(r.onceki) : null, sonraki: r.sonraki ? JSON.parse(r.sonraki) : null })),
 
     /** Saklama süresini aşan sentetik kayıtları aylık özete aktarıp siler. "uretim" satırları kalır; o günler yeniden üretilmez. */
     temizle(sinirGun) {

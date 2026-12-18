@@ -31,13 +31,14 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `GET /v1/ana-veriler` | – | ekipmanlar, arıza türleri, kişiler, kayıp sınıfları |
 | `GET /v1/ekipman` | – | ekipmanlar ve bugünkü bakım durumu |
 | `GET /v1/ekipman/{kod}` | `gun` (30) | tek ekipmanın özeti, Pareto'su, son 20 kaydı |
-| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner |
-| `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404) |
+| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `iptal=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner. İptal edilen kayıt listede yoktur; `iptal=1` ile `durum: "iptal"` olarak gelir. Her kayıtta `yazan` ve `kapatan` (anahtarın uygulama adı; 0.5.0 öncesi kayıtlarda `null`) |
+| `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404; iptal edildiyse `iptal: true`, `durum: "iptal"`) |
+| `GET /v1/arizalar/{id}/iz` | – | kaydın geçmişi: `ekle`, `kapat`, `duzelt` (`onceki`/`sonraki` değerleriyle), `iptal`; her satırda uygulama, zaman, gerekçe |
 | `GET /v1/ozet` | `gun` (30), `tip`, `ekipman` | ekipman başına arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım; Pareto; 6 büyük kayıp |
 | `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk`, `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
-| `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez |
-| `GET /v1/bulgular` | `gun` (180; gerçek sıklıkta desen görmek için 6 ay gerekir) | tekrarlayan gün, tek kişiye bağımlılık, geciken bakım |
-| `GET /v1/pano` | – | arayüzün tek isteği (dakikada bir hesaplanır) |
+| `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez. **Kişi bazlı ölçü:** demoda açık; kurumda `KIM_COZUYOR=kapali` (varsayılan) iken `404`, `KIM_COZUYOR=anahtar` iken `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ister (`401`) |
+| `GET /v1/bulgular` | `gun` (180; gerçek sıklıkta desen görmek için 6 ay gerekir) | tekrarlayan gün, tek kişiye bağımlılık, geciken bakım. "Tek kişiye bağımlılık" (kişinin adı ve payı) yalnız "Kim çözüyor"u okuyabilene döner |
+| `GET /v1/pano` | – | arayüzün tek isteği (dakikada bir hesaplanır). `kimCozuyor`: `acik`, `anahtar`, `kapali`; `acik` değilse `cozenler` `null` |
 
 `gun` 1-1100 arasında olmalıdır (3 yıllık geçmiş), aksi hâlde `400` döner. Tanınmayan parametre ya da değer de (`?ekipmn=…`, `?tip=YOK`, `?acik=0`) sessizce yok sayılmaz, `400` döner.
 
@@ -52,7 +53,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `kullanilabilirlik` | 1 − `planliSuredeDurusDk` / `planliDk`; kayıp varken en çok 0,999 |
 | `mtbfSaat` | (`planliDk` − `planliSuredeDurusDk`) / `arizaSayisi` |
 | `mttrDk` | Dönemde başlayıp **biten** arızaların ortalama onarım süresi |
-| `arizaSayisi`, `digerKayipSayisi` | Dönemde **başlayan** kayıtlar |
+| `arizaSayisi`, `digerKayipSayisi` | Dönemde **başlayan** kayıtlar. Aynı ekipmanda aynı türden, öncekinin bitişinden önce başlayan ikinci kayıt aynı arızadır (çift bildirim): bir kez sayılır, onarımı ilk başlangıçtan son bitişe (18 Aralık 2026). Pareto, kayıp dağılımı, MTTR, "Kim çözüyor" ve bulgular da aynı kuralı kullanır. İptal edilen kayıt hiçbir göstergeye girmez |
 | `acik`, `bakimda` | Şu an süren kayıt sayısı (planlı bakım hariç, dönemden bağımsız); şu an planlı bakımda mı |
 | `enSikTur.esit` | En çok görülen tür başka bir türle eşitse `true` |
 
@@ -60,7 +61,7 @@ Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden
 
 ## Yazma (anahtar gerekir)
 
-`Authorization: Bearer <YAZMA_ANAHTARLARI'ndan biri>`. Tarayıcıdan başka bir siteden gelen istek (`Origin` ya da `Sec-Fetch-Site`) `403` alır. Gövde en fazla 8 KB olabilir (`413`).
+`Authorization: Bearer <anahtar>`. Her istemcinin kendi anahtarı olur: `ISTEMCI_ANAHTARLARI=nabiz:<anahtar>,elle:<anahtar>`; kayda `yazan` (açan) ve `kapatan` olarak bu ad yazılır. Eski tek liste `YAZMA_ANAHTARLARI` çalışmaya devam eder (ad: `yazma`). `YONETICI_ANAHTARLARI` her şeyi yazar, düzeltme ve iptali yalnız o yapar (ad: `yonetici`). Tarayıcıdan başka bir siteden gelen istek (`Origin` ya da `Sec-Fetch-Site`) `403` alır. Gövde en fazla 8 KB olabilir (`413`).
 
 ```http
 POST /v1/arizalar
@@ -70,7 +71,21 @@ POST /v1/arizalar
 POST /v1/arizalar/G-20261124-1a2b3c4d/kapat
 { "cozen": "K-SAYDIN", "islem": "Hortum değiştirildi", "bitis": "2026-11-24T14:50:00+03:00" }
 → 200 + kayıt (sure_dk hesaplanır) · zaten kapalıysa 409
+
+POST /v1/arizalar/G-20261124-1a2b3c4d/duzelt      (yalnız yönetici anahtarı; değilse 403)
+{ "ekipman": "FL-02", "baslangic": "2026-11-24T14:10:00+03:00", "gerekce": "Yanlış forklift seçilmiş" }
+→ 200 + kayıt + iz (eski ve yeni değer). Alanlar: ekipman, tur, baslangic, bitis (kapalı kayıtta), bildiren, cozen, islem, aciklama; gerekce zorunlu. 7 gün sınırı yoktur.
+
+POST /v1/arizalar/G-20261124-1a2b3c4d/iptal       (yalnız yönetici anahtarı)
+{ "gerekce": "Deneme kaydı" }
+→ 200 + kayıt (durum: "iptal") · zaten iptalse 409. Silme yoktur: kayıt göstergelerden ve listelerden düşer, izde kalır.
 ```
+
+**Aynı arıza iki kez:** aynı ekipmanda aynı türden açık kayıt varken yeni kayıt **reddedilmez** (Nabız 4xx'i kalıcı hata sayar), `201` ile birlikte `uyari: { kod: "acik_ariza_var", kayitlar: [...], mesaj }` döner; göstergeler ikisini tek arıza sayar.
+
+**Ayrılan kişi:** kişinin `ayrilis` tarihi varsa (Tanımlar › Kişiler), o günden **sonra** başlayan kayıtta bildiren, o günden sonra biten kayıtta çözen olamaz (`400`, `kod: ayrildi`); ayrılış günü ve önceki günler girilebilir.
+
+**İptal edilmiş kaydı kapatma:** Nabız iptalden habersiz kapatmayı gönderirse `200` alır, kayıt iptal kalır (kuyruğu hataya düşmez).
 
 Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz, takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
 

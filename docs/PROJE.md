@@ -146,6 +146,7 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 | --- | --- |
 | `uretici.test.js` | Aynı gün aynı çıktı. Kayıtlar tutarlı. RT-03 cuma payı %40'ın üstünde. Sorter'da Murat'ın payı %70'in üstünde, izindeyken ortalama onarım 1,4 katından uzun. Geciken bakımda arıza 1,4 katından sık. Otonom bakımdan sonra forklift arızası azalıyor. |
 | `analiz.test.js` | MTTR, MTBF ve kullanılabilirlik elle hesaplananla aynı. Pareto sırası ve kümülatif doğru. Üç farklı 180 günlük dönemde bulgular **yalnız** RT-03 cuma ve sorter/Murat. |
+| `karar.test.js` | 18 Aralık kararları: kim çözüyor yetkisi (API, pano, MCP), ayrılış tarihi, çift kayıt uyarısı ve tek sayım, istemci anahtarı/düzeltme/iptal/iz, eski tek anahtar ve Nabız istek biçimi, 0.2.0 veritabanı, demo MCP'de ziyaretçi adı. |
 | `gosterge.test.js` | Sabit saatte: süren arıza, gece yarısını aşan arıza, çakışan kayıt, süren bakım, planlı sürenin `/v1/uretim` ile eşitliği, Pareto = tablo, kesilen liste, süzgeçler. |
 | `ekran/` | Sabit saatli sunucu (12.12.2026 00:30, RT-03 arızalı) üzerinde ekran testleri: aynı sayı her yerde aynı mı, TR/EN, telefon düzeni, CSV. Araç: ysfdurak.com/sablonlar/ekran-testleri. |
 | `store.test.js` | Yeniden yazmada çift kayıt yok. Gelecek kayıt görünmüyor, açık arızanın sonucu gizli. Zamanlayıcı ikinci çalıştırmada bir şey yapmıyor, eski kayıt özetleniyor. |
@@ -316,6 +317,25 @@ süzgeci kullanmadan mı, kullanarak mı çözüyor, kaç dokunuşta?
 **Şöyle daha iyi olur.** "Gördüm" işareti tarayıcıda tutuluyor; ekip panosu olarak kullanılırsa kim neyi gördü bilinmez.
 Kurum kurulumunda giriş gelirse sunucuda tutulmalı.
 
+## 8f. Kim neyi görür, kim neyi düzeltir (0.5.0, 18 Aralık 2026)
+
+Kör test ön testinden sonra Yusuf'un kararları. Arıza Defteri'nde kişi girişi yok; yetki **anahtarla** kurulur.
+
+| Karar | Nasıl uygulandı | Neden böyle |
+| --- | --- | --- |
+| "Kim çözüyor" kişiyi değerlendirir | Kurumda `KIM_COZUYOR=kapali` varsayılan; `anahtar` ile `OKUMA_ANAHTARLARI`/`YONETICI_ANAHTARLARI` ister. Pano bölümü gizlenir ya da anahtar sorar; `/v1/cozenler` 404/401; MCP aracı listelenmez; "tek kişiye bağımlılık" bulgusu (ad ve pay) da yetkisize gitmez | Kişi bazlı ölçüyü yalnız yönetici ve ekibinin lideri görür (portföy kuralı). Ekranda gizlemek yetmez: veri API'den de gelmemeli |
+| Ayrılan kişi | Kişiye `ayrilis` tarihi (Tanımlar ekranı, Excel sütunu). Sonraki günde başlayan kayıtta bildiren, sonraki günde biten kayıtta çözen olamaz | Sahada ayrılmış kişi arıza kapatamaz; ama geç girilen kayıt (önceki günler) meşrudur. Pasif ayrı kalır: pasif "yeni işlemde seçilmez" demektir, tarih vermez |
+| Aynı arıza iki kez | Reddedilmez, `uyari` döner; panoda "Aynı arıza zaten açık" etiketi. Göstergeler `cakisanlariBirlestir` ile tek arıza sayar (ilk başlangıçtan son bitişe) | Nabız 4xx'i kalıcı hata sayar; reddetmek kapatma kuyruğunu takardı. Çift sayım MTBF'yi yarıya indiriyordu |
+| Her istemciye ayrı anahtar | `ISTEMCI_ANAHTARLARI=nabiz:..,elle:..`; kayıtta `yazan`/`kapatan`; `ariza_iz` tablosu (ekle, kapat, düzelt eski/yeni, iptal). Düzeltme ve iptal yalnız `YONETICI_ANAHTARLARI`. Silme yok, `iptal` sütunu | Kim yazdı bilinmiyordu, yanlış kayıt göstergeyi kalıcı bozuyordu. Eski `YAZMA_ANAHTARLARI` çalışır (ad `yazma`): Nabız'ın kurulumu bozulmaz |
+| Demo MCP | Demoda araçlar `yerlesikIle()` içinde çalışır: katalog bir anlığına hazır tanımlara döner, sonra geri yüklenir (eşzamanlı, araya istek giremez) | Ziyaretçinin ekipman adına yazdığı talimat Claude'a veri diye gidiyordu (istem enjeksiyonu) |
+
+**Neden "iptal" ve "silme" değil?** Bakım verisi denetlenir: bir arıza kaydı kaybolursa MTBF düzelir ama kimse nedenini
+bilemez. İptal, göstergeden düşürür ve izde kim, ne zaman, neden diye kalır. Alternatif (gerçek silme + ayrı arşiv) iki yerde
+tutarlılık ister; tek sütun daha basit.
+
+**Kendini sına:** İptal edilmiş açık kaydı Nabız kapatmaya çalışırsa ne olur, neden? (200 döner, kayıt iptal kalır:
+Nabız 409'u kalıcı hata sayıp kuyruğunu hataya düşürürdü.)
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -363,6 +383,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-18 | 0.5.0 kararlar: "Kim çözüyor" kurumda kapalı/okuma anahtarıyla; kişiye ayrılış tarihi; aynı türden ikinci açık arıza uyarıyla kabul, göstergeler çift saymaz; istemci başına anahtar, yazan/kapatan, yönetici düzeltmesi ve iptal (iz); demo MCP yalnız hazır tanımlar; bkz. 8f |
 | 2026-12-17 | Süzgeçli pano: dönem/tip/ekipman/vardiya, açık işler + dönemin kayıtları, grafikli Pareto, sıralanan ekipman tablosu, bulgulara eylem ve "gördüm", tekrarlayan arıza bulgusu, kim çözüyor: düzenli çözen kişi sayısı; bkz. 8e |
 | 2026-12-17 | Tanımlar ekranı: tip, ekipman, arıza türü, kişi ekle/düzelt/pasife al; Excel ile al ve ver; demoda gece silinir, kurumda yönetici anahtarı; üretici yalnız yerleşik kataloğu kullanır; bkz. 8d |
 | 2026-12-17 | Çok gözlü tarama: süren arıza duruşa girer; planlı süre `/v1/uretim` ile aynı ve şu ana kadar; gün dönümünü aşan ve çakışan duruş; kesilen liste `toplam`/`devamiVar`; `ozet?tip=`; telefonda ekipman kartları; ekran testleri |

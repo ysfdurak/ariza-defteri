@@ -110,7 +110,7 @@ test('Excel: dışa aktarılan dosya içe aktarmanın şablonudur; dene yazmaz, 
   const { iste, metin, kapat } = await kur();
   try {
     const disa = await metin('/v1/disa/tanimlar-kisi.csv');
-    assert.match(disa, /^\uFEFF?Kod;Ad;Rol;Vardiya;Uzmanlık;Pasif\r\n/);
+    assert.match(disa, /^\uFEFF?Kod;Ad;Rol;Vardiya;Uzmanlık;Pasif;Ayrılış tarihi\r\n/);
     assert.match(disa, /K-MKAYA;Murat Kaya;teknisyen;1;sorter:1 elektrik:0.9 mekanik:0.5;hayır/);
     const dosya = 'Kod;Ad;Rol;Vardiya;Uzmanlık\r\nK-AYILMAZ;Ahmet Yılmaz;teknisyen;2;mekanik:0,8 hidrolik:1\r\nK-ZKARA;Zehra Kara;operator;3;\r\n';
     const d = await iste('/v1/tanimlar/kisi/ice', { csv: dosya, dene: true });

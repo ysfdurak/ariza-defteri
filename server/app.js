@@ -25,12 +25,15 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   const BASLANGIC = simdi();
-  const servis = servisOlustur({ store, simdi, ornekTanimlar: config.ornekTanimlar, tanimDuzenleme: config.tanimDuzenleme, varsayilanDonem: config.panoDonem, nabizUrl: config.nabizUrl });
+  const servis = servisOlustur({ store, simdi, ornekTanimlar: config.ornekTanimlar, tanimDuzenleme: config.tanimDuzenleme, varsayilanDonem: config.panoDonem, nabizUrl: config.nabizUrl, kimCozuyor: config.kimCozuyor });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
-  const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
+  // Yazma anahtarları istemci adıyla: { ad, yonetici, ozet }. Kayda yazan/kapatan uygulama olarak ad girer.
+  const istemciler = config.yazmaAnahtarlari.map((x) => ({ ad: x.ad, yonetici: !!x.yonetici, ozet: ozet(x.anahtar) }));
+  const yazmaAnahtarlari = istemciler.map((x) => x.ozet);
+  const okumaAnahtarlari = [...config.okumaAnahtarlari.map(ozet), ...istemciler.filter((x) => x.yonetici).map((x) => x.ozet)];
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
   const tanimAnahtarlari = config.tanimAnahtarlari.map(ozet);
-  const mcp = config.mcpEnabled ? createMcpHandler({ servis, log, sentetik: config.sentetik }) : null;
+  const mcp = config.mcpEnabled ? createMcpHandler({ servis, log, sentetik: config.sentetik, kimCozuyor: config.kimCozuyor !== 'kapali', yerlesikTanimlar: config.tanimDuzenleme === 'acik' }) : null;
   const tuz = store.tuz();
   const appOrigin = new URL(config.appUrl).origin;
 
@@ -66,6 +69,17 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     const h = ozet(sunulan);
     return liste.some((a) => timingSafeEqual(a, h));
   }
+  /** Anahtarın sahibi olan istemci ({ ad, yonetici }) ya da null. Bütün anahtarlar sabit sürede karşılaştırılır. */
+  function istemci(req) {
+    const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
+    if (!m) return null;
+    const h = ozet(m[1]);
+    let bulunan = null;
+    for (const x of istemciler) if (timingSafeEqual(x.ozet, h)) bulunan = x;
+    return bulunan;
+  }
+  /** "Kim çözüyor" okunabilir mi: demoda herkes; kurumda okuma ya da yönetici anahtarıyla (KIM_COZUYOR=anahtar). */
+  const kimCozuyorOkur = (req) => config.kimCozuyor === 'acik' || (config.kimCozuyor === 'anahtar' && yetkili(req, okumaAnahtarlari));
 
   function basliklar(res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -120,7 +134,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/ana-veriler') return json(res, 200, servis.anaVeriler(q));
       if (path === '/v1/ekipman') return json(res, 200, { ekipmanlar: servis.ekipmanlar(q) });
       if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q));
-      if (path.startsWith('/v1/arizalar/')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q));
+      if (path.startsWith('/v1/arizalar/') && !path.endsWith('/iz')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q));
       if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/v1/disa/ozet.csv') {
@@ -128,9 +142,15 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
         return csvGonder(res, `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
       }
       if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q));
-      if (path === '/v1/cozenler') return json(res, 200, servis.cozenler(q));
-      if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q));
-      if (path === '/v1/pano') return json(res, 200, servis.pano(q));
+      if (path === '/v1/cozenler') {
+        if (config.kimCozuyor === 'kapali') return json(res, 404, { hata: __('"Kim çözüyor" bu kurulumda kapalı (KIM_COZUYOR=kapali).'), kod: 'kapali' });
+        if (!kimCozuyorOkur(req)) return json(res, 401, { hata: __('"Kim çözüyor" kişi bazlı bir ölçüdür: okumak için okuma anahtarı gerekli (Authorization: Bearer ...).'), kod: 'anahtar' });
+        return json(res, 200, servis.cozenler(q));
+      }
+      if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q, { kimCozuyor: kimCozuyorOkur(req) }));
+      const iz = /^\/v1\/arizalar\/([^/]+)\/iz$/.exec(path);
+      if (iz) return json(res, 200, servis.arizaIzi(iz[1], q));
+      if (path === '/v1/pano') return json(res, 200, servis.pano(q, { kimCozuyor: config.kimCozuyor === 'acik' }));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
       if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
       const t = /^\/v1\/disa\/tanimlar-(tip|ekipman|tur|kisi)\.csv$/.exec(path);
@@ -156,11 +176,16 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       const kayitlar = Array.isArray(g.kayitlar) ? g.kayitlar : g.kayit ? [g.kayit] : [];
       return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, { ...ayar, yalnizEkle: g.yeni === true }));
     }
-    if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
+    const kim = istemci(req);
+    if (!kim) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
     const govde = await readJson(req);
-    const m = /^\/v1\/arizalar\/([^/]+)\/kapat$/.exec(path);
-    const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde) })
-      : m ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde) }) : null;
+    const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|duzelt|iptal)$/.exec(path);
+    // Düzeltme ve iptal yalnız yönetici anahtarıyla (18 Aralık 2026); eski değer kaydın izinde kalır
+    if (m && m[2] !== 'kapat' && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
+    const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde, { uygulama: kim.ad }) })
+      : m?.[2] === 'kapat' ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde, { uygulama: kim.ad }) })
+        : m?.[2] === 'duzelt' ? () => ({ durum: 200, veri: servis.arizaDuzelt(m[1], govde, { uygulama: kim.ad }) })
+          : m?.[2] === 'iptal' ? () => ({ durum: 200, veri: servis.arizaIptal(m[1], govde, { uygulama: kim.ad }) }) : null;
     if (!yap) return json(res, 404, { hata: __('Bulunamadı.') });
     // Idempotency-Key (GH-012): yanıtı kaybolan istek aynı anahtarla tekrar gelirse işlem yinelenmez, ilk yanıt döner.
     const anahtar = req.headers['idempotency-key'];

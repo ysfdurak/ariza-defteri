@@ -90,6 +90,7 @@ h2 { margin: 0; font-size: 1.05rem; }
 .akis-satir.planli .akis-ust span { color: var(--iyi); }
 .cip { display: inline-block; padding: 0 7px; border-radius: 6px; background: var(--bar); color: var(--yazi); font-size: 0.78rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cip-acik { background: var(--vurgu); color: #fff; }
+.cip-uyari { background: var(--uyari-acik); color: var(--uyari); margin: 4px 0 0; max-width: 100%; overflow-wrap: anywhere; }
 
 .bulgular, .kimler { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .bulgu { border-left: 3px solid var(--uyari); padding: 4px 0 4px 12px; }

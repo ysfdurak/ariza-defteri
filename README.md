@@ -15,10 +15,10 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 - **Excel'e aktarma (0.3.0):** Dönem özeti ekipman başına (arıza, duruş, MTTR, MTBF, bakım gecikmesi) Türkçe Excel'de doğrudan açılır. Yedek aracı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Süzgeçli pano (0.4.0):** Dönem (son 24 saat, 7/30/90 gün ya da tarih aralığı), ekipman tipi, ekipman ve vardiya. Kartlar, açık işler, dönemin kayıtları, Pareto ve ekipman tablosu aynı dönemi kullanır; kullanılabilirlik kartı 30 günlük kıyası da yazar. Pareto grafiklidir (türün kendi payı ve kümülatif çizgi, süre ya da adet). Ekipman tablosu sütunlara göre sıralanır. Açılış dönemi `PANO_DONEM`.
 - **TPM göstergeleri:** MTTR, MTBF, kullanılabilirlik, arıza Pareto'su, 6 büyük kayıp dağılımı ve planlı bakım durumu.
-- **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir.
+- **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir. Kişiyi değerlendirdiği için kurumda varsayılan kapalıdır; açılırsa okuma anahtarıyla görünür (`KIM_COZUYOR`, `OKUMA_ANAHTARLARI`).
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.
 - **Tanımlar (`/tanimlar.html`):** Ekipman tipi, ekipman, arıza türü ve kişi ekrandan ya da Excel'den (CSV) eklenir, adı düzeltilir, pasife alınır. Kod sonradan değişmez, kayıt silinmez (eski kayıtlar adını göstermeye devam eder). Örnek veri üreticisi yalnız yerleşik kataloğu kullanır: eklenen ekipmana sentetik kayıt yazılmaz. Demoda herkes değiştirir ve eklenenler her gece silinir; kurumda yönetici anahtarıyla (`TANIM_ANAHTARLARI`), `ORNEK_TANIMLAR=false` ile listeler boş başlar.
-- **Gerçek kayıt:** Yazma anahtarı olan uygulama (Nabız) gerçek arıza bildirir ve kapatır. Sentetik ve gerçek kayıt `kaynak` alanıyla ayrılır.
+- **Gerçek kayıt:** Yazma anahtarı olan uygulama (Nabız) gerçek arıza bildirir ve kapatır. Her uygulamanın kendi anahtarı olur, kayıtta yazan ve kapatan uygulama görünür. Yanlış kaydı yalnız yönetici anahtarı düzeltir ya da iptal eder (silme yok; eski değer kaydın geçmişinde). Aynı arıza iki kez bildirilirse kabul edilir, uyarılır ve göstergeler tek sayar. Sentetik ve gerçek kayıt `kaynak` alanıyla ayrılır.
 
 ## Dil / Language
 Arayüz Türkçe ve İngilizce: sağ üstteki düğme ya da adreste `?lang=en`. The board is available in English: use the
@@ -72,6 +72,7 @@ npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 | `POST /v1/tanimlar/{tur}/ice` | `{ csv, dene }`: Excel'den al; `dene: true` yalnız denetler |
 | `POST /v1/arizalar` (anahtar) | Gerçek arıza bildir |
 | `POST /v1/arizalar/{id}/kapat` (anahtar) | Gerçek arızayı kapat |
+| `POST /v1/arizalar/{id}/duzelt`, `/iptal` (yönetici anahtarı) | Yanlış kaydı düzelt (gerekçeyle) ya da iptal et; `GET /v1/arizalar/{id}/iz` geçmişi verir |
 
 Ayrıntı: [docs/API.md](docs/API.md). MCP: [docs/MCP.md](docs/MCP.md).
 

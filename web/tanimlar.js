@@ -112,7 +112,7 @@ const tipAd = (kod) => __d(V.tipler.find((t) => t.kod === kod)?.ad ?? kod);
 function ozet(tur, x) {
   if (tur === 'ekipman') return [tipAd(x.tip), __d(x.bolge ?? ''), x.devreye ? __('devreye {0}', [x.devreye.split('-').reverse().join('.')]) : ''];
   if (tur === 'tur') return [tipAd(x.tip), __d(V.secenekler.kayiplar.find((k) => k.kod === x.kayip)?.ad ?? x.kayip), UZMANLIK[x.uzmanlik] ?? x.uzmanlik, ONEM[x.onem] ?? x.onem, x.operator ? __('operatör giderir') : ''];
-  if (tur === 'kisi') return [ROL[x.rol] ?? x.rol, __('{0}. vardiya', [x.vardiya]), Object.keys(x.uzmanlik ?? {}).map((k) => UZMANLIK[k] ?? k).join(', ')];
+  if (tur === 'kisi') return [ROL[x.rol] ?? x.rol, __('{0}. vardiya', [x.vardiya]), Object.keys(x.uzmanlik ?? {}).map((k) => UZMANLIK[k] ?? k).join(', '), x.ayrilis ? __('ayrılış {0}', [x.ayrilis.split('-').reverse().join('.')]) : ''];
   return [__('{0} gün bakım', [x.bakimGun]), __('vardiya {0}', [x.vardiyalar.join(', ')]), __('saatte {0} {1}', [x.idealHiz.toLocaleString('tr-TR'), __d(x.birim)]), __('önek {0}', [x.onek])];
 }
 
@@ -176,6 +176,8 @@ function form(tur, x) {
       ...Object.entries(UZMANLIK).map(([k, a]) => el('label', {}, a, ' ', el('input', { type: 'number', name: `uz-${k}`, min: 0.1, max: 1, step: 0.1, value: x?.uzmanlik?.[k] ?? '', disabled: kilit, inputmode: 'decimal' }))));
     rol.addEventListener('change', () => { uz.hidden = rol.value !== 'teknisyen'; });
     alanlar.push(uz);
+    // Ayrılış tarihi (18 Aralık 2026): sonraki günlerde başlayan kayıtta bildiren/çözen olamaz; boş bırakılırsa silinir
+    alan('ayrilis', __('Ayrılış tarihi'), el('input', { type: 'date', value: x?.ayrilis ?? '', disabled: kilit }), __('Bu tarihten sonraki kayıtlarda bildiren ya da çözen olamaz; önceki günler girilebilir.'));
   } else {
     if (yeni) metin('onek', __('Önek'), '', { maxlength: 3, required: true, not: __('2–3 büyük harf; planlı bakım kodu: ÖNEK-PLN') });
     alan('bakimGun', __('Bakım aralığı (gün)'), el('input', { type: 'number', min: 1, max: 365, value: x?.bakimGun ?? 30, disabled: kilit, inputmode: 'numeric' }));
@@ -202,6 +204,7 @@ function form(tur, x) {
     }
     if (g.ad && !yeni && g.ad === __d(x.ad)) g.ad = x.ad; // çevrilmiş adı geri yazma
     if (tur === 'tur' && !kilit) g.operator = d.get('operator') === 'on';
+    if (tur === 'kisi' && !kilit) g.ayrilis = String(d.get('ayrilis') ?? '');
     if (tur === 'kisi' && !kilit) g.uzmanlik = Object.fromEntries(Object.keys(UZMANLIK).map((k) => [k, Number(String(d.get(`uz-${k}`) ?? '').replace(',', '.'))]).filter(([, v]) => v > 0));
     if (tur === 'tip' && !kilit) g.vardiyalar = [1, 2, 3].filter((v) => d.get(`v-${v}`) === 'on');
     if (tur === 'tip' && g.onek) g.onek = g.onek.toUpperCase();
