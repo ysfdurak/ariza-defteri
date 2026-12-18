@@ -17,8 +17,10 @@ const bosDepo = () => openStore(join(mkdtempSync(join(tmpdir(), 'ariza-gosterge-
 const DK = 60_000;
 
 /** Saati ayarlanabilen servis. uret: kaç günlük sentetik geçmiş (null: yalnız elle eklenen kayıtlar). */
-function kur(an, uret = null) {
+function kur(an, uret = null, { kurulum = gunEkle(new Date(an + 3 * 3600e3).toISOString().slice(0, 10), -400) } = {}) {
   const store = bosDepo();
+  // Kurum kurulumu bu testlerde eskidir (verinin başladığı gün); yeni kurulumun ilk günleri ayrı sınanır
+  if (kurulum) store.veriBaslangici(kurulum);
   let simdi = an;
   if (uret != null) uretimiTamamla({ store, simdi, gecmisGun: uret });
   const servis = servisOlustur({ store, simdi: () => simdi });

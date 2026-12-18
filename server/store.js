@@ -234,6 +234,20 @@ export function openStore(dosya) {
       });
     },
 
+    /**
+     * Gerçek verinin başladığı gün: kurulum günü (ilk açılışta meta'ya yazılır) ile en eski gerçek kaydın günü,
+     * hangisi önceyse. Kurum kurulumunda bundan önceki günlerin planlı süresi yoktur: veri yokken "hiç durmadı" sayılmaz.
+     */
+    veriBaslangici(bugun) {
+      let kurulum = db.prepare("SELECT deger FROM meta WHERE anahtar = 'kurulum'").get()?.deger;
+      if (!kurulum) {
+        kurulum = bugun;
+        db.prepare("INSERT INTO meta (anahtar, deger) VALUES ('kurulum', ?) ON CONFLICT(anahtar) DO NOTHING").run(kurulum);
+      }
+      const ilk = db.prepare("SELECT MIN(gun) AS g FROM ariza WHERE kaynak = 'gercek'").get()?.g;
+      return ilk && ilk < kurulum ? ilk : kurulum;
+    },
+
     /** Ziyaretçi kimliği özetlenirken kullanılan gizli tuz (IP'nin kendisi hiçbir yerde saklanmaz). */
     tuz() {
       const s = db.prepare("SELECT deger FROM meta WHERE anahtar = 'tuz'").get();

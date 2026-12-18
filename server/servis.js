@@ -5,7 +5,8 @@ import { anaVeriler, bulgular, cozenDagilimi, donemeDeger, ekipmanOzeti, kayipDa
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
 import { AZAMI_EKLENEN, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, dogrula, liste as tanimListesi, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
-import { csv, csvOku } from './csv.js';
+import { csv } from './csv.js';
+import { csvOku } from './csv-oku.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -34,6 +35,13 @@ function parametreler(q, ...izinli) {
   }
 }
 
+/** Yazma gövdesinde tanınmayan alan sessizce atılmaz: "aciklma" yazan istemcinin açıklaması söylenmeden kayboluyordu. */
+function govdeAlanlari(g, ...izinli) {
+  for (const ad of Object.keys(g)) {
+    if (!izinli.includes(ad)) throw new KuralHatasi(__('Tanınmayan alan: {0}. Geçerli olanlar: {1}.', [ad.slice(0, 40), izinli.join(', ')]));
+  }
+}
+
 /** Kullanıcı metni: tür, uzunluk, kontrol karakteri denetimi. */
 function metin(v, ad, { zorunlu = false } = {}) {
   if (v == null || v === '') {
@@ -42,6 +50,8 @@ function metin(v, ad, { zorunlu = false } = {}) {
   }
   if (typeof v !== 'string') throw new KuralHatasi(__('{0} metin olmalı.', [ad]));
   const t = v.trim();
+  // Yalnız boşluktan oluşan zorunlu alan boş sayılır: "   " çözeni ve işlemi boş kapanmış kayıt bırakıyordu (ön test, 18 Aralık 2026)
+  if (!t && zorunlu) throw new KuralHatasi(__('{0} gerekli.', [ad]));
   if (t.length > METIN_SINIRI) throw new KuralHatasi(__('{0} en fazla {1} karakter olabilir.', [ad, METIN_SINIRI]));
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(__('{0} geçersiz karakter içeriyor.', [ad]));
   return t || null;
@@ -49,7 +59,9 @@ function metin(v, ad, { zorunlu = false } = {}) {
 
 function zamanOku(v, ad, simdi) {
   if (v == null || v === '') return simdi;
-  const ms = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN;
+  const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(v) : null;
+  // Takvimde olmayan gün (31 Kasım) sessizce ertesi aya kaymasın: Date.parse onu 1 Aralık okuyordu (ön test, 18 Aralık 2026)
+  const ms = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDate() === +m[3] ? Date.parse(v) : NaN;
   if (!Number.isFinite(ms)) throw new KuralHatasi(__('{0} ISO 8601 biçiminde ve saat dilimiyle olmalı (ör. 2026-11-24T14:05:00+03:00).', [ad]));
   if (ms > simdi + 5 * 60_000) throw new KuralHatasi(__('{0} gelecekte olamaz.', [ad]));
   if (ms < simdi - 7 * GUN_MS) throw new KuralHatasi(__('{0} en fazla 7 gün geriye girilebilir.', [ad]));
@@ -83,14 +95,20 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   /** Örnek veri üreticisi çalışıyor mu (bugünü yazmış mı)? Kurumda (SENTETIK=false) yazmaz: demonun kullanımı, bakım
    *  takvimi ve "sentetik" notu gerçek veriye karışmaz. */
   const ornekVeri = () => store.uretilenGunler().has(bugun());
+  /** Gerçek verinin başladığı gün: kurum kurulumu ya da en eski gerçek kayıt, hangisi önceyse (store.veriBaslangici). */
+  store.veriBaslangici(bugun()); // ilk açılışta kurulum günü yazılır
   /** Planlı sürenin kaynağı: üretim verisi olan gün /v1/uretim'deki kullanım, olmayan gün 0; üretici kapalıysa varsayım. */
   const planliBul = () => {
     const gunler = store.uretilenGunler();
     const ornek = gunler.has(bugun());
+    const veriBas = ornek ? null : store.veriBaslangici(bugun());
     return {
       planliKaynak: ornek ? 'uretim' : 'varsayim',
-      // Tanımlar'dan eklenen ekipmanın örnek üretimi yoktur: demoda planlı süresi 0 ("veri yok"), kurumda varsayım
-      planli: (e, gun, v) => (gunler.has(gun) ? (yerlesikMi('ekipman', e.kod) ? kullanimDk(e, gun, v, senaryo) : 0) : ornek ? 0 : tamVardiyaDk(e, gun, v)),
+      // Tanımlar'dan eklenen ekipmanın örnek üretimi yoktur: demoda planlı süresi 0 ("veri yok"), kurumda varsayım.
+      // Varsayım, kurulumdan (veri başlangıcı) ve ekipmanın devreye alınmasından önceki günleri saymaz: kurulumun ilk
+      // gününde 30 günlük kullanılabilirlik 29 kayıtsız günle %99,6 görünüyordu (ön test, 18 Aralık 2026; Nabız'daki tekrar).
+      planli: (e, gun, v) => (gunler.has(gun) ? (yerlesikMi('ekipman', e.kod) ? kullanimDk(e, gun, v, senaryo) : 0)
+        : ornek || gun < veriBas || (e.devreye && gun < e.devreye) ? 0 : tamVardiyaDk(e, gun, v)),
     };
   };
   /** Ekipmanın şu anki bakım durumu: bakım kaydının bitiş saatine göre (bitmeyen bakım yapılmış sayılmaz). */
@@ -380,6 +398,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
 
     /** Gerçek arıza bildirimi (yazma anahtarı gerekir; kapı denetler). */
     arizaBildir(g = {}) {
+      govdeAlanlari(g, 'ekipman', 'tur', 'baslangic', 'bildiren', 'aciklama');
       const an = simdi();
       const ekipman = metin(g.ekipman, 'ekipman', { zorunlu: true });
       const e = ekipmanBul(ekipman);
@@ -391,6 +410,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (t.pasif) throw new KuralHatasi(__('Bu arıza türü pasif: yeni kayıtta kullanılmaz.'), { kod: 'pasif' });
       const baslangic = zamanOku(g.baslangic, 'baslangic', an);
       const gun = istanbulGunu(baslangic);
+      // Ekipman devreye alınmadan bozulamaz (yeni ekipmana 7 gün geriye kayıt açılabiliyordu; ön test, 18 Aralık 2026)
+      if (e.devreye && gun < e.devreye) throw new KuralHatasi(__('Arıza, ekipmanın devreye alma tarihinden ({0}) önce olamaz.', [e.devreye]));
       const saat = istanbulSaati(baslangic);
       const id = store.gercekEkle({
         gun, ekipman, tur: turKod, kayip: t.kayip, vardiya: saat < 8 ? 3 : saat < 16 ? 1 : 2, baslangic,
@@ -402,6 +423,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
 
     arizaKapat(id, g = {}) {
       if (typeof id !== 'string' || !/^G-\d{8}-[0-9a-f]{8}$/.test(id)) throw new KuralHatasi(__('Yalnız gerçek (G-) kayıtlar kapatılabilir.'));
+      govdeAlanlari(g, 'bitis', 'cozen', 'islem');
       const an = simdi();
       const bitis = zamanOku(g.bitis, 'bitis', an);
       const cozen = kisiKodu(g.cozen, 'cozen', true);
@@ -435,7 +457,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
      * Bir ya da birkaç tanımı yazar (kapı yetkiyi denetler). Hepsi önce doğrulanır, sonra tek işlemde yazılır: biri
      * hatalıysa hiçbiri yazılmaz. kim: demoda ziyaretçinin tuzlu özeti (günlük sınır), kurumda "anahtar".
      */
-    tanimKaydet(tur, kayitlar, { kim = null, gunlukSinir = null } = {}) {
+    tanimKaydet(tur, kayitlar, { kim = null, gunlukSinir = null, yalnizEkle = false } = {}) {
       if (!TANIM_TURLERI.includes(tur)) throw new KuralHatasi(__('Tanım türü tip, ekipman, tur ya da kisi olmalı.'));
       if (!Array.isArray(kayitlar) || !kayitlar.length) throw new KuralHatasi(__('En az bir kayıt gerekli.'));
       if (kayitlar.length > 200) throw new KuralHatasi(__('Bir seferde en çok 200 kayıt yazılır.'));
@@ -448,6 +470,10 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const kodlar = new Set();
       for (const [i, g] of kayitlar.entries()) {
         try {
+          // "Yeni ekle" formu var olan kodu sessizce düzeltiyordu: başkasının adı üzerine yazıldı (ön test, 18 Aralık 2026;
+          // Pusula'daki "Üye ekle" kaydının tekrarı). Ekleme çakışmayı söyler; düzeltme listedeki Düzenle'den yapılır.
+          const varOlan = yalnizEkle && typeof g?.kod === 'string' ? tanimListesi({ ornekVeri: ortam.ornekVeri })[{ tip: 'tipler', ekipman: 'ekipmanlar', tur: 'turler', kisi: 'kisiler' }[tur]].find((x) => x.kod === g.kod.trim()) : null;
+          if (varOlan) throw new KuralHatasi(__('{0} kodu zaten var ({1}). Değiştirmek için listede Düzenle\'yi kullan.', [varOlan.kod, varOlan.ad]), { durum: 409, kod: 'alan:kod' });
           const d = dogrula(tur, g, ortam);
           if (kodlar.has(d.kod)) throw new TanimHatasi(__('Aynı kod dosyada iki kez var.'), 'kod');
           kodlar.add(d.kod);

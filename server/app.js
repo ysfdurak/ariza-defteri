@@ -30,7 +30,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   const yazmaAnahtarlari = config.yazmaAnahtarlari.map(ozet);
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
   const tanimAnahtarlari = config.tanimAnahtarlari.map(ozet);
-  const mcp = config.mcpEnabled ? createMcpHandler({ servis, log }) : null;
+  const mcp = config.mcpEnabled ? createMcpHandler({ servis, log, sentetik: config.sentetik }) : null;
   const tuz = store.tuz();
   const appOrigin = new URL(config.appUrl).origin;
 
@@ -154,7 +154,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       const ayar = { kim: demo ? ziyaretci(req) : 'anahtar', gunlukSinir: demo ? 100 : null };
       if (tm[2]) return json(res, 200, servis.tanimCsvIce(tm[1], g.csv, { ...ayar, dene: g.dene === true }));
       const kayitlar = Array.isArray(g.kayitlar) ? g.kayitlar : g.kayit ? [g.kayit] : [];
-      return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, ayar));
+      return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, { ...ayar, yalnizEkle: g.yeni === true }));
     }
     if (!yetkili(req, yazmaAnahtarlari)) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
     const govde = await readJson(req);

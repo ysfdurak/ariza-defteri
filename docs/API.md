@@ -72,7 +72,11 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/kapat
 → 200 + kayıt (sure_dk hesaplanır) · zaten kapalıysa 409
 ```
 
-Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez. Zaman 7 günden eski ya da gelecekte olamaz. Sentetik kayıt kapatılamaz.
+Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz, takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
+
+**Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
+
+**Tanımlar:** `POST /v1/tanimlar/<tür>` gövdesi `{ "kayit": {...}, "yeni": true }` ise yalnız ekler; kod varsa `409` (`kod: alan:kod`) ve kaydın adı döner. `yeni` yoksa var olan kayıt düzeltilir (ekrandaki Düzenle ve Excel'den alma).
 
 
 **Bakım durumu (ekipman satırında `bakim`):** `sonBakim`, `sonrakiPlan`, `gecikmede`, `gecikmeGun`, `bakimdanBeriSaat` (son bakımın bitişinden şu ana kadar çalışılan saat, sayaç; süren bakım yapılmış sayılmaz; bakım sürerken `gecikmede` `false` olur). Son biten gerçek planlı bakım üreticininkinden yeniyse `sonBakim` odur, `sonrakiPlan` ondan bir periyot sonradır. `SENTETIK=false` iken bakım kaydı girilene kadar `sonBakim`, `sonrakiPlan` ve `bakimdanBeriSaat` `null` döner ve `periyotSaat` (bir takvim periyodunun ortalama çalışma saati). Sayaç alanları surum 4 ile geldi.
