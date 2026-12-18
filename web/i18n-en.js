@@ -356,6 +356,7 @@ window.I18N_EN = {
  "Sıkışma giderildi, hat yeniden başlatıldı": "Jam cleared, line restarted",
  "Tanınmayan parametre: {0}. Geçerli olanlar: {1}.": "Unknown parameter: {0}. Valid ones: {1}.",
  "Tanınmayan alan: {0}. Geçerli olanlar: {1}.": "Unknown field: {0}. Valid ones: {1}.",
+ "{0} Sayıyı ayraçsız yaz (ör. 1000); 1.000 ve 1,000 iki anlama gelir.": "{0} Write the number without separators (e.g. 1000); 1.000 and 1,000 can mean two different things.",
  "{0} kodu zaten var ({1}). Değiştirmek için listede Düzenle'yi kullan.": "Code {0} already exists ({1}). To change it, use Edit in the list.",
  "Arıza, ekipmanın devreye alma tarihinden ({0}) önce olamaz.": "A failure cannot start before the equipment's in-service date ({0}).",
  "Tek kişiye bağımlılık": "Single-person dependency",

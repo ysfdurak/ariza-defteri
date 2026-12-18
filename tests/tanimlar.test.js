@@ -191,3 +191,17 @@ test('"Yeni ekle" var olan kodu düzeltmez: 409 ve kaydın adı; düzeltme ayrı
     assert.equal((await iste('/v1/tanimlar/kisi', { kayit: { kod: 'K-ONTEST', ad: 'Ayşegül Işık Yılmaz' } })).durum, 200);
   } finally { await kapat(); }
 });
+
+test('Excel\'den alınan tamsayıda binlik ayraç bin kat küçültmez: "1.000" ve "1,000" reddedilir (ön test, 18 Aralık 2026)', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    const satir = (hiz) => `Kod;Ad;Önek;Bakım aralığı (gün);Vardiyalar;İdeal hız (saatte);Birim\r\ntranspalet;Transpalet;TP;30;1 2;${hiz};palet\r\n`;
+    for (const hiz of ['"1.000"', '"1,000"', '"1,5"']) {
+      const r = await iste('/v1/tanimlar/tip/ice', { csv: satir(hiz), dene: true });
+      assert.equal(r.durum, 400, `${hiz} → ${JSON.stringify(r.govde)}`);
+    }
+    assert.match((await iste('/v1/tanimlar/tip/ice', { csv: satir('"1.000"'), dene: true })).govde.hata, /ayraçsız/);
+    assert.equal((await iste('/v1/tanimlar/tip/ice', { csv: satir('1000') })).durum, 200);
+    assert.equal((await iste('/v1/tanimlar')).govde.tipler.find((t) => t.kod === 'transpalet').idealHiz, 1000);
+  } finally { await kapat(); }
+});
