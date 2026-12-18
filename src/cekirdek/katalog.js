@@ -161,10 +161,11 @@ const UZMANLIK = {
   'K-BSAHIN': { mekanik: 0.6, aku: 0.6, elektrik: 0.4 },
   'K-KYILMAZ': { elektrik: 0.8, sorter: 0.25, mekanik: 0.4 },
   'K-UTEKIN': { elektrik: 1, aku: 0.5, mekanik: 0.3 },
+  'K-FERDEM': { mekanik: 0.7, hidrolik: 0.6, aku: 0.5 },
 };
 const ROL = { teknisyen: 'teknisyen', vardiya_amiri: 'sef', operator: 'operator' };
 export const KISILER = evren.kisiler
-  .filter((k) => k.depo === 'GBZ' && ROL[k.rol] && (k.rol !== 'teknisyen' || UZMANLIK[k.kod]))
+  .filter((k) => k.depo === 'GBZ' && ROL[k.rol])
   .map((k) => ({ kod: k.kod, ad: k.ad, rol: ROL[k.rol], vardiya: k.vardiya, uzmanlik: UZMANLIK[k.kod] || {} }));
 
 export const ekipmanBul = (kod) => EKIPMANLAR.find((e) => e.kod === kod);
