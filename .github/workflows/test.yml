@@ -43,3 +43,4 @@ jobs:
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
           python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
+          python3 tests/yuk/senaryo_duman.py http://localhost:8082/   # gece yük testi ve ajanın senaryosu arayüzle uyumlu mu
