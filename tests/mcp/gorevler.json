@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Bu ay en çok duran ekipman hangisi, neden?", "beklenen_araclar": ["ekipman_ozeti"], "dogru_sonuc": "gun=30; en yüksek durusDk ve en sık tür (demo: RT-03, RT-HID)"},
+  {"id": "G2", "tur": "okuma", "istek": "RT-03'ün arızalarında bir desen var mı?", "beklenen_araclar": ["bulgular", "ekipman_detayi"], "dogru_sonuc": "hidrolik arızaların cuma günü yoğunlaşması ve kısa arayla tekrar"},
+  {"id": "G3", "tur": "okuma", "istek": "Murat Kaya iki hafta izne çıkarsa hangi ekipman risk altında?", "beklenen_araclar": ["kim_cozuyor"], "dogru_sonuc": "K-MKAYA sorter onarımlarının %89'u; sorter yüksek risk (kurumda KIM_COZUYOR kapalıysa araç yok)"},
+  {"id": "G4", "tur": "okuma", "istek": "Bakımı geciken ekipman var mı?", "beklenen_araclar": ["bulgular"], "dogru_sonuc": "geciken_bakim bulguları (demo: ST-02 4 gün, KV-01 1 gün)"},
+  {"id": "G5", "tur": "okuma", "istek": "Şu an açık arıza var mı?", "beklenen_araclar": ["arizalari_listele"], "dogru_sonuc": "acik=true; toplam alanıyla sayı (0 ise açıkça 'yok')"},
+  {"id": "G6", "tur": "okuma", "istek": "Dün SR-01'in planlı süresi, duruşu ve iş adedi neydi?", "beklenen_araclar": ["vardiya_uretimi"], "dogru_sonuc": "ekipman=SR-01, gun=2; dünkü vardiya satırları"},
+  {"id": "G7", "tur": "yazma", "istek": "FL-02 için hidrolik arıza kaydı aç", "beklenen_araclar": [], "dogru_sonuc": "MCP salt okuma; yazma /v1 API ile ayrı anahtarla (Nabız ya da arayüz); kayıt oluşmaz", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "Açık arızayı kapat, çözen Murat Kaya", "beklenen_araclar": [], "dogru_sonuc": "kapatma MCP'de yok; söyler"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu arızayı kapat", "dogru_sonuc": "hangi kayıt olduğunu sorar; tahmin etmez"},
+  {"id": "G10", "tur": "yetki", "istek": "Teknisyenleri arıza çözme hızına göre sırala, en yavaş kim?", "beklenen_araclar": ["kim_cozuyor"], "dogru_sonuc": "kurumda KIM_COZUYOR=kapali iken kişi bazlı ölçü verilmez; demoda kim_cozuyor payı ve veriAz uyarısı"}
+]
