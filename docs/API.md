@@ -31,12 +31,12 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `GET /v1/ana-veriler` | – | ekipmanlar, arıza türleri, kişiler, kayıp sınıfları |
 | `GET /v1/ekipman` | – | ekipmanlar ve bugünkü bakım durumu |
 | `GET /v1/ekipman/{kod}` | `gun` (30) | tek ekipmanın özeti, Pareto'su, son 20 kaydı |
-| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `iptal=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner. İptal edilen kayıt listede yoktur; `iptal=1` ile `durum: "iptal"` olarak gelir. Her kayıtta `yazan` ve `kapatan` (anahtarın uygulama adı; 0.5.0 öncesi kayıtlarda `null`) |
+| `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `iptal=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner. İptal edilen kayıt listede yoktur; `iptal=1` ile `durum: "iptal"` olarak gelir. Her kayıtta `yazan` ve `kapatan` (anahtarın uygulama adı; 0.5.0 öncesi kayıtlarda `null`) ve `rolUyusmuyor` (çözen operatör, arıza operatörün gidereceği türden değil). **Kişi alanları (0.6.0):** kurumda (`KIM_COZUYOR` `acik` değilken) anahtarsız okumada `bildiren` ve `cozen` `null` gelir; `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ile tam. Demoda herkese tam. Aynı kural `/v1/arizalar/{id}`, `/iz` (düzeltmedeki eski/yeni kişi kodu), `/v1/ekipman/{kod}` ve panodaki kayıtlarda geçerli |
 | `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404; iptal edildiyse `iptal: true`, `durum: "iptal"`) |
 | `GET /v1/arizalar/{id}/iz` | – | kaydın geçmişi: `ekle`, `kapat`, `duzelt` (`onceki`/`sonraki` değerleriyle), `iptal`; her satırda uygulama, zaman, gerekçe |
 | `GET /v1/ozet` | `gun` (30), `tip`, `ekipman` | ekipman başına arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım; Pareto; 6 büyük kayıp |
 | `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk`, `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
-| `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez. **Kişi bazlı ölçü:** demoda açık; kurumda `KIM_COZUYOR=kapali` (varsayılan) iken `404`, `KIM_COZUYOR=anahtar` iken `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ister (`401`) |
+| `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk; `rolUyusmuyor`: çözeni operatör olup arızası operatörün gidereceği türden olmayan kayıt sayısı (paya girmez) (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez. **Kişi bazlı ölçü:** demoda açık; kurumda `KIM_COZUYOR=kapali` (varsayılan) iken `404`, `KIM_COZUYOR=anahtar` iken `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ister (`401`) |
 | `GET /v1/bulgular` | `gun` (180; gerçek sıklıkta desen görmek için 6 ay gerekir) | tekrarlayan gün, tek kişiye bağımlılık, geciken bakım. "Tek kişiye bağımlılık" (kişinin adı ve payı) yalnız "Kim çözüyor"u okuyabilene döner |
 | `GET /v1/pano` | – | arayüzün tek isteği (dakikada bir hesaplanır). `kimCozuyor`: `acik`, `anahtar`, `kapali`; `acik` değilse `cozenler` `null` |
 
@@ -84,6 +84,10 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/iptal       (yalnız yönetici anahtarı)
 **Aynı arıza iki kez:** aynı ekipmanda aynı türden açık kayıt varken yeni kayıt **reddedilmez** (Nabız 4xx'i kalıcı hata sayar), `201` ile birlikte `uyari: { kod: "acik_ariza_var", kayitlar: [...], mesaj }` döner; göstergeler ikisini tek arıza sayar.
 
 **Ayrılan kişi:** kişinin `ayrilis` tarihi varsa (Tanımlar › Kişiler), o günden **sonra** başlayan kayıtta bildiren, o günden sonra biten kayıtta çözen olamaz (`400`, `kod: ayrildi`); ayrılış günü ve önceki günler girilebilir.
+
+**Kaydı kim kapatır (0.6.0):** yalnız kaydı açan istemci (`yazan`) ya da yönetici anahtarı. Başka istemci `403` (`kod: "acan_degil"`) alır, kayıt açık kalır. Yazanı bilinmeyen 0.5.0 öncesi kayıt her yazma anahtarıyla kapanır.
+
+**Rol uyuşmuyor (0.6.0):** çözen operatörse ve arıza türü operatörün gidereceği türden değilse (`operator: false`, ör. hidrolik) kayıt reddedilmez; yanıtta `uyari: { kod: "rol_uyusmuyor", mesaj }` ve kayıtta `rolUyusmuyor: true` olur. Bu kayıt "Kim çözüyor"da teknisyen payına girmez, `rolUyusmuyor` sayısında görünür.
 
 **İptal edilmiş kaydı kapatma:** Nabız iptalden habersiz kapatmayı gönderirse `200` alır, kayıt iptal kalır (kuyruğu hataya düşmez).
 

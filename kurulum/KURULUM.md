@@ -52,6 +52,13 @@ curl -s http://127.0.0.1:8080/healthz
 **Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API). Kişiyi değerlendiren "Kim çözüyor"
 bölümü kurumda varsayılan kapalıdır; açılırsa panoda okuma anahtarıyla görünür.
 
+**Kayıtlardaki kişi adları (0.6.0):** kurumda anahtarsız okumada (pano, `/v1/arizalar`) kayıtların `bildiren` ve `cozen`
+alanı boş gelir; okuma ya da yönetici anahtarıyla tam. Nabız ve Nabız Analiz bu alanları kullanmaz, ek ayar gerekmez.
+Kayıt listesinde kişiyi görmesi gereken başka bir uygulama `OKUMA_ANAHTARLARI`'ndan bir anahtarla okumalı.
+
+**Kaydı kim kapatır (0.6.0):** yalnız kaydı açan uygulama ya da `YONETICI_ANAHTARLARI`. Nabız'ın açtığı kaydı `elle`
+anahtarı kapatamaz (`403`); yanlış kalan kayıt yönetici anahtarıyla kapatılır ya da düzeltilir.
+
 **Eski kurulumdan geçiş (0.5.0, tek `YAZMA_ANAHTARLARI`):** hiçbir şey yapmadan çalışmaya devam eder; Nabız'ın ayarı
 (`ARIZA_YAZMA_ANAHTARI`) değişmez, yeni kayıtlarda yazan uygulama `yazma` görünür. Uygulamaları ayırmak için:
 1. Her uygulamaya yeni anahtar üretin (`openssl rand -hex 32`) ve `ISTEMCI_ANAHTARLARI=nabiz:<yeni>,elle:<yeni>` yazın;

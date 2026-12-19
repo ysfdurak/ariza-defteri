@@ -170,6 +170,8 @@ function kayitSatiri(k, simdi, cift = null) {
         ` ${k.kayip.ad}`,
         k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
         k.islem ? ` · ${k.islem}` : '',
+        // Çözen operatör ama arıza operatörün gidereceği türden değil (19 Aralık 2026): kabul edilir, işaretlenir
+        k.rolUyusmuyor ? el('span', { class: 'cip cip-uyari', title: __('Çözen operatör; bu arıza türünü operatör gidermez. Teknisyen payına girmez.') }, __('Rol uyuşmuyor')) : '',
         // Aynı ekipmanda aynı türden önceki açık kayıt (18 Aralık 2026): kabul edilir, göstergeler tek arıza sayar
         cift ? el('span', { class: 'cip cip-uyari', title: __('Göstergeler ikisini tek arıza sayar.') }, __('Aynı arıza zaten açık: #{0}', [cift])) : '')));
 }
@@ -279,7 +281,8 @@ function kimler(tipler) {
         ...ilkUc.map((k, i) => { const p = el('span', { class: `yigin-parca p${i}` }); p.style.width = `${k.pay * 100}%`; return p; }),
         ...(kalan > 0.005 ? [(() => { const p = el('span', { class: 'yigin-parca diger' }); p.style.width = `${kalan * 100}%`; return p; })()] : [])),
       el('div', { class: 'kim-not' }, ilkUc.map((k) => `${k.ad} ${yuzde(k.pay)}`).join(' · ') + (kalan > 0.005 ? ` · ${__('diğer')} ${yuzde(kalan)}` : '')),
-      !t.veriAz && t.cozebilen <= 1 ? el('div', { class: 'kim-not uyari' }, __('Bu tipi düzenli çözen tek kişi var: izne çıktığında onarım uzar. Yedek kişi yetiştirilmeli.')) : null);
+      !t.veriAz && t.cozebilen <= 1 ? el('div', { class: 'kim-not uyari' }, __('Bu tipi düzenli çözen tek kişi var: izne çıktığında onarım uzar. Yedek kişi yetiştirilmeli.')) : null,
+      t.rolUyusmuyor ? el('div', { class: 'kim-not' }, __('Ayrıca {0} kayıtta çözen operatör, arıza ise operatörün gidereceği türden değil (rol uyuşmuyor): bu kayıtlar paya girmez.', [t.rolUyusmuyor])) : null);
   }));
 }
 

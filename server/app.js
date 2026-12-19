@@ -133,15 +133,17 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/durum') return json(res, 200, servis.durum(q));
       if (path === '/v1/ana-veriler') return json(res, 200, servis.anaVeriler(q));
       if (path === '/v1/ekipman') return json(res, 200, { ekipmanlar: servis.ekipmanlar(q) });
-      if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q));
-      if (path.startsWith('/v1/arizalar/') && !path.endsWith('/iz')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q));
+      // Kişi alanları (bildiren, çözen): demoda herkese, kurumda okuma ya da yönetici anahtarıyla (19 Aralık 2026)
+      const kisiler = config.kimCozuyor === 'acik' || yetkili(req, okumaAnahtarlari);
+      if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q, { kisiler }));
+      if (path.startsWith('/v1/arizalar/') && !path.endsWith('/iz')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q, { kisiler }));
       if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/v1/disa/ozet.csv') {
         const { donemGun, basliklar, satirlar } = servis.disaOzet(q);
         return csvGonder(res, `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
       }
-      if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q));
+      if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q, { kisiler }));
       if (path === '/v1/cozenler') {
         if (config.kimCozuyor === 'kapali') return json(res, 404, { hata: __('"Kim çözüyor" bu kurulumda kapalı (KIM_COZUYOR=kapali).'), kod: 'kapali' });
         if (!kimCozuyorOkur(req)) return json(res, 401, { hata: __('"Kim çözüyor" kişi bazlı bir ölçüdür: okumak için okuma anahtarı gerekli (Authorization: Bearer ...).'), kod: 'anahtar' });
@@ -149,7 +151,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       }
       if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q, { kimCozuyor: kimCozuyorOkur(req) }));
       const iz = /^\/v1\/arizalar\/([^/]+)\/iz$/.exec(path);
-      if (iz) return json(res, 200, servis.arizaIzi(iz[1], q));
+      if (iz) return json(res, 200, servis.arizaIzi(iz[1], q, { kisiler }));
       if (path === '/v1/pano') return json(res, 200, servis.pano(q, { kimCozuyor: config.kimCozuyor === 'acik' }));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
       if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
@@ -183,7 +185,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     // Düzeltme ve iptal yalnız yönetici anahtarıyla (18 Aralık 2026); eski değer kaydın izinde kalır
     if (m && m[2] !== 'kapat' && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
     const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde, { uygulama: kim.ad }) })
-      : m?.[2] === 'kapat' ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde, { uygulama: kim.ad }) })
+      : m?.[2] === 'kapat' ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde, { uygulama: kim.ad, yonetici: kim.yonetici }) })
         : m?.[2] === 'duzelt' ? () => ({ durum: 200, veri: servis.arizaDuzelt(m[1], govde, { uygulama: kim.ad }) })
           : m?.[2] === 'iptal' ? () => ({ durum: 200, veri: servis.arizaIptal(m[1], govde, { uygulama: kim.ad }) }) : null;
     if (!yap) return json(res, 404, { hata: __('Bulunamadı.') });

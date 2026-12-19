@@ -336,6 +336,20 @@ tutarlılık ister; tek sütun daha basit.
 **Kendini sına:** İptal edilmiş açık kaydı Nabız kapatmaya çalışırsa ne olur, neden? (200 döner, kayıt iptal kalır:
 Nabız 409'u kalıcı hata sayıp kuyruğunu hataya düşürürdü.)
 
+## 8g. Kişi alanı, kapatma yetkisi, rol uyuşmazlığı (0.6.0, 19 Aralık 2026)
+
+Tur 2 sorularına Yusuf'un kararları.
+
+| Karar | Nasıl uygulandı | Neden böyle |
+| --- | --- | --- |
+| Anahtarsız okumada kişi alanları boş | `kisiGizle()`: kurumda (`KIM_COZUYOR` `acik` değil) `/v1/arizalar`, `/v1/arizalar/{id}`, `/iz` (düzeltmedeki eski/yeni kişi kodu dahil), `/v1/ekipman/{kod}` ve panodaki kayıtlarda `bildiren`/`cozen` `null`. Okuma ya da yönetici anahtarıyla tam. MCP, "kim çözüyor" kapalıyken kişi vermez. Demoda değişmez | "Kim çözüyor" kapatılmıştı ama aynı ölçü ham listeden (her kaydın çözeni ve süresi) yeniden hesaplanabiliyordu (defter #529). Nabız ve Nabız Analiz kişi alanını kullanmaz: kurumda ek kurulum adımı gerekmez (A seçeneği okuma API'sine anahtar şartı koyup iki uygulamanın kurulumunu değiştirirdi) |
+| Kaydı yalnız açan istemci ya da yönetici kapatır | `arizaKapat`: `yazan` doluysa ve kapatan başka istemciyse `403 acan_degil`; yönetici her kaydı kapatır. Yazanı bilinmeyen 0.5.0 öncesi kayıt her yazma anahtarıyla kapanır | `elle` Nabız'ın açtığı kaydı kapatınca iki uygulamada farklı çözen ve saat kalıyordu. Denetim, "zaten kapalı" (409) denetiminden önce: yetkisiz istemci kaydın durumunu da öğrenmez |
+| Çözen rolü uyuşmuyorsa uyarı | `rolUyusmuyorMu()` (analiz.js): çözen operatör ve tür `operator: false` ise kayıt kabul, `uyari.kod = rol_uyusmuyor`, kayıtta `rolUyusmuyor: true`, panoda "Rol uyuşmuyor" etiketi. `cozenDagilimi` bu kaydı teknisyen payına katmaz, `rolUyusmuyor` sayısında gösterir | Reddetmek Nabız'ın kapatma kuyruğunu kalıcı hataya düşürürdü (4xx); kabul edip saymak ise "kim çözüyor"u yanıltırdı |
+| Demoda yerleşik tanımlar | Değişiklik yok: ziyaretçi adı ve pasifliği değiştirebilir | Kullanıcı kararı: gece sıfırlanır, sorun değil |
+
+**Kendini sına:** Kurumda Nabız'ın ekipman geçmişi ekranında çözen adı neden görünmez ve bu bir hata mıdır? (Nabız `/v1/arizalar`'ı
+anahtarsız okur; kişi alanı `null` gelir, ekran yalnız süreyi gösterir. Bu kararın beklenen sonucudur.)
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -383,6 +397,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-19 | 0.6.0 kararlar: anahtarsız okumada kişi alanları boş (okuma anahtarıyla tam); kaydı yalnız açan istemci ya da yönetici kapatır; çözen rolü uyuşmuyorsa uyarıyla kabul, kim çözüyorda ayrı; bkz. 8g |
 | 2026-12-18 | 0.5.0 kararlar: "Kim çözüyor" kurumda kapalı/okuma anahtarıyla; kişiye ayrılış tarihi; aynı türden ikinci açık arıza uyarıyla kabul, göstergeler çift saymaz; istemci başına anahtar, yazan/kapatan, yönetici düzeltmesi ve iptal (iz); demo MCP yalnız hazır tanımlar; bkz. 8f |
 | 2026-12-17 | Süzgeçli pano: dönem/tip/ekipman/vardiya, açık işler + dönemin kayıtları, grafikli Pareto, sıralanan ekipman tablosu, bulgulara eylem ve "gördüm", tekrarlayan arıza bulgusu, kim çözüyor: düzenli çözen kişi sayısı; bkz. 8e |
 | 2026-12-17 | Tanımlar ekranı: tip, ekipman, arıza türü, kişi ekle/düzelt/pasife al; Excel ile al ve ver; demoda gece silinir, kurumda yönetici anahtarı; üretici yalnız yerleşik kataloğu kullanır; bkz. 8d |
