@@ -148,9 +148,9 @@ export const PLANLI_BAKIM = { ad: __n('Planlı bakım'), kayip: 'planli', mttr: 
 export const planliKod = (tip) => `${TIPLER[tip]?.onek ?? (tip === 'reach_truck' ? 'RT' : tip === 'konveyor' ? 'KV' : tip === 'sorter' ? 'SR' : tip === 'strec' ? 'ST' : 'FL')}-PLN`;
 
 /**
- * Kişiler ortak evrenden gelir (Gebze teknisyenleri, vardiya amirleri, operatörler). Uzmanlıklar bu servise özgüdür
+ * Kişiler ortak evrenden gelir (Gebze teknisyenleri, bakım mühendislik yöneticisi, operatörler). Uzmanlıklar bu servise özgüdür
  * (0-1, 1 = tam hâkim). Murat Kaya sorter'ı neredeyse tek başına bilir: Emanet bu bağımlılığı gösterir, Usta çağrıyı ona
- * yönlendirir; o izindeyken onarımlar uzar. Rol "sef" evrenin vardiya amiridir; ekranda "Vardiya amiri" yazar.
+ * yönlendirir; o izindeyken onarımlar uzar. Rol "sef" teknik bakımın mühendislik yöneticisidir; ekranda "Bakım mühendislik yöneticisi" yazar.
  */
 const UZMANLIK = {
   'K-MKAYA': { sorter: 1, elektrik: 0.9, mekanik: 0.5 },
@@ -162,10 +162,14 @@ const UZMANLIK = {
   'K-UTEKIN': { elektrik: 1, aku: 0.5, mekanik: 0.3 },
   'K-FERDEM': { mekanik: 0.7, hidrolik: 0.6, aku: 0.5 },
 };
-const ROL = { teknisyen: 'teknisyen', vardiya_amiri: 'sef', operator: 'operator' };
+// "sef" rolü teknik bakımın mühendislik yöneticisidir (karar 19 Aralık 2026): kırmızı etikete sorumlu atar, kapanışı onaylar,
+// tanımları yönetir. Gece vardiyadaki teknisyen çağrıyla gider. Vardiya amiri idari hattadır, bu uygulamada rolü yok.
+// Rol anahtarı "sef" geriye uyum için kaldı (kurum veritabanı ve Nabız aynı anahtarı okur).
+const ROL = { teknisyen: 'teknisyen', operator: 'operator' };
+const SEF = 'K-EYILDIRIM';
 export const KISILER = evren.kisiler
-  .filter((k) => k.depo === 'GBZ' && ROL[k.rol])
-  .map((k) => ({ kod: k.kod, ad: k.ad, rol: ROL[k.rol], vardiya: k.vardiya, uzmanlik: UZMANLIK[k.kod] || {} }));
+  .filter((k) => k.depo === 'GBZ' && (ROL[k.rol] || k.kod === SEF))
+  .map((k) => ({ kod: k.kod, ad: k.ad, rol: k.kod === SEF ? 'sef' : ROL[k.rol], vardiya: k.vardiya, uzmanlik: UZMANLIK[k.kod] || {} }));
 
 export const ekipmanBul = (kod) => EKIPMANLAR.find((e) => e.kod === kod);
 export const turBul = (kod) => ARIZA_TURLERI.find((t) => t.kod === kod)
