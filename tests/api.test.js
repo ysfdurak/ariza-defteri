@@ -172,6 +172,18 @@ test('MCP: anahtarsız 401, araç listesi ve salt okuma çağrısı', async () =
     assert.ok(veri.bulgular.some((b) => b.ekipman === 'RT-03'));
     const h = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ekipman_detayi', arguments: { kod: 'YOK-1' } } });
     assert.equal(h.govde.result.isError, true);
+    // MCP turu 4c (19 Aralık 2026): vardiya_uretimi varsayılanı 397 bin karakterdi (30 gün, her vardiya satırı); gun=90 1,2 milyon.
+    const u = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'vardiya_uretimi', arguments: { gun: 90 } } });
+    const um = u.govde.result.content[0].text;
+    assert.ok(um.length < 20000, `ekipmansız çağrı özet olmalı (${um.length} karakter)`);
+    const uo = JSON.parse(um);
+    assert.equal(uo.donemGun, 90);
+    assert.ok(uo.ekipmanlar.length > 10 && uo.ekipmanlar.every((e) => e.vardiyaSayisi > 0 && e.planli_dk > 0));
+    assert.equal(JSON.parse((await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'vardiya_uretimi', arguments: {} } })).govde.result.content[0].text).donemGun, 7, 'açıklamadaki varsayılan');
+    const ue = JSON.parse((await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'vardiya_uretimi', arguments: { ekipman: 'SR-01', gun: 90 } } })).govde.result.content[0].text);
+    assert.equal(ue.satirlar.length, 100);
+    assert.equal(ue.kesildi, true);
+    assert.ok(ue.satirlar.every((x) => x.ekipman === 'SR-01'));
   } finally { await kapat(); }
 });
 

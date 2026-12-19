@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { KuralHatasi } from './servis.js';
 
 const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const URETIM_SATIR = 100;
 const gun = (varsayilan) => z.number().int().min(1).max(1100).optional().describe(`Kaç günlük dönem (bugün dahil). Varsayılan ${varsayilan}.`);
 
 export const MCP_ARAC_ADLARI = ['durum', 'ana_veriler', 'arizalari_listele', 'ekipman_ozeti', 'ekipman_detayi', 'pareto', 'kim_cozuyor', 'bulgular', 'vardiya_uretimi'];
@@ -62,9 +63,24 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
     }, (a) => { const o = servis.ozet({ gun: a.gun, tip: a.tip, ekipman: a.ekipman }); return { donemGun: o.donemGun, pareto: o.pareto, kayiplar: o.kayiplar }; }],
     kimCozuyor && ['kim_cozuyor', 'Ekipman tipi başına arızaları hangi teknisyenin çözdüğü, payı ve ortalama süresi; tek kişiye bağımlılık riski.', { gun: gun(180) },
       (a) => servis.cozenler({ gun: a.gun })],
-    ['vardiya_uretimi', 'Biten vardiyalar için ekipman başına planlı süre, duruş, iş adedi, hatalı adet ve tipin ideal hızı (OEE girdisi).', {
-      gun: gun(7), ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. SR-01.'),
-    }, (a) => servis.uretim({ gun: a.gun, ekipman: a.ekipman })],
+    ['vardiya_uretimi', `Biten vardiyaların OEE girdisi (planlı süre, duruş, iş adedi, hatalı adet) ve tipin ideal hızı. ekipman verilmezse dönem toplamı ekipman başına döner (vardiyaSayisi ile); vardiya vardiya satırlar için ekipman ver (en yeni ${URETIM_SATIR} satır; kesildi=true ise gun'u kısalt).`, {
+      gun: gun(7), ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. SR-01. Verilirse vardiya satırları döner.'),
+    }, (a) => {
+      // Satırların hepsi tek yanıtta bağlamı dolduruyordu (MCP turu 4c, 19 Aralık 2026): varsayılan çağrı 397 bin karakter
+      // (açıklama 7 gün derken servis 30 gün alıyordu), gun=90 1,2 milyon. Ekipmansız çağrı özet, satırlar yalnız tek ekipmanda.
+      const r = servis.uretim({ gun: a.gun ?? 7, ekipman: a.ekipman });
+      if (a.ekipman) {
+        const satirlar = r.satirlar.slice(-URETIM_SATIR);
+        return { ...r, kesildi: r.satirlar.length > satirlar.length, satirlar };
+      }
+      const toplam = new Map();
+      for (const x of r.satirlar) {
+        const t = toplam.get(x.ekipman) || { ekipman: x.ekipman, tip: x.tip, vardiyaSayisi: 0, planli_dk: 0, durus_dk: 0, uretilen: 0, hatali: 0 };
+        t.vardiyaSayisi++; t.planli_dk += x.planli_dk; t.durus_dk += x.durus_dk; t.uretilen += x.uretilen; t.hatali += x.hatali;
+        toplam.set(x.ekipman, t);
+      }
+      return { donemGun: r.donemGun, tipler: r.tipler, ekipmanlar: [...toplam.values()] };
+    }],
     ['bulgular', 'Veriden çıkan kural tabanlı bulgular: belli bir günde tekrarlayan arıza, tek kişiye bağımlılık, geciken bakım.', { gun: gun(180) },
       (a) => servis.bulgular({ gun: a.gun }, { kimCozuyor })],
   ].filter(Boolean);
