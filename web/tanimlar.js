@@ -101,7 +101,8 @@ function ciz() {
   listeCiz(tur, V[anahtarAd]);
   $('excel').replaceChildren(
     el('a', { class: 'dugme kucuk', href: `/v1/disa/tanimlar-${tur}.csv`, download: '' }, __('Excel\'e aktar (CSV)')),
-    yazabilir() ? el('button', { type: 'button', class: 'dugme kucuk', onclick: () => $('dosya').click() }, __('Excel\'den al (CSV)')) : null,
+    // Salt okunur kurulumda düğme yok; replaceChildren null'ı "null" yazısına çeviriyordu (tur 2, 19 Aralık 2026)
+    ...(yazabilir() ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => $('dosya').click() }, __('Excel\'den al (CSV)'))] : []),
     el('input', { type: 'file', id: 'dosya', accept: '.csv,text/csv', hidden: true, onchange: (ev) => iceAl(tur, ev.target) }));
   $('iz').replaceChildren(...(V.sonDegisiklikler.length ? V.sonDegisiklikler.map((x) => el('li', {},
     `${x.zaman.slice(8, 10)}.${x.zaman.slice(5, 7)} ${x.zaman.slice(11, 16)} · `, x.islem === 'ekle' ? __('eklendi') : __('düzeltildi'), ` · ${x.kod}`))
