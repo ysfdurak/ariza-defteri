@@ -149,7 +149,7 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
     ayrilis = g.ayrilis === null || String(g.ayrilis).trim() === '' ? null : String(g.ayrilis).trim();
     if (ayrilis && !gecerliGun(ayrilis)) throw new TanimHatasi(__('Ayrılış tarihi YYYY-AA-GG olmalı (takvimde olan bir gün).'), 'ayrilis');
   }
-  const rol = secim(String(g.rol ?? mevcut?.rol ?? ''), ROLLER, __('Rol operatör, teknisyen ya da vardiya amiri olmalı.'), 'rol');
+  const rol = secim(String(g.rol ?? mevcut?.rol ?? ''), ROLLER, __('Rol operatör, teknisyen ya da mühendislik yöneticisi olmalı.'), 'rol');
   let uzmanlik = mevcut?.uzmanlik ?? {};
   if (g.uzmanlik != null && !kilitli) {
     // { mekanik: 0.8 } ya da "mekanik:0.8 elektrik:1" (Excel'den)

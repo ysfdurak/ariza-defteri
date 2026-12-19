@@ -46,7 +46,7 @@ const SEKMELER = [
   ['kisi', __('Kişiler'), 'kisiler'],
   ['tip', __('Ekipman tipleri'), 'tipler'],
 ];
-const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Vardiya amiri') };
+const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Mühendislik yöneticisi') };
 const UZMANLIK = { mekanik: __('Mekanik'), elektrik: __('Elektrik'), hidrolik: __('Hidrolik'), aku: __('Akü'), sorter: __('Sorter') };
 const ONEM = { dusuk: __('Düşük'), orta: __('Orta'), yuksek: __('Yüksek') };
 
