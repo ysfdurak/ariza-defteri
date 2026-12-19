@@ -134,6 +134,15 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
 }
 
 /** Bir kaydın dışarıya verilen biçimi: kodların yanında adlar, saatler okunur biçimde. */
+/**
+ * Çözenin rolü arıza türüne uymuyor mu: operatör, operatörün gideremeyeceği (operator: false) arızayı çözen olarak girilmiş.
+ * 19 Aralık 2026 kararı: kayıt kabul edilir, işaretlenir, "kim çözüyor"da ayrı sayılır.
+ */
+export function rolUyusmuyorMu(k) {
+  if (!k.cozen || k.kayip === 'planli') return false;
+  return kisiBul(k.cozen)?.rol === 'operator' && !turBul(k.tur)?.operator;
+}
+
 export function kayitGorunumu(k) {
   const e = ekipmanBul(k.ekipman), t = turBul(k.tur), b = kisiBul(k.bildiren), c = k.cozen ? kisiBul(k.cozen) : null;
   return {
@@ -242,13 +251,16 @@ export function kayipDagilimi(kayitlar, { bas, simdi = Date.now() } = {}) {
 export function cozenDagilimi(kayitlar) {
   kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
   const tipler = {};
+  const grup = (tip) => (tipler[tip] ||= { tip, tipAd: TIPLER[tip].ad, toplam: 0, rolUyusmuyor: 0, kisiler: {} });
   for (const k of kayitlar) {
     if (!kayipMi(k) || !kapali(k) || !k.cozen) continue;
     const kisi = kisiBul(k.cozen);
-    if (kisi && kisi.rol !== 'teknisyen') continue;
     const tip = ekipmanBul(k.ekipman)?.tip;
+    // Rolü uymayan çözen (operatör, operatörün gideremeyeceği arıza) teknisyen payına girmez, ayrı sayılır (19 Aralık 2026)
+    if (tip && rolUyusmuyorMu(k)) { grup(tip).rolUyusmuyor++; continue; }
+    if (kisi && kisi.rol !== 'teknisyen') continue;
     if (!tip) continue;
-    const g = (tipler[tip] ||= { tip, tipAd: TIPLER[tip].ad, toplam: 0, kisiler: {} });
+    const g = grup(tip);
     g.toplam++;
     const kk = (g.kisiler[k.cozen] ||= { kod: k.cozen, ad: kisi?.ad ?? k.cozen, adet: 0, sureDk: 0 });
     kk.adet++;
@@ -262,7 +274,7 @@ export function cozenDagilimi(kayitlar) {
     // Düzenli çözen: onarımların en az %15'ini ve en az 3 onarımı yapan kişi. 1 ise o tip tek kişiye bağlıdır
     // (%89'a %11 dağılımda ikinci kişi yedek sayılmaz: "tek kişiye bağımlılık" bulgusuyla aynı sonucu vermeli).
     const cozebilen = kisiler.filter((k) => k.adet >= 3 && k.pay >= 0.15).length;
-    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, cozebilen, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
+    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, rolUyusmuyor: g.rolUyusmuyor, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, cozebilen, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
   }).sort((a, b) => b.enBuyukPay - a.enBuyukPay);
 }
 

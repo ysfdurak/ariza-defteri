@@ -171,10 +171,13 @@ test('her istemcinin anahtarı: kayda yazan ve kapatan uygulama girer; geçmişt
     const a = await iste('/v1/arizalar', { govde: { ekipman: 'FL-01', tur: 'FL-HID' }, anahtar: NABIZ });
     assert.equal(a.durum, 201);
     assert.equal(a.govde.yazan, 'nabiz');
-    const k = await iste(`/v1/arizalar/${a.govde.id}/kapat`, { govde: { cozen: 'K-SAYDIN', islem: 'Hortum' }, anahtar: ELLE });
+    // 19 Aralık 2026: kaydı yalnız açan istemci ya da yönetici kapatır (tests/karar-19.test.js); burada açan kapatır
+    const b = await iste('/v1/arizalar', { govde: { ekipman: 'FL-02', tur: 'FL-HID' }, anahtar: ELLE });
+    assert.equal(b.govde.yazan, 'elle');
+    const k = await iste(`/v1/arizalar/${b.govde.id}/kapat`, { govde: { cozen: 'K-SAYDIN', islem: 'Hortum' }, anahtar: ELLE });
     assert.equal(k.govde.kapatan, 'elle');
-    const iz = (await iste(`/v1/arizalar/${a.govde.id}/iz`)).govde.iz;
-    assert.deepEqual(iz.map((x) => [x.islem, x.uygulama]), [['ekle', 'nabiz'], ['kapat', 'elle']]);
+    const iz = (await iste(`/v1/arizalar/${b.govde.id}/iz`)).govde.iz;
+    assert.deepEqual(iz.map((x) => [x.islem, x.uygulama]), [['ekle', 'elle'], ['kapat', 'elle']]);
   } finally { await kapat(); }
 });
 

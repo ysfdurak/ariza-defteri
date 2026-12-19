@@ -1,4 +1,9 @@
 window.I18N_EN = {
+  "Çözen operatör; bu arıza türünü operatör gidermez. Teknisyen payına girmez.": "The resolver is an operator; operators do not fix this failure type. Not counted in the technician share.",
+  "Rol uyuşmuyor": "Role mismatch",
+  "Ayrıca {0} kayıtta çözen operatör, arıza ise operatörün gidereceği türden değil (rol uyuşmuyor): bu kayıtlar paya girmez.": "Also: {0} record(s) where the resolver is an operator but the failure is not one operators fix (role mismatch); these are not counted in the shares.",
+  "Bu kaydı \"{0}\" uygulaması açtı; yalnız o uygulama ya da yönetici anahtarı kapatabilir.": "This record was opened by the \"{0}\" application; only that application or an administrator key can close it.",
+  "{0} operatör; \"{1}\" operatörün giderdiği arıza değil. Kayıt alındı, \"rol uyuşmuyor\" diye işaretlendi; teknisyen payına girmez.": "{0} is an operator; \"{1}\" is not a failure operators fix. Record accepted and marked \"role mismatch\"; not counted in the technician share.",
   "Son 24 saat": "Last 24 hours",
   "3. vardiya (00-08)": "Shift 3 (00-08)",
   "1. vardiya (08-16)": "Shift 1 (08-16)",

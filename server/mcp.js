@@ -49,12 +49,12 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
       tur: z.string().max(10).optional().describe('Arıza türü kodu, ör. RT-HID.'),
       acik: z.boolean().optional().describe('Yalnız şu an açık (süren) arıza ve bakımlar; gun verilmezse bütün açıklar.'),
       limit: z.number().int().min(1).max(200).optional().describe('En fazla kaç kayıt. Varsayılan 50.'),
-    }, (a) => servis.arizalar({ gun: a.gun, ekipman: a.ekipman, tur: a.tur, acik: a.acik, limit: a.limit ?? 50 })],
+    }, (a) => servis.arizalar({ gun: a.gun, ekipman: a.ekipman, tur: a.tur, acik: a.acik, limit: a.limit ?? 50 }, { kisiler: kimCozuyor })],
     ['ekipman_ozeti', 'Her ekipman için arıza sayısı, toplam duruş, MTTR, MTBF, kullanılabilirlik, en sık arıza ve bakım durumu.', { gun: gun(30) },
       (a) => { const o = servis.ozet({ gun: a.gun }); return { donemGun: o.donemGun, ekipmanlar: o.ekipmanlar }; }],
     ['ekipman_detayi', 'Tek ekipmanın özeti, arıza Pareto\'su ve son kayıtları.', {
       kod: z.string().max(10).describe('Ekipman kodu, ör. RT-03.'), gun: gun(30),
-    }, (a) => servis.ekipmanDetayi(a.kod, { gun: a.gun })],
+    }, (a) => servis.ekipmanDetayi(a.kod, { gun: a.gun }, { kisiler: kimCozuyor })],
     ['pareto', 'Arıza türleri kayıp süresine göre (büyükten küçüğe, kümülatif pay; durus=false satır ekipman duruşuna girmez) ve 6 büyük kayba göre dağılım.', {
       gun: gun(30),
       tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional().describe('Yalnız bu ekipman tipi.'),

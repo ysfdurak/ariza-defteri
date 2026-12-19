@@ -1,7 +1,7 @@
 // Servis katmanı: web kapısı (/v1) ve MCP kapısı (/mcp) aynı fonksiyonları çağırır. Kural burada, kapılarda değil.
 import { dilde } from './i18n.js';
 import { EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
-import { anaVeriler, bulgular, cakisanlariBirlestir, cozenDagilimi, donemeDeger, ekipmanOzeti, kayipDagilimi, kayipDakikalari, kayitGorunumu, oranYuvarla, pareto } from '../src/cekirdek/analiz.js';
+import { anaVeriler, bulgular, cakisanlariBirlestir, rolUyusmuyorMu, cozenDagilimi, donemeDeger, ekipmanOzeti, kayipDagilimi, kayipDakikalari, kayitGorunumu, oranYuvarla, pareto } from '../src/cekirdek/analiz.js';
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
 import { AZAMI_EKLENEN, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, dogrula, liste as tanimListesi, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
@@ -86,7 +86,20 @@ const izDis = (x) => ({ ...x, zaman: isoTr(x.zaman) });
 /** Kişiyi değerlendiren bulgu ("tek kişiye bağımlılık": kişinin adı ve payı) yetkisiz okuyandan çıkarılır. */
 const kisisiz = (liste, gorur) => (gorur ? liste : liste.filter((b) => b.tur !== 'tek_kisi'));
 
-const kayitDis = (k) => ({ ...kayitGorunumu(k), yazan: k.yazan ?? null, kapatan: k.kapatan ?? null, ...(k.iptal ? { iptal: true, durum: 'iptal' } : {}) });
+const kayitDis = (k) => ({ ...kayitGorunumu(k), rolUyusmuyor: rolUyusmuyorMu(k), yazan: k.yazan ?? null, kapatan: k.kapatan ?? null, ...(k.iptal ? { iptal: true, durum: 'iptal' } : {}) });
+
+/**
+ * Kişi alanları (bildiren, çözen) yalnız yetkiliye (19 Aralık 2026 kararı): kurumda anahtarsız okuyan kayıtları kişisiz
+ * görür; "kim çözüyor" kapatılınca o ölçünün hesaplandığı ham alanlar da kapanır (defter #529). Nabız ve Nabız Analiz kişi
+ * alanını kullanmaz. Düzeltme izindeki eski/yeni kişi kodları da süzülür.
+ */
+const KISI_ALANLARI = ['bildiren', 'cozen'];
+const kisiGizle = (k, gorur) => (gorur ? k : { ...k, bildiren: null, cozen: null });
+const izKisiGizle = (x, gorur) => {
+  if (gorur) return x;
+  const sil = (o) => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([a, v]) => [a, KISI_ALANLARI.includes(a) ? null : v])) : o);
+  return { ...x, onceki: sil(x.onceki), sonraki: sil(x.sonraki) };
+};
 
 /**
  * @param {object} o
@@ -106,6 +119,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     uygula([], { ornek: ornekTanimlar });
     try { return fn(); } finally { tanimlariYukle(); }
   };
+  /** Kayıtlardaki kişi alanları varsayılan olarak kimlere açık: demoda herkese ("kim çözüyor" açık), kurumda yetkiliye. */
+  const kisiAcik = kimCozuyor === 'acik';
   const bugun = () => istanbulGunu(simdi());
   /** Son n günün (bugün dahil) görünür kayıtları. */
   const donemKayitlari = (gunSayisi, f = {}) => store.kayitlar({ ...f, bas: anMs(gunEkle(bugun(), -(gunSayisi - 1))), simdi: simdi() });
@@ -239,7 +254,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     /** Kayıt listesi. gun: son n gün; ya da bas/bit (YYYY-AA-GG, bit dahil). acik=1 dönemsiz istenirse bütün açıklar. */
-    arizalar(q = {}) {
+    arizalar(q = {}, { kisiler = kisiAcik } = {}) {
       parametreler(q, 'gun', 'bas', 'bit', 'ekipman', 'tur', 'kaynak', 'acik', 'limit', 'iptal');
       // iptal=1: iptal edilen kayıtlar da listelenir (durum: iptal); varsayılan listede ve göstergelerde yoktur
       if (![undefined, null, '', '1'].includes(q.iptal)) throw new KuralHatasi(__('iptal yalnız 1 olabilir (iptal edilenler de listelensin).'));
@@ -265,16 +280,16 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new KuralHatasi(__('limit 1 ile 2000 arasında olmalı.'));
       // Kesilen liste belli olur: toplamı bilmeden bu yanıttan hesap yapan eksik sayıyordu.
       const toplam = store.kayitSayisi(f);
-      const kayitlar = store.kayitlar({ ...f, limit }).map(kayitDis);
+      const kayitlar = store.kayitlar({ ...f, limit }).map((k) => kisiGizle(kayitDis(k), kisiler));
       return { toplam, limit, devamiVar: toplam > kayitlar.length, kayitlar };
     },
 
-    ariza(id, q = {}) {
+    ariza(id, q = {}, { kisiler = kisiAcik } = {}) {
       parametreler(q);
       if (typeof id !== 'string' || !/^[SG]-\d{8}-[0-9a-f]{3,8}$/.test(id)) throw new KuralHatasi(__('Kayıt kimliği geçersiz.'));
       const k = store.kayitBul(id, simdi());
       if (!k) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
-      return kayitDis(k);
+      return kisiGizle(kayitDis(k), kisiler);
     },
 
     ozet(q = {}) {
@@ -308,7 +323,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       };
     },
 
-    ekipmanDetayi(kod, q = {}) {
+    ekipmanDetayi(kod, q = {}, { kisiler = kisiAcik } = {}) {
       const e = ekipmanBul(kod);
       if (!e) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'), { durum: 404, kod: 'yok' });
       parametreler(q, 'gun');
@@ -318,7 +333,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         donemGun: n,
         ozet: ozetHesapla(k, n).find((x) => x.kod === kod),
         pareto: pareto(k, donemi(n)),
-        sonKayitlar: k.slice(0, 20).map(kayitDis),
+        sonKayitlar: k.slice(0, 20).map((x) => kisiGizle(kayitDis(x), kisiler)),
       };
     },
 
@@ -391,15 +406,17 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const donemKayitlari = g.kayitlar.filter((x) => x.baslangic >= sec.bas).sort((a, b) => b.baslangic - a.baslangic);
       const sonKayit = hepsi.filter(uyar).sort((a, b) => b.baslangic - a.baslangic)[0];
       const k180s = k180.filter(uyar);
+      // Kayıtların kişi alanları "kim çözüyor" ile aynı yetkiye bağlı: pano anahtarsız okunur (19 Aralık 2026)
+      const dis = (x) => kisiGizle(kayitDis(x), kimGorur);
       const veri = {
         simdi: isoTr(an),
         baglantilar: { nabiz: nabizUrl },
         secim: { donem: sec.donem, varsayilan: varsayilanDonem, bas: isoTr(sec.bas), bit: isoTr(sec.simdi), gunSayisi: sec.gunSayisi, tip: sec.tip, ekipman: sec.ekipman, vardiya: sec.vardiya },
         kartlar: { ...g.kart, acik: cakisanlariBirlestir(aciklar).filter((k) => k.kayip !== 'planli' && uyar(k)).length, bakimda: aciklar.filter((k) => k.kayip === 'planli' && uyar(k)).length, kullanilabilirlik30: otuz },
-        acikIsler: aciklar.filter(uyar).sort((a, b) => a.baslangic - b.baslangic).map(kayitDis),
-        kayitlar: donemKayitlari.slice(0, 50).map(kayitDis),
+        acikIsler: aciklar.filter(uyar).sort((a, b) => a.baslangic - b.baslangic).map(dis),
+        kayitlar: donemKayitlari.slice(0, 50).map(dis),
         kayitSayisi: donemKayitlari.length,
-        sonKayit: !donemKayitlari.length && sonKayit ? kayitGorunumu(sonKayit) : null,
+        sonKayit: !donemKayitlari.length && sonKayit ? kisiGizle(kayitGorunumu(sonKayit), kimGorur) : null,
         ekipmanlar: g.ozetler,
         pareto: pareto(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }).slice(0, 15),
         kayiplar: kayipDagilimi(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }),
@@ -414,7 +431,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         son24: son(GUN_MS),
         son7,
         kullanilabilirlik30: olculen.length ? oranYuvarla(olculen.reduce((t, e) => t + e.kullanilabilirlik, 0) / olculen.length, olculen.some((e) => e.kullanilabilirlik < 1)) : null,
-        akis: k180.slice(0, 25).map(kayitDis),
+        akis: k180.slice(0, 25).map(dis),
         ekipmanlar30: ozet30,
         pareto30: pareto(k30, d30).slice(0, 10),
         kayiplar30: kayipDagilimi(k30, d30),
@@ -452,12 +469,12 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         bildiren: kisiKodu(g.bildiren, 'bildiren', false, gun), aciklama: metin(g.aciklama, 'aciklama'), onem: t.onem, yazan: uygulama,
       }, an);
       panoOnbellek.clear();
-      const kayit = this.ariza(id);
+      const kayit = this.ariza(id, {}, { kisiler: true });
       if (!acikAyni.length) return kayit;
       return { ...kayit, uyari: { kod: 'acik_ariza_var', kayitlar: acikAyni, mesaj: __('Bu ekipmanda aynı türden açık arıza var: #{0}. Kayıt alındı; göstergeler ikisini tek arıza sayar.', [acikAyni.join(', #')]) } };
     },
 
-    arizaKapat(id, g = {}, { uygulama = null } = {}) {
+    arizaKapat(id, g = {}, { uygulama = null, yonetici = false } = {}) {
       if (typeof id !== 'string' || !/^G-\d{8}-[0-9a-f]{8}$/.test(id)) throw new KuralHatasi(__('Yalnız gerçek (G-) kayıtlar kapatılabilir.'));
       govdeAlanlari(g, 'bitis', 'cozen', 'islem');
       const an = simdi();
@@ -466,12 +483,20 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const islem = metin(g.islem, 'islem', { zorunlu: true });
       const mevcut = store.kayitBul(id, an);
       if (!mevcut) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
+      // Kaydı yalnız açan istemci ya da yönetici kapatır (19 Aralık 2026 kararı): Nabız'ın açtığı kaydı "elle" kapatınca
+      // iki uygulamada farklı çözen kalıyordu. Yazanı bilinmeyen eski kayıt (0.5.0 öncesi) her yazma anahtarıyla kapanır.
+      if (!yonetici && mevcut.yazan && mevcut.yazan !== uygulama) {
+        throw new KuralHatasi(__('Bu kaydı "{0}" uygulaması açtı; yalnız o uygulama ya da yönetici anahtarı kapatabilir.', [mevcut.yazan]), { durum: 403, kod: 'acan_degil' });
+      }
       if (mevcut.bitis != null) throw new KuralHatasi(__('Kayıt zaten kapalı.'), { durum: 409, kod: 'kapali' });
       if (bitis < mevcut.baslangic) throw new KuralHatasi(__('Bitiş, başlangıçtan önce olamaz.'));
       // İptal edilmiş kayıt da kapatılabilir (iptal kalır): Nabız kapatmayı gönderince 409 alıp kuyruğunu hataya düşürmesin
       store.gercekKapat(id, { bitis, cozen, islem, kapatan: uygulama }, an);
       panoOnbellek.clear();
-      return this.ariza(id);
+      const kayit = this.ariza(id, {}, { kisiler: true });
+      if (!kayit.rolUyusmuyor) return kayit;
+      // Rol uyuşmuyor (19 Aralık 2026 kararı): reddedilmez (Nabız 4xx'i kalıcı hata sayar), uyarıyla kabul edilir
+      return { ...kayit, uyari: { kod: 'rol_uyusmuyor', mesaj: __('{0} operatör; "{1}" operatörün giderdiği arıza değil. Kayıt alındı, "rol uyuşmuyor" diye işaretlendi; teknisyen payına girmez.', [kayit.cozen.ad, kayit.tur.ad]) } };
     },
 
     /**
@@ -513,7 +538,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       };
       if (!store.gercekDuzelt(id, degisen, { uygulama, gerekce }, an)) throw new KuralHatasi(__('Değişen alan yok.'), { kod: 'degisiklik_yok' });
       panoOnbellek.clear();
-      return { ...this.ariza(id), iz: store.arizaIzi(id).map(izDis) };
+      return { ...this.ariza(id, {}, { kisiler: true }), iz: store.arizaIzi(id).map(izDis) };
     },
 
     /** Silme yerine iptal (yönetici anahtarı): göstergelerden ve listelerden düşer, izde ve kimliğiyle okunabilir kalır. */
@@ -527,14 +552,14 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (m.iptal) throw new KuralHatasi(__('Kayıt zaten iptal edilmiş.'), { durum: 409, kod: 'iptal' });
       store.gercekIptal(id, { uygulama, gerekce }, an);
       panoOnbellek.clear();
-      return { ...this.ariza(id), iz: store.arizaIzi(id).map(izDis) };
+      return { ...this.ariza(id, {}, { kisiler: true }), iz: store.arizaIzi(id).map(izDis) };
     },
 
     /** Kaydın geçmişi: ekle, kapat, düzelt (eski/yeni), iptal; hangi uygulama, ne zaman, gerekçe. */
-    arizaIzi(id, q = {}) {
+    arizaIzi(id, q = {}, { kisiler = kisiAcik } = {}) {
       parametreler(q);
       const k = this.ariza(id);
-      return { id: k.id, iz: store.arizaIzi(id).map(izDis) };
+      return { id: k.id, iz: store.arizaIzi(id).map((x) => izKisiGizle(izDis(x), kisiler)) };
     },
 
     kisiler: () => KISILER,
