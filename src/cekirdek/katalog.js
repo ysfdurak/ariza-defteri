@@ -148,9 +148,9 @@ export const PLANLI_BAKIM = { ad: __n('Planlı bakım'), kayip: 'planli', mttr: 
 export const planliKod = (tip) => `${TIPLER[tip]?.onek ?? (tip === 'reach_truck' ? 'RT' : tip === 'konveyor' ? 'KV' : tip === 'sorter' ? 'SR' : tip === 'strec' ? 'ST' : 'FL')}-PLN`;
 
 /**
- * Kişiler ortak evrenden gelir (Gebze teknisyenleri, bakım mühendislik yöneticisi, operatörler). Uzmanlıklar bu servise özgüdür
+ * Kişiler ortak evrenden gelir (Gebze teknisyenleri, mühendislik yöneticisi, operatörler). Uzmanlıklar bu servise özgüdür
  * (0-1, 1 = tam hâkim). Murat Kaya sorter'ı neredeyse tek başına bilir: Emanet bu bağımlılığı gösterir, Usta çağrıyı ona
- * yönlendirir; o izindeyken onarımlar uzar. Rol "sef" teknik bakımın mühendislik yöneticisidir; ekranda "Bakım mühendislik yöneticisi" yazar.
+ * yönlendirir; o izindeyken onarımlar uzar. Rol "sef" teknik bakımın mühendislik yöneticisidir; ekranda "Mühendislik yöneticisi" yazar.
  */
 const UZMANLIK = {
   'K-MKAYA': { sorter: 1, elektrik: 0.9, mekanik: 0.5 },
