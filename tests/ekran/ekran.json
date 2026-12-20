@@ -1,5 +1,6 @@
 {
  "ortak_oturum": true,
+ "kayma": {"bekle": ".akis-satir"},
  "diller": {
   "tr": "?lang=tr",
   "en": "?lang=en"
@@ -286,6 +287,7 @@
   }
  ],
  "yok": {
+  "iki_sekme": "Tarayıcıda yalnız süzgeç tercihi (dönem, tip, ekipman) ve dil tutulur; kayıtların hepsi sunucuda, her kayıt tek istek. İki sekmenin birbirini silebileceği ilerleme ya da kayıt yok.",
   "gecersiz": "Panoda giriş alanı yok; API'nin hatalı değerleri tests/gosterge.test.js, tests/api.test.js ve tests/saha.test.js'te. Tanımlar ekranının hatalı değerleri tests/tanimlar.test.js'te (sunucu kuralları); ekran düzeni duzen bölümünde",
   "taslak": "Panoda yazı alanı yok; Tanımlar formu tek kayıtlık, taslak saklamaz (yenilenince yazılan gider; kör test ön testinde soru olarak bırakıldı)",
   "bos": "Panoda form yok; Tanımlar'da boş kayıt sunucuda alan adıyla reddedilir (tests/saha.test.js)"
