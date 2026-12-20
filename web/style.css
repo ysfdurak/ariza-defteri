@@ -59,6 +59,9 @@ h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
    (ysfdurak.com/sablonlar/geri-bildirim, 20 Aralık 2026). Tanımlar sayfasında dil düğmesiyle yan yana. */
 .ust-sag.ust-sira { flex-direction: row; align-items: center; gap: 8px; }
 [data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; }
+/* Şablon geri-bildirim.js (sürüm 4) yer tutucudaki düğmeye de 6 px sol boşluk veriyor (olcum.js vermiyor): kutudan taşıyordu
+   (ekran testi düzen, tanımlar 360 px). Şablon düzelince bu satır gereksiz kalır, zararı yok. */
+[data-geri-bildirim-yer] > [data-geri-bildirim-dugme] { margin: 0; }
 .guncel { color: var(--soluk); font-size: 0.82rem; }
 
 .rozet { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; background: var(--bar); color: var(--yazi); }
