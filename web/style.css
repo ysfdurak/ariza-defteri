@@ -55,6 +55,10 @@ a { color: var(--vurgu); }
 h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
 .alt { margin: 2px 0 0; color: var(--soluk); font-size: 0.92rem; }
 .ust-sag { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+/* Ortak geri bildirim düğmesinin yeri (geri-bildirim.js, olcum.js): düğme beklemeden simge olarak buraya girer, başlık kaymaz
+   (ysfdurak.com/sablonlar/geri-bildirim, 20 Aralık 2026). Tanımlar sayfasında dil düğmesiyle yan yana. */
+.ust-sag.ust-sira { flex-direction: row; align-items: center; gap: 8px; }
+[data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; }
 .guncel { color: var(--soluk); font-size: 0.82rem; }
 
 .rozet { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; background: var(--bar); color: var(--yazi); }
