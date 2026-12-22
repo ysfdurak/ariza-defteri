@@ -47,6 +47,9 @@ function el(etiket, ozellik = {}, ...cocuklar) {
   return e;
 }
 
+// Gün.ay İngilizcede ay adıyla ("17 Dec"): "09.01" ve "09/01" ABD'li okura 1 Eylül'dür. yil: yıl da yazılır.
+const AY_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${+g.slice(8, 10)} ${AY_EN[+g.slice(5, 7) - 1]}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
 // Denetim 2026-12-02: akış günlere yayılır; yalnız saat yazınca sıra karışık görünüyordu ("09:18, 00:23, 10:29…")
 const gunTR = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
@@ -55,9 +58,9 @@ const akisZamani = (iso, simdi) => {
   const g = iso.slice(0, 10), s = saat(iso);
   if (g === gunTR(simdi)) return __('Bugün {0}', [s]);
   if (g === gunTR(simdi - 864e5)) return __('Dün {0}', [s]);
-  return `${g.slice(8, 10)}.${g.slice(5, 7)} ${s}`;
+  return `${gunYaz(g)} ${s}`;
 };
-const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
+const gunSaat = (iso) => (iso ? `${gunYaz(iso)} ${iso.slice(11, 16)}` : '');
 // Süreler tek biçimde: bir saatten kısa "45 dk", uzunu "1 sa 43 dk" ("103 dk" ile "2,3 sa" yan yana duruyordu)
 const sure = (dk) => {
   if (dk == null) return '–';
@@ -72,7 +75,7 @@ const yuzde = (x, b = 0) => {
   return window.DIL === 'en' ? `${n}%` : `%${n}`;
 };
 const sayi = (x, b = 0) => (x == null ? '–' : x.toLocaleString('tr-TR', { maximumFractionDigits: b }));
-const tarihTr = (g) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}` : '–');
+const tarihTr = (g) => (g ? gunYaz(g, true) : '–');
 
 function bar(oran, sinif = '') {
   const ic = el('span', { class: 'bar-ic ' + sinif });

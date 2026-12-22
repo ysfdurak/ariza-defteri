@@ -105,15 +105,18 @@ function ciz() {
     ...(yazabilir() ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => $('dosya').click() }, __('Excel\'den al (CSV)'))] : []),
     el('input', { type: 'file', id: 'dosya', accept: '.csv,text/csv', hidden: true, onchange: (ev) => iceAl(tur, ev.target) }));
   $('iz').replaceChildren(...(V.sonDegisiklikler.length ? V.sonDegisiklikler.map((x) => el('li', {},
-    `${x.zaman.slice(8, 10)}.${x.zaman.slice(5, 7)} ${x.zaman.slice(11, 16)} · `, x.islem === 'ekle' ? __('eklendi') : __('düzeltildi'), ` · ${x.kod}`))
+    `${gunYaz(x.zaman)} ${x.zaman.slice(11, 16)} · `, x.islem === 'ekle' ? __('eklendi') : __('düzeltildi'), ` · ${x.kod}`))
     : [el('li', { class: 'soluk' }, __('Henüz değişiklik yok.'))]));
 }
 
+// Gün.ay İngilizcede ay adıyla ("17 Dec"): "09.01" ve "09/01" ABD'li okura 1 Eylül'dür. yil: yıl da yazılır.
+const AY_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${+g.slice(8, 10)} ${AY_EN[+g.slice(5, 7) - 1]}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
 const tipAd = (kod) => __d(V.tipler.find((t) => t.kod === kod)?.ad ?? kod);
 function ozet(tur, x) {
-  if (tur === 'ekipman') return [tipAd(x.tip), __d(x.bolge ?? ''), x.devreye ? __('devreye {0}', [x.devreye.split('-').reverse().join('.')]) : ''];
+  if (tur === 'ekipman') return [tipAd(x.tip), __d(x.bolge ?? ''), x.devreye ? __('devreye {0}', [gunYaz(x.devreye, true)]) : ''];
   if (tur === 'tur') return [tipAd(x.tip), __d(V.secenekler.kayiplar.find((k) => k.kod === x.kayip)?.ad ?? x.kayip), UZMANLIK[x.uzmanlik] ?? x.uzmanlik, ONEM[x.onem] ?? x.onem, x.operator ? __('operatör giderir') : ''];
-  if (tur === 'kisi') return [ROL[x.rol] ?? x.rol, __('{0}. vardiya', [x.vardiya]), Object.keys(x.uzmanlik ?? {}).map((k) => UZMANLIK[k] ?? k).join(', '), x.ayrilis ? __('ayrılış {0}', [x.ayrilis.split('-').reverse().join('.')]) : ''];
+  if (tur === 'kisi') return [ROL[x.rol] ?? x.rol, __('{0}. vardiya', [x.vardiya]), Object.keys(x.uzmanlik ?? {}).map((k) => UZMANLIK[k] ?? k).join(', '), x.ayrilis ? __('ayrılış {0}', [gunYaz(x.ayrilis, true)]) : ''];
   return [__('{0} gün bakım', [x.bakimGun]), __('vardiya {0}', [x.vardiyalar.join(', ')]), __('saatte {0} {1}', [x.idealHiz.toLocaleString('tr-TR'), __d(x.birim)]), __('önek {0}', [x.onek])];
 }
 
