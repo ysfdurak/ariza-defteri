@@ -397,6 +397,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-22 | Ortak çatının tarih, arama, arayüz ve MCP parçaları bağlandı (kopya; elle değişmez). Tanımlar'da odaktaki sayı alanı fare tekerleğiyle değişmez, arama I/ı ve aksan farkına takılmaz, tarih üst sınırı Türkiye günüdür. |
 | 2026-12-22 | Tanımlar CSV'si ortak çatının içe aktarma paketiyle okunur (`web/ice-aktarma.js`, elle değişmez): büyük harfli "INACTIVE"/"PASIF" ve "SHIFT" tanınır, hata Excel satır numarasını söyler, dışa aktarılan tip listesi geri alınır; .xlsx seçilirse ne yapılacağı yazılır. `tests/ortak-ice-aktarma.test.js` |
 | 2026-12-19 | 0.6.0 kararlar: anahtarsız okumada kişi alanları boş (okuma anahtarıyla tam); kaydı yalnız açan istemci ya da yönetici kapatır; çözen rolü uyuşmuyorsa uyarıyla kabul, kim çözüyorda ayrı; bkz. 8g |
 | 2026-12-18 | 0.5.0 kararlar: "Kim çözüyor" kurumda kapalı/okuma anahtarıyla; kişiye ayrılış tarihi; aynı türden ikinci açık arıza uyarıyla kabul, göstergeler çift saymaz; istemci başına anahtar, yazan/kapatan, yönetici düzeltmesi ve iptal (iz); demo MCP yalnız hazır tanımlar; bkz. 8f |

@@ -1,7 +1,7 @@
 // HTTP katmanı: okuma API'si (/v1, herkese açık), yazma API'si (/v1, anahtarla), MCP kapısı (/mcp, anahtarla) ve arayüz.
 // Kural içermez: isteği servise iletir, hatayı HTTP'ye çevirir, güvenlik başlıklarını ve sınırları uygular.
 import { dilleCalistir } from './i18n.js';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { gercekIp, icAgMi } from './gercek-ip.js';
@@ -9,6 +9,7 @@ import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
+import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const GOVDE_SINIRI = 8 * 1024;
@@ -63,20 +64,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
 
   /** "Authorization: Bearer <anahtar>" sabit sürede karşılaştırılır; anahtarlar bellekte yalnız özet olarak durur. */
   function yetkili(req, liste, yedek = '') {
-    const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-    const sunulan = m?.[1] || yedek;
-    if (!sunulan || !liste.length) return false;
-    const h = ozet(sunulan);
-    return liste.some((a) => timingSafeEqual(a, h));
+    return !!anahtarBul(sunulanAnahtar(req) || yedek, liste.map((ozet) => ({ ozet })));
   }
   /** Anahtarın sahibi olan istemci ({ ad, yonetici }) ya da null. Bütün anahtarlar sabit sürede karşılaştırılır. */
   function istemci(req) {
-    const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-    if (!m) return null;
-    const h = ozet(m[1]);
-    let bulunan = null;
-    for (const x of istemciler) if (timingSafeEqual(x.ozet, h)) bulunan = x;
-    return bulunan;
+    return anahtarBul(sunulanAnahtar(req), istemciler);
   }
   /** "Kim çözüyor" okunabilir mi: demoda herkes; kurumda okuma ya da yönetici anahtarıyla (KIM_COZUYOR=anahtar). */
   const kimCozuyorOkur = (req) => config.kimCozuyor === 'acik' || (config.kimCozuyor === 'anahtar' && yetkili(req, okumaAnahtarlari));

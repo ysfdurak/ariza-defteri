@@ -127,8 +127,8 @@ function listeCiz(tur, liste) {
   const ul = el('ul', { class: 'tanim-liste' });
   const doldur = () => {
     kart.dataset.ara = ara.value; kart.dataset.pasif = pasifGoster.checked ? '1' : '0';
-    const q = ara.value.trim().toLocaleLowerCase('tr-TR');
-    const l = liste.filter((x) => (pasifGoster.checked || !x.pasif || x.kod === acik) && (!q || `${x.kod} ${__d(x.ad)}`.toLocaleLowerCase('tr-TR').includes(q)));
+    const q = ara.value;
+    const l = liste.filter((x) => (pasifGoster.checked || !x.pasif || x.kod === acik) && OrtakMetin.ara(q, x.kod, __d(x.ad)));
     ul.replaceChildren(...(acik === '+' ? [el('li', { class: 'tanim-satir acik' }, form(tur, null))] : []),
       ...l.map((x) => el('li', { class: 'tanim-satir' + (x.pasif ? ' pasif' : '') + (acik === x.kod ? ' acik' : '') },
         el('div', { class: 'tanim-ust' },
@@ -166,7 +166,7 @@ function form(tur, x) {
     const bolgeler = [...new Set(V.ekipmanlar.map((e) => __d(e.bolge ?? '')).filter(Boolean))];
     metin('bolge', __('Bölge'), x ? __d(x.bolge ?? '') : '', { list: 'bolgeler', disabled: kilit, required: true });
     alanlar.push(el('datalist', { id: 'bolgeler' }, ...bolgeler.map((b) => el('option', { value: b }))));
-    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: new Date().toISOString().slice(0, 10) }));
+    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: OrtakZaman.trGunu() }));
   } else if (tur === 'tur') {
     sec('tip', __('Tip'), x?.tip, tipler, { disabled: !yeni });
     sec('kayip', __('Kayıp'), x?.kayip, V.secenekler.kayiplar.map((k) => [k.kod, __d(k.ad)]), { disabled: !yeni });
