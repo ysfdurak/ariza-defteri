@@ -6,7 +6,7 @@ import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../s
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
 import { AZAMI_EKLENEN, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, dogrula, liste as tanimListesi, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
 import { csv } from './csv.js';
-import { csvOku } from './csv-oku.js';
+import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -639,18 +639,22 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     /** CSV içe aktarma: başlıklar Türkçe ya da İngilizce olabilir; dene=true yalnız denetler, yazmaz. */
     tanimCsvIce(tur, metin, { dene = false, kim = null, gunlukSinir = null } = {}) {
       if (typeof metin !== 'string' || !metin.trim()) throw new KuralHatasi(__('CSV metni gerekli.'));
-      const satirlar = csvOku(metin);
-      if (satirlar.length < 2) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
       const sutunlar = this.tanimSutunlari(tur);
-      const sade = (x) => String(x).trim().toLocaleLowerCase('tr-TR');
-      const esle = new Map();
-      for (const d of ['tr', 'en']) for (const [alan, baslik] of dilde(d, () => this.tanimSutunlari(tur))) esle.set(sade(baslik), alan);
-      for (const [alan] of sutunlar) esle.set(sade(alan), alan);
-      const basliklar = satirlar[0].map((b) => esle.get(sade(b)) ?? null);
-      if (!basliklar.includes('kod') || !basliklar.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
-      const kayitlar = satirlar.slice(1).map((r) => {
-        const g = {};
-        basliklar.forEach((a, i) => { if (a && r[i] != null && r[i].trim() !== '') g[a] = r[i].trim(); });
+      // Ortak paket (web/ice-aktarma.js): kodlama, ayraç, tırnak, başlık anahtarı ve Excel satır numarası orada. Örnek satır
+      // denetimi kapalı: şablon dışa aktarılan gerçek listedir.
+      const [trS, enS] = ['tr', 'en'].map((d) => new Map(dilde(d, () => this.tanimSutunlari(tur))));
+      let t;
+      try {
+        t = tabloOku(metin, { ornekDenetimi: false, alanlar: Object.fromEntries(sutunlar.map(([alan]) => [alan, [trS.get(alan), enS.get(alan)]])) });
+      } catch (err) {
+        if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
+        throw err;
+      }
+      if (t.eksik.includes('kod') || t.eksik.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
+      const sade = baslikAnahtari;
+      const kayitlar = t.satirlar.map(({ kayit }) => {
+        const g = Object.fromEntries(Object.entries(kayit).filter(([, v]) => v !== ''));
         if (g.pasif != null) g.pasif = ['evet', 'yes', 'pasif', 'inactive', '1', 'true'].includes(sade(g.pasif));
         if (g.operator != null) g.operator = ['evet', 'yes', '1', 'true'].includes(sade(g.operator));
         return g;
@@ -668,7 +672,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
             if (d.yeni) ekle++; else duzelt++;
           } catch (err) {
             if (!(err instanceof TanimHatasi)) throw err;
-            throw new KuralHatasi(__('{0}. satır: {1}', [i + 2, err.message]));
+            throw new KuralHatasi(__('{0}. satır: {1}', [t.satirlar[i].satir, err.message]));
           }
         }
         return { dene: true, kayit: kayitlar.length, ekle, duzelt };
@@ -676,8 +680,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       try {
         return this.tanimKaydet(tur, kayitlar, { kim, gunlukSinir });
       } catch (err) {
-        // "3. kayıt" yerine Excel'deki satır numarası (başlık 1. satır)
-        if (err instanceof KuralHatasi) err.message = err.message.replace(/^(\d+)\. kayıt/, (_, n) => __('{0}. satır', [Number(n) + 1]));
+        // "3. kayıt" yerine Excel'deki satır numarası (boş satırlar da sayılır)
+        if (err instanceof KuralHatasi) err.message = err.message.replace(/^(\d+)\. kayıt/, (_, n) => __('{0}. satır', [t.satirlar[Number(n) - 1].satir]));
         throw err;
       }
     },

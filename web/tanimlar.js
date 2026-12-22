@@ -232,17 +232,25 @@ function form(tur, x) {
   return f;
 }
 
+/** Dosya okunamadıysa ortak paketin hata kodu → arayüz dilinde ileti. */
+const dosyaHatasi = (err) => ({
+  bos: __('Dosya boş.'), xlsx: __('Bu bir Excel çalışma kitabı (.xlsx). Excel\'de "CSV UTF-8" olarak kaydedip onu seç.'),
+  xls: __('Eski Excel dosyası (.xls) okunmuyor. Excel\'de "CSV UTF-8" olarak kaydedip onu seç.'),
+  'metin-degil': __('Dosya CSV değil ya da bozuk.'), kodlama: __('Dosya CSV değil ya da bozuk.'),
+}[err.kod] ?? err.message);
+
 async function iceAl(tur, girdi) {
   const dosya = girdi.files?.[0];
   girdi.value = '';
   if (!dosya) return;
   const sonuc = $('ice-sonuc');
   if (dosya.size > 120 * 1024) { sonuc.replaceChildren(el('p', { class: 'hata' }, __('Dosya çok büyük (en çok 120 KB).'))); return; }
-  // Türkçe Excel "CSV (virgülle ayrılmış)" kaydını Windows-1254 yazar; File.text() UTF-8 varsayıp "Ayşe"yi bozuyordu
-  // (hata defteri: İvme, Termin, Sırdaş). Önce katı UTF-8, olmazsa Windows-1254.
-  const ham = await dosya.arrayBuffer();
+  // Bayt olarak okunur; Türkçe Excel'in Windows-1254 CSV'sini ortak paket çözer (File.text() "Ayşe"yi bozuyordu).
   let csv;
-  try { csv = new TextDecoder('utf-8', { fatal: true }).decode(ham); } catch { csv = new TextDecoder('windows-1254').decode(ham); }
+  try {
+    const { metinCoz } = await import('./ice-aktarma.js');
+    csv = metinCoz(new Uint8Array(await dosya.arrayBuffer())).metin;
+  } catch (err) { sonuc.replaceChildren(el('p', { class: 'hata', role: 'alert' }, dosyaHatasi(err))); return; }
   try {
     const d = await api(`/v1/tanimlar/${tur}/ice`, { csv, dene: true });
     sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' },

@@ -83,7 +83,10 @@ export function dogrula(tur, g, { ornekVeri, bugun }) {
   const yerlesik = !yeni && yerlesikMi(tur, kod);
   // Örnek veri açıkken yerleşik kaydın yalnız adı ve pasifliği değişir (üretici onu eski hâliyle kullanır)
   const kilitli = yerlesik && ornekVeri;
-  const degisti = (alan) => g[alan] != null && g[alan] !== '' && String(g[alan]) !== String(mevcut[alan] ?? '');
+  // Hazır tipin öneki kayıtta durmaz, planliKod'dan gelir; dışa aktarma onu yazar. Karşılaştırma da oradan yapılır, yoksa
+  // uygulamanın kendi dosyası "önek değişmez" diye reddediliyordu (22 Aralık 2026).
+  const simdiki = (alan) => (tur === 'tip' && alan === 'onek' ? planliKod(kod).slice(0, -4) : mevcut[alan]);
+  const degisti = (alan) => g[alan] != null && g[alan] !== '' && String(g[alan]) !== String(simdiki(alan) ?? '');
   const sabit = (alanlar, mesaj) => { for (const a of alanlar) if (!yeni && degisti(a)) throw new TanimHatasi(mesaj, a); };
 
   if (tur === 'tip') {
