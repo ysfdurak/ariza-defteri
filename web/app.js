@@ -121,7 +121,7 @@ function suzgecFormu(s) {
   $('s-donem').value = s.donem || SON?.secim.varsayilan || '24s';
   const ozel = $('s-donem').value === 'ozel';
   document.querySelectorAll('.ozel-tarih').forEach((x) => { x.hidden = !ozel; });
-  const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const bugun = OrtakZaman.trGunu();
   $('s-bas').value = s.bas || ''; $('s-bit').value = s.bit || bugun; $('s-bas').max = bugun; $('s-bit').max = bugun;
   if (ANA) {
     $('s-tip').replaceChildren(el('option', { value: '' }, __('Bütün tipler')), ...Object.entries(ANA.tipler).map(([k, t]) => el('option', { value: k }, t.ad)));
@@ -441,3 +441,5 @@ window.addEventListener('resize', () => { clearTimeout(boyutZamani); boyutZamani
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.
 (() => { const g = document.getElementById('gizlilik-baglanti'); if (g && /(^|\.)ysfdurak\.com$/.test(location.hostname)) g.hidden = false; })();
+
+OrtakArayuz.sayiAlaniKoru();   // sayfayı kaydırmak odaktaki sayı alanını değiştirmesin
