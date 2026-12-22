@@ -40,3 +40,9 @@ test('sunucu ve çekirdek kodunda çağrı başına Intl nesnesi kurulmaz', () =
   }
   assert.deepEqual(bulunan, [], 'Intl biçimleyiciyi modül düzeyinde bir kez kurun');
 });
+
+test('İngilizce istekte gün ay adıyla yazılır (29.11 ABD\'li okura anlamsız, 09.01 başka gündür)', async () => {
+  const { gunTr } = await import('../src/cekirdek/zaman.js');
+  const once = globalThis.I18N_DIL;
+  try { globalThis.I18N_DIL = () => 'en'; assert.equal(gunTr('2027-01-09'), '9 Jan 2027'); globalThis.I18N_DIL = () => 'tr'; assert.equal(gunTr('2027-01-09'), '09.01.2027'); } finally { globalThis.I18N_DIL = once; }
+});

@@ -133,7 +133,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/v1/disa/ozet.csv') {
         const { donemGun, basliklar, satirlar } = servis.disaOzet(q);
-        return csvGonder(res, `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
+        return csvGonder(res, globalThis.I18N_DIL?.() === 'en' ? `failure-log-summary-${donemGun}d-${istanbulGunu()}.csv` : `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
       }
       if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q, { kisiler }));
       if (path === '/v1/cozenler') {
@@ -148,7 +148,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
       if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
       const t = /^\/v1\/disa\/tanimlar-(tip|ekipman|tur|kisi)\.csv$/.exec(path);
-      if (t) return csvGonder(res, `ariza-defteri-tanimlar-${t[1]}-${istanbulGunu()}.csv`, servis.tanimCsv(t[1]));
+      if (t) return csvGonder(res, globalThis.I18N_DIL?.() === 'en' ? `failure-log-setup-${{ tip: 'types', ekipman: 'equipment', tur: 'failure-types', kisi: 'people' }[t[1]]}-${istanbulGunu()}.csv` : `ariza-defteri-tanimlar-${t[1]}-${istanbulGunu()}.csv`, servis.tanimCsv(t[1]));
       return json(res, 404, { hata: __('Bulunamadı.') });
     }
     if (req.method !== 'POST') return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
