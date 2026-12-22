@@ -462,5 +462,9 @@ window.I18N_EN = {
  "Ayrılış tarihi": "Leaving date",
  "Ayrılış tarihi YYYY-AA-GG olmalı (takvimde olan bir gün).": "Leaving date must be YYYY-MM-DD (a real calendar day).",
  "ayrılış {0}": "left {0}",
- "Bu tarihten sonraki kayıtlarda bildiren ya da çözen olamaz; önceki günler girilebilir.": "Cannot be reporter or fixer on records after this date; earlier days can still be entered."
+ "Bu tarihten sonraki kayıtlarda bildiren ya da çözen olamaz; önceki günler girilebilir.": "Cannot be reporter or fixer on records after this date; earlier days can still be entered.",
+ "Dosya boş.": "The file is empty.",
+ "Bu bir Excel çalışma kitabı (.xlsx). Excel'de \"CSV UTF-8\" olarak kaydedip onu seç.": "This is an Excel workbook (.xlsx). Save it as \"CSV UTF-8\" in Excel and choose that file.",
+ "Eski Excel dosyası (.xls) okunmuyor. Excel'de \"CSV UTF-8\" olarak kaydedip onu seç.": "Old Excel files (.xls) cannot be read. Save it as \"CSV UTF-8\" in Excel and choose that file.",
+ "Dosya CSV değil ya da bozuk.": "The file is not a CSV or is damaged."
 };
