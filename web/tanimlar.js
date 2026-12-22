@@ -100,7 +100,7 @@ function ciz() {
     ad, ' ', el('small', {}, String(V[a].filter((x) => !x.pasif).length)))));
   listeCiz(tur, V[anahtarAd]);
   $('excel').replaceChildren(
-    el('a', { class: 'dugme kucuk', href: `/v1/disa/tanimlar-${tur}.csv`, download: '' }, __('Excel\'e aktar (CSV)')),
+    el('a', { class: 'dugme kucuk', href: `/v1/disa/tanimlar-${tur}.csv${window.DIL === 'en' ? '?lang=en' : ''}`, download: '' }, __('Excel\'e aktar (CSV)')),
     // Salt okunur kurulumda düğme yok; replaceChildren null'ı "null" yazısına çeviriyordu (tur 2, 19 Aralık 2026)
     ...(yazabilir() ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => $('dosya').click() }, __('Excel\'den al (CSV)'))] : []),
     el('input', { type: 'file', id: 'dosya', accept: '.csv,text/csv', hidden: true, onchange: (ev) => iceAl(tur, ev.target) }));

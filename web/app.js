@@ -410,7 +410,7 @@ async function yukle() {
     $('k-kul-not').textContent = sec.donem === '30g' ? __('planlı süreyle ağırlıklı') : __('kıyas: son 30 gün {0}', [yuzde(k.kullanilabilirlik30, 1)]);
     $('b-pareto').textContent = __('En çok kaybettiren arızalar (Pareto) · {0}', [ozet]);
     $('b-ekipman').textContent = __('Ekipman · {0}', [ozet]);
-    $('csv-baglanti').href = `/v1/disa/ozet.csv?${new URLSearchParams({ ...s, donem: s.donem || sec.donem })}`;
+    $('csv-baglanti').href = `/v1/disa/ozet.csv?${new URLSearchParams({ ...s, donem: s.donem || sec.donem, ...(window.DIL === 'en' ? { lang: 'en' } : {}) })}`;
     $('guncel').textContent = __('Güncellendi {0}', [gunSaat(veri.simdi)]);
     kayitlar(veri, Date.parse(veri.simdi));
     bulgular(veri.bulgular, veri.baglantilar);

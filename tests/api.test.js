@@ -209,5 +209,9 @@ test('dışa aktarma: dönem özeti Excel CSV olarak iner (ekipman başına MTTR
     assert.ok(satirlar[0].startsWith('Kod;Ekipman;Tip;Bölge;Dönem (gün);Arıza sayısı'));
     assert.ok(satirlar.length > 10, 'her ekipman bir satır');
     assert.match(satirlar[1], /^[A-Z]{2}-\d{2};/);
+    const en = await fetch(kok + '/v1/disa/ozet.csv?gun=30&lang=en');   // İngilizce Excel virgül ve noktalı ondalık bekler
+    const ilk = (await en.text()).replace(/^\ufeff/, '').split('\r\n');
+    assert.ok(!ilk[0].includes(';') && /^[A-Z]{2}-\d{2},/.test(ilk[1]) && !/[çğışöüİ]/.test(ilk[0]), ilk[0]);
+    assert.match(en.headers.get('content-disposition'), /failure-log-summary-30d-/);
   } finally { await kapat(); }
 });
