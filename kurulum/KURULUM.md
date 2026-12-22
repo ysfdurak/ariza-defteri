@@ -90,7 +90,8 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Soru | Cevap |
 |---|---|
 | Veri nerede? | `/data` Docker biriminde (ariza.db). |
-| Yedek | Birimi yedekleyin: `docker run --rm -v ariza-defteri_ariza-data:/v -v $PWD:/y alpine tar czf /y/ariza-yedek.tgz -C /v .` |
+| Yedek | `docker compose exec ariza-defteri node tools/yedek.mjs al /data/yedek` (çalışırken alınır, kendini denetler, son 14 yedek kalır), sonra sunucu dışına: `docker compose cp ariza-defteri:/data/yedek ./yedek`. Çalışan veritabanının dosyasını doğrudan kopyalamayın (`tar`, `cp`): kopya bozuk çıkabilir. |
+| Geri yükleme | `docker compose stop ariza-defteri` → `docker compose run --rm ariza-defteri node tools/yedek.mjs geri-yukle /data/yedek/<dosya>` → `docker compose start ariza-defteri`. Eski veri silinmez, `.eski-<zaman>` adıyla saklanır. |
 | Dışarıya ne gider? | Hiçbir şey. |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
