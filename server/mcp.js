@@ -58,7 +58,7 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
     }, (a) => servis.ekipmanDetayi(a.kod, { gun: a.gun }, { kisiler: kimCozuyor })],
     ['pareto', 'Arıza türleri kayıp süresine göre (büyükten küçüğe, kümülatif pay; durus=false satır ekipman duruşuna girmez) ve 6 büyük kayba göre dağılım.', {
       gun: gun(30),
-      tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional().describe('Yalnız bu ekipman tipi.'),
+      tip: z.string().regex(/^[a-z][a-z0-9_]{1,24}$/).max(25).optional().describe('Yalnız bu ekipman tipi.'),
       ekipman: z.string().max(10).optional().describe('Yalnız bu ekipman.'),
     }, (a) => { const o = servis.ozet({ gun: a.gun, tip: a.tip, ekipman: a.ekipman }); return { donemGun: o.donemGun, pareto: o.pareto, kayiplar: o.kayiplar }; }],
     kimCozuyor && ['kim_cozuyor', 'Ekipman tipi başına arızaları hangi teknisyenin çözdüğü, payı ve ortalama süresi; tek kişiye bağımlılık riski.', { gun: gun(180) },
