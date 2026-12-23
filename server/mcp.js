@@ -9,6 +9,10 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import { KuralHatasi } from './servis.js';
 
+// Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
+// araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
+const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
+
 const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const URETIM_SATIR = 100;
 const gun = (varsayilan) => z.number().int().min(1).max(1100).optional().describe(`Kaç günlük dönem (bugün dahil). Varsayılan ${varsayilan}.`);
@@ -89,7 +93,7 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
   function buildServer() {
     const server = new McpServer({ name: 'ariza-defteri', version: '0.1.0' }, { instructions: mcpTalimati(sentetik, kimCozuyor) });
     for (const [name, description, inputSchema, calistir] of ARACLAR) {
-      server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: OKUMA }, async (args) => {
+      server.registerTool(name, { description, inputSchema: kati(inputSchema), annotations: OKUMA }, async (args) => {
         try {
           const sonuc = yerlesikTanimlar ? servis.yerlesikIle(() => calistir(args)) : calistir(args);
           return { content: [{ type: 'text', text: JSON.stringify(sonuc, null, 2) }] };

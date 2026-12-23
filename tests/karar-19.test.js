@@ -94,6 +94,14 @@ for (const [ad, ortam] of [['kapali', {}], ['anahtar', { KIM_COZUYOR: 'anahtar' 
   });
 }
 
+test('MCP: her araç tanınmayan alanı reddeder ve geçerli alanları söyler (24 Aralık 2026)', async () => {
+  const s = await kur({ ...KURUM, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP });
+  try {
+    const ham = async (method, params) => (await s.iste('/mcp', { govde: { jsonrpc: '2.0', id: 1, method, params }, anahtar: MCP, basliklar: { accept: 'application/json, text/event-stream' } })).govde.result;
+    for (const { name } of (await ham('tools/list', {})).tools) assert.match(JSON.stringify(await ham('tools/call', { name, arguments: { boyle_bir_alan_yok: 1 } })), /boyle_bir_alan_yok.*Geçerli alanlar/, name);
+  } finally { await s.kapat(); }
+});
+
 test('kurum: MCP "kim çözüyor" kapalıyken kayıt listesinde kişi vermez', async () => {
   const { iste, arac, kapat } = await kur({ ...KURUM, ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}`, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP });
   try {
