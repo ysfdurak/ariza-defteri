@@ -215,3 +215,14 @@ test('dışa aktarma: dönem özeti Excel CSV olarak iner (ekipman başına MTTR
     assert.match(en.headers.get('content-disposition'), /failure-log-summary-30d-/);
   } finally { await kapat(); }
 });
+
+test('İngilizce demoda kişi adları İngilizcedir; Türkçe istekte ve kurumda ad değişmez', async () => {
+  const demo = await kur({ }), kurum = await kur({ SENTETIK: 'false' });
+  try {
+    const en = { headers: { 'x-dil': 'en' } }, ADLAR = /Murat Kaya|Emre Çelik/, EN = /Daniel Hughes|Ben Archer/;
+    const metin = async (k, o) => JSON.stringify((await k.iste('/v1/cozenler', o)).govde) + JSON.stringify((await k.iste('/v1/arizalar?gun=30&limit=500', o)).govde);
+    assert.match(await metin(demo), ADLAR); assert.doesNotMatch(await metin(demo), EN);
+    assert.match(await metin(demo, en), EN); assert.doesNotMatch(await metin(demo, en), ADLAR);
+    assert.doesNotMatch(await metin(kurum, en), EN);
+  } finally { await demo.kapat(); await kurum.kapat(); }
+});
