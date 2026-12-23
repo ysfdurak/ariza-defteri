@@ -1,5 +1,5 @@
 {
- "turkce": {"evren": "../../src/evren/evren.json", "gerekce": "demo evrenindeki kişi, mağaza ve şehir adları özel addır"},
+ "turkce": {"evren": "../../src/evren/evren.json", "gerekce": "demo evrenindeki mağaza ve şehir adları özel addır"},
  "ortak_oturum": true,
  "kayma": {"bekle": ".akis-satir"},
  "diller": {

@@ -1,6 +1,8 @@
 // HTTP katmanı: okuma API'si (/v1, herkese açık), yazma API'si (/v1, anahtarla), MCP kapısı (/mcp, anahtarla) ve arayüz.
 // Kural içermez: isteği servise iletir, hatayı HTTP'ye çevirir, güvenlik başlıklarını ve sınırları uygular.
 import { dilleCalistir } from './i18n.js';
+import { adCevirici, adlariSar } from './adlar-en.mjs';
+import evrenAdlari from '../src/evren/evren.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -108,7 +110,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       req.on('end', () => {
         try {
           const metin = Buffer.concat(parcalar).toString('utf8');
-          const veri = metin ? JSON.parse(metin) : {};
+          const veri = metin ? JSON.parse(req.adlarTr?.(metin) ?? metin) : {};
           if (!veri || typeof veri !== 'object' || Array.isArray(veri)) throw new Error(__('nesne değil'));
           resolve(veri);
         } catch {
@@ -255,7 +257,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   }
 
   // İstek dili: tarayıcı İngilizcede X-Dil: en gönderir; API'yi okuyan servisler (Nabız, Usta) göndermez → Türkçe
-  return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis };
+  // İngilizce demoda kişi adları da İngilizcedir (adlar-en.mjs); kurumda adlar gerçek kişidir, dokunulmaz.
+  const adlar = config.sentetik ? adCevirici(evrenAdlari.kisiler) : null;
+  return { handle: (req, res) => { adlariSar(req, res, adlar); return dilleCalistir(req, () => handle(req, res)); }, bakim, servis };
 }
 
 /** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */
