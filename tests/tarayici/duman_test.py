@@ -77,6 +77,19 @@ with sync_playwright() as p:
     sayfa.wait_for_selector("#ekipman tr")
     assert sayfa.locator("#dil").inner_text() == "English" and "Dönemin kayıtları" in sayfa.inner_text("main")
     sayfa.close()
+    # Tanımlar sayfası (23 Aralık 2026): liste API'deki kadar satırla dolar, arama süzer, sayfa hatası yok (iki dilde)
+    for dil in ("tr", "en"):
+        sayfa = tarayici.new_page(viewport={"width": 1280, "height": 900})
+        sayfa.on("console", lambda m: hatalar.append(f"tanimlar {dil}: {m.text}") if m.type in ("error", "warning") else None)
+        sayfa.on("pageerror", lambda e: hatalar.append(f"tanimlar {dil}: {e}"))
+        sayfa.goto(adres.rstrip("/") + f"/tanimlar.html?lang={dil}")
+        sayfa.wait_for_selector(".tanim-liste .tanim-satir", timeout=10000)
+        beklenen = sayfa.evaluate("async () => (await (await fetch('/v1/tanimlar')).json()).ekipmanlar.filter(x => !x.pasif).length")
+        assert sayfa.locator(".tanim-liste .tanim-satir").count() == beklenen > 0, "tanım listesi eksik"
+        sayfa.fill("input.ara", "RT-03")
+        assert sayfa.locator(".tanim-liste .tanim-satir").count() == 1, "tanım araması süzmüyor"
+        assert sayfa.locator("#excel a").count() == 1
+        sayfa.close()
     tarayici.close()
     if hatalar:
         print("\n".join(hatalar))
