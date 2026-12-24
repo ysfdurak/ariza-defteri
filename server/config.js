@@ -78,6 +78,8 @@ export function loadConfig(env = process.env) {
     webDir: join(kok, 'web'),
     // Kurum kurulumunda "Geri bildirim ver" (ağ isteği yok): kurumun adresine yönlendirir ya da kapatır (.env.example).
     geriBildirim: { adres: String(env.ARIZA_GERI_BILDIRIM_ADRES || '').trim().replace(/[^A-Za-z0-9.@_+-]/g, ''), kapali: env.ARIZA_GERI_BILDIRIM === 'kapali' },
+    // Panonun başlığındaki kurum/depo adı (yalnız kurum kipinde); boşsa başlıkta yalnız "Arıza Defteri" yazar.
+    kurumAdi: String(env.KURUM_ADI || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80),
     // Gerçek veriyle kurum içi kullanımda SENTETIK=false: üretici hiç çalışmaz, yalnız gerçek kayıtlar tutulur.
     sentetik,
     panoDonem,

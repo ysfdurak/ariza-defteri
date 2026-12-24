@@ -8,12 +8,12 @@ Ortak altyapı (VPS, Docker, Caddy, `web` ağı) hazırsa kurulum tek komuttur. 
    ssh yusuf@SUNUCU_IP
    bash ~/ysfdurak.com/sunucu/kurulum-ariza.sh
    ```
-   Betik kodu çeker ve `.env`'i yazma ile MCP anahtarlarıyla üretir (yalnız sen okuyabilirsin). Ardından konteyneri kurar ve Caddy'yi yeniden başlatır. İlk açılışta 360 günlük geçmiş üretilir (birkaç saniye sürer).
+   Betik kodu çeker ve `.env`'i yazma ile MCP anahtarlarıyla üretir (yalnız sen okuyabilirsin). Ardından konteyneri kurar ve Caddy'yi yeniden başlatır. İlk açılışta 1.095 günlük (3 yıl) geçmiş üretilir (birkaç saniye sürer).
 3. **Kontrol:** `https://ariza.ysfdurak.com` açılmalı. `curl -sI https://ariza.ysfdurak.com | grep -i content-security` CSP başlığını göstermeli.
 
 ## Güncelleme
 
-Aynı betiği tekrar çalıştır. Kodu çeker ve yeniden derler, `.env`'e ve veriye dokunmaz.
+Birleşen değişikliği sunucudaki `ysf-guncelle` 5 dakika içinde kendiliğinden kurar. Elle gerekirse aynı betik tekrar çalıştırılır: kodu çeker ve yeniden derler, `.env`'e ve veriye dokunmaz.
 
 ## Sık kullanılanlar
 
@@ -26,7 +26,7 @@ Aynı betiği tekrar çalıştır. Kodu çeker ve yeniden derler, `.env`'e ve ve
 
 ## Veri ve yedek
 
-Veri `ariza-defteri_ariza-data` biriminde (`/data/ariza-defteri.db`) durur. Sentetik veri tarihten aynen yeniden üretilebildiği için gece yedeğine eklenmedi. Nabız gerçek kayıt yazmaya başladığında yedek betiğine eklenmelidir.
+Veri `ariza-defteri_ariza-data` biriminde (`/data/ariza-defteri.db`) durur. Nabız'ın yazdığı kayıtlar burada durduğu için sunucunun gece yedeğine (`ysfdurak.com/sunucu/yedek.sh`) dahildir; sentetik kayıtlar ayrıca tarihten aynen yeniden üretilebilir.
 
 ## Kurum içi kurulum
 

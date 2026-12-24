@@ -2,7 +2,7 @@
 # Caddy (HTTPS) ortak altyapıda: github.com/ysfdurak/ysfdurak.com → sunucu/
 #   cd deploy && sudo docker compose -f docker-compose.ortak.yml up -d --build
 # Arıza Defteri hiçbir portu dışarı açmaz; ortak Caddy "web" ağı üzerinden ariza-defteri:8080'e ulaşır.
-# Nabız, Usta ve Emanet aynı "web" ağından http://ariza-defteri:8080/v1/... adresiyle okur (internete çıkmadan).
+# Nabız ve Nabız Analiz aynı "web" ağından http://ariza-defteri:8080/v1/... adresiyle okur (internete çıkmadan).
 name: ariza-defteri
 services:
   ariza-defteri:

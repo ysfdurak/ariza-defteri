@@ -27,7 +27,7 @@ const uret = () => {
   }
 };
 uret();
-// Demo: Tanımlar ekranından eklenenler her gece silinir (ziyaretçinin eklediği herkese görünür; Nabız ve Emanet'e de gider)
+// Demo: Tanımlar ekranından eklenenler her gece silinir (ziyaretçinin eklediği herkese görünür; Nabız'a da gider)
 const tanimTemizle = () => {
   if (!config.tanimGeceSifirla) return;
   const n = app.servis.tanimGeceTemizligi();

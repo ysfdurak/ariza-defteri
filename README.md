@@ -1,6 +1,6 @@
 # Arıza Defteri
 
-Depo ekipmanı için **ortak arıza kayıt servisi**. Forklift, reach truck, konveyör, sorter ve streç makinesi arızaları tek yerde tutulur. Nabız (TPM), Usta (çağrı yönlendirme) ve Emanet (tek kişiye bağımlılık haritası) aynı veriyi kendi açılarından okur.
+Depo ekipmanı için **ortak arıza kayıt servisi**. Forklift, reach truck, konveyör, sorter ve streç makinesi arızaları tek yerde tutulur. Nabız (TPM) buraya yazar ve buradan okur, Nabız Analiz (güvenilirlik analizi) yalnız okur. Emanet ile Usta aynı kurgusal depoyu anlatır ama kendi verisini kullanır, bu servise bağlı değildir.
 
 Veri **sentetiktir**. Kurgusal Yıldız Ev & Yaşam deposunda her gün kurallı ve hikâyeli desenlerle üretilir. Yaşlanan ekipman sık bozulur, bakımı geciken daha da sık bozulur. Reach truck 3 cuma günleri hidrolik sorunu çıkarır. Sorter'ı neredeyse yalnız Murat Kaya bilir, o izindeyken onarımlar uzar. Panonun ve API'nin işi bu desenleri bulmaktır.
 
@@ -15,7 +15,7 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 - **Excel'e aktarma (0.3.0):** Dönem özeti ekipman başına (arıza, duruş, MTTR, MTBF, bakım gecikmesi) Türkçe Excel'de doğrudan açılır. Yedek aracı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Süzgeçli pano (0.4.0):** Dönem (son 24 saat, 7/30/90 gün ya da tarih aralığı), ekipman tipi, ekipman ve vardiya. Kartlar, açık işler, dönemin kayıtları, Pareto ve ekipman tablosu aynı dönemi kullanır; kullanılabilirlik kartı 30 günlük kıyası da yazar. Pareto grafiklidir (türün kendi payı ve kümülatif çizgi, süre ya da adet). Ekipman tablosu sütunlara göre sıralanır. Açılış dönemi `PANO_DONEM`.
 - **TPM göstergeleri:** MTTR, MTBF, kullanılabilirlik, arıza Pareto'su, 6 büyük kayıp dağılımı ve planlı bakım durumu.
-- **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık Emanet'in sinyalidir. Kişiyi değerlendirdiği için kurumda varsayılan kapalıdır; açılırsa okuma anahtarıyla görünür (`KIM_COZUYOR`, `OKUMA_ANAHTARLARI`).
+- **Kim çözüyor:** Ekipman tipine göre teknisyen payı gösterilir. Tek kişiye bağımlılık burada da görünür. Kişiyi değerlendirdiği için kurumda varsayılan kapalıdır; açılırsa okuma anahtarıyla görünür (`KIM_COZUYOR`, `OKUMA_ANAHTARLARI`).
 - **Dikkat çekenler:** Veriden kurallarla çıkan bulgular. Bir güne yığılan arıza binom testiyle bulunur, tesadüfi dalgalanma elenir. Tek kişiye bağımlılık ve geciken bakım da listelenir.
 - **Tanımlar (`/tanimlar.html`):** Ekipman tipi, ekipman, arıza türü ve kişi ekrandan ya da Excel'den (CSV) eklenir, adı düzeltilir, pasife alınır. Kod sonradan değişmez, kayıt silinmez (eski kayıtlar adını göstermeye devam eder). Örnek veri üreticisi yalnız yerleşik kataloğu kullanır: eklenen ekipmana sentetik kayıt yazılmaz. Demoda herkes değiştirir ve eklenenler her gece silinir; kurumda yönetici anahtarıyla (`TANIM_ANAHTARLARI`), `ORNEK_TANIMLAR=false` ile listeler boş başlar.
 - **Gerçek kayıt:** Yazma anahtarı olan uygulama (Nabız) gerçek arıza bildirir ve kapatır. Her uygulamanın kendi anahtarı olur, kayıtta yazan ve kapatan uygulama görünür. Yanlış kaydı yalnız yönetici anahtarı düzeltir ya da iptal eder (silme yok; eski değer kaydın geçmişinde). Aynı arıza iki kez bildirilirse kabul edilir, uyarılır ve göstergeler tek sayar. Sentetik ve gerçek kayıt `kaynak` alanıyla ayrılır.
@@ -27,7 +27,7 @@ button at the top right or add `?lang=en` to the address.
 Anahtar tabanlı çeviri (Aralık 2026; ortak kaynak ysfdurak.com/araclar/i18n): her arayüz metni kodda
 `__('Türkçe metin', [değer])` çağrısıdır, İngilizcesi `web/i18n-en.js` kataloğundadır. Sunucu da aynı kataloğu kullanır
 (`server/i18n.js`): arayüz İngilizce kipte `X-Dil: en` gönderir, bulgu cümleleri ve hata iletileri İngilizce üretilir;
-API'yi okuyan servisler (Nabız, Usta, Emanet) başlık göndermez ve Türkçe alır. Ekipman, arıza türü ve kayıp adları
+API'yi okuyan servisler (Nabız, Nabız Analiz) başlık göndermez ve Türkçe alır. Ekipman, arıza türü ve kayıp adları
 veri değeridir (`__n()` ile işaretli): katalogda karşılığı vardır, ekranda `__d()` ile çevrilir. Kişi adları ve kodlar
 çevrilmez. `python3 tools/i18n/i18n_kontrol.py` (CI) katalogda olmayan iletiyi ve `__()` dışında kalan metni durdurur;
 tarayıcı duman testi İngilizce ekranda Türkçe kalmadığını denetler. API alan adları ve CSV dışa aktarma Türkçe kalır.
@@ -37,7 +37,7 @@ tarayıcı duman testi İngilizce ekranda Türkçe kalmadığını denetler. API
 ```
 src/evren/     ortak demo evreni (Yıldız Ev & Yaşam; kaynak ysfdurak.com/sablonlar/evren, elle değişmez)
 src/cekirdek/  katalog (ekipman ve kişi evrenden; arıza türü, uzmanlık) · üretici (tohumlu, saf fonksiyon) · analiz (MTBF, Pareto, bulgular)
-server/        servis (kurallar) ─┬─ web kapısı  /v1   ─▶ arayüz (web/), Nabız, Usta, Emanet
+server/        servis (kurallar) ─┬─ web kapısı  /v1   ─▶ arayüz (web/), Nabız, Nabız Analiz
                                   └─ MCP kapısı  /mcp  ─▶ Claude ve diğer MCP istemcileri (salt okuma)
                store (SQLite) · zamanlayıcı (saatlik: eksik günleri tamamla, eskileri özetle)
 ```

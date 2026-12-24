@@ -1,5 +1,5 @@
 // Ana veriler: Yıldız Ev & Yaşam deposunun ekipmanı, kişileri ve arıza türleri.
-// Hepsi kurgusaldır. Üretici bu listeyi okur; Nabız, Usta ve Emanet aynı kodları kullanır.
+// Hepsi kurgusaldır. Üretici bu listeyi okur; Nabız ve Nabız Analiz aynı kodları kullanır.
 // Bir kod değişirse eski kayıtlar o koda bağlı kalır: kod silmek yerine yeni kod eklenir.
 
 import '../../server/i18n.js';

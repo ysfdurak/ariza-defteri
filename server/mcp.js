@@ -1,7 +1,7 @@
 // Arıza Defteri MCP kapısı: servis katmanındaki okuma sorgularını MCP araçları olarak sunar.
 //
 // İkili yapı:  çekirdek (src/cekirdek: katalog, üretici, analiz) + servis (server/servis.js)
-//                ├─ web kapısı: /v1/...  (arayüz ve Nabız, Usta, Emanet gibi uygulamalar)
+//                ├─ web kapısı: /v1/...  (arayüz, Nabız ve Nabız Analiz)
 //                └─ MCP kapısı: /mcp     (Claude ve diğer MCP istemcileri)
 // Bu dosya kural İÇERMEZ. Araçların hepsi salt okumadır; yazma yalnız /v1 üzerinden, yazma anahtarıyla.
 import { McpServer } from '@modelcontextprotocol/server';

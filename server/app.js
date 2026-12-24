@@ -50,7 +50,11 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   // ARIZA_GERI_BILDIRIM_ADRES (data-adres: GitHub ve geliştirici adresi gizlenir) ya da ARIZA_GERI_BILDIRIM=kapali (data-kapali)
   // yazılır. Kurum hazır imajı kullandığı için ayar dosyadan değil ortamdan gelir.
   const anaSayfa = dosyalar.get('/index.html');
-  if (anaSayfa) anaSayfa.icerik = Buffer.from(geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim));
+  if (anaSayfa) {
+    let html = geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim);
+    if (!config.sentetik) html = kurumBasligi(html, config.kurumAdi);
+    anaSayfa.icerik = Buffer.from(html);
+  }
 
   /** Ziyaretçi anahtarı: IP'nin tuzlu özeti, yalnız bellekte (hız sınırı için). IP hiçbir yere yazılmaz. */
   const ziyaretci = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
@@ -269,7 +273,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     for (const [kim, k] of istekler) if (simdi() - k.baslangic > 60_000) istekler.delete(kim);
   }
 
-  // İstek dili: tarayıcı İngilizcede X-Dil: en gönderir; API'yi okuyan servisler (Nabız, Usta) göndermez → Türkçe
+  // İstek dili: tarayıcı İngilizcede X-Dil: en gönderir; API'yi okuyan servisler (Nabız, Nabız Analiz) göndermez → Türkçe
   // İngilizce demoda kişi adları da İngilizcedir (adlar-en.mjs); kurumda adlar gerçek kişidir, dokunulmaz.
   const adlar = config.sentetik ? adCevirici(evrenAdlari.kisiler) : null;
   return { handle: (req, res) => { adlariSar(req, res, adlar); return dilleCalistir(req, () => handle(req, res)); }, bakim, servis };
@@ -279,4 +283,17 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
 export function geriBildirimMeta(html, gb = {}) {
   const ek = gb.kapali ? ' data-kapali' : gb.adres ? ` data-adres="${String(gb.adres).replace(/[^A-Za-z0-9.@_+-]/g, '')}"` : '';
   return ek ? html.replace(/(<meta name="geri-bildirim"[^>]*?)>/, `$1${ek}>`) : html;
+}
+
+/**
+ * Kurum kipinde panonun başlığı: kurgusal depo adı ve "Veri sentetiktir" kalkar, yerine KURUM_ADI gelir (boşsa satır hiç
+ * basılmaz). Ad HTML'e kaçışla yazılır; değiştirme işlevle yapılır ki addaki "$&" gibi parçalar yorumlanmasın.
+ */
+export function kurumBasligi(html, ad = '') {
+  const guvenli = String(ad).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return html
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${['Arıza Defteri', guvenli].filter(Boolean).join(' · ')}</title>`)
+    .replace(/ id="ornek-(rozet|not)"/g, ' id="ornek-$1" hidden') // app.js örnek veri varsa açar
+    .replace(/ Veri sentetiktir\./, '')
+    .replace(/<p data-i18n class="alt">[^<]*<\/p>/, () => (guvenli ? `<p class="alt" translate="no">${guvenli}</p>` : ''));
 }
