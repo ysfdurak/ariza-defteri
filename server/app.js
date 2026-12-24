@@ -6,7 +6,7 @@ import evrenAdlari from '../src/evren/evren.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { gercekIp, icAgMi } from './gercek-ip.js';
+import { gercekIp, icAgMi, sinirAnahtari } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
@@ -57,7 +57,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   }
 
   /** Ziyaretçi anahtarı: IP'nin tuzlu özeti, yalnız bellekte (hız sınırı için). IP hiçbir yere yazılmaz. */
-  const ziyaretci = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
+  const ziyaretci = (req) => ozet(tuz + sinirAnahtari(gercekIp(req))).toString('base64url').slice(0, 22);
   const istekler = new Map();
   function hizSiniri(kim) {
     const an = simdi();

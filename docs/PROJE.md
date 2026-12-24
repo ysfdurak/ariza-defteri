@@ -145,7 +145,7 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 
 ## 7. Testler
 
-`npm test`: 134 test (24 Aralık 2026). Başlıca dosyalar:
+`npm test`: 136 test (24 Aralık 2026). Başlıca dosyalar:
 
 | Dosya | Neyi kanıtlıyor |
 | --- | --- |
@@ -449,6 +449,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.7.1: pasif ekipmanda bakım uyarısı yok; `KURUM_ADI`; kılavuz ve README düzeltmeleri; `DURUM.md` eskime testi; bkz. 8h |
 | 2026-12-24 | 0.7.0 kuruma hazırlık: kurum kodları kaybolmaz, 5.000 kayıt sınırı, geçmiş kayıt ve iş adedi alma, vardiya takvimi; bkz. 8h |
 | 2026-12-22 | Ortak çatının tarih, arama, arayüz ve MCP parçaları bağlandı (kopya; elle değişmez). Tanımlar'da odaktaki sayı alanı fare tekerleğiyle değişmez, arama I/ı ve aksan farkına takılmaz, tarih üst sınırı Türkiye günüdür. |
