@@ -550,5 +550,7 @@ window.I18N_EN = {
  "Kayıt 7 günden önce kapanmış: yeni arıza olarak bildir.": "The record was closed more than 7 days ago: report it as a new failure.",
  "Bu ekipman pasif: kayıt yeniden açılmaz.": "This equipment is inactive: the record cannot be reopened.",
  "Onarım tutmadı; süre ilk başlangıçtan beri sayılır, arıza sayısı artmaz.": "The repair did not hold; time counts from the first start and the failure count does not increase.",
- "Yeniden açıldı": "Reopened"
+ "Yeniden açıldı": "Reopened",
+ "Arıza türü adı": "Failure type name",
+ "Çözen adı": "Fixed by (name)"
 };

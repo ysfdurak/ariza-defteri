@@ -61,7 +61,7 @@ Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden
 
 **Vardiya ve planlı süre (0.7.0):** `/v1/ana-veriler`'deki `vardiyalar` (`no`, `basSaat`, `bitSaat`; `-1` bir önceki günün 23:00'ü, `26` ertesi günün 02:00'si) ve `takvim` (`calismaGunleri` 0 pazar … 6 cumartesi, `tatiller`) Tanımlar › Vardiya'dan gelir. Gece yarısını aşan vardiya saatlerinin çoğunun düştüğü güne yazılır. Vardiya dışı kayıtta `vardiya` `null` olur.
 
-`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
+`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. Son iki sütun arıza türünün ve çözenin adıdır (0.8.0; çözen adı da kod gibi yalnız okuma ya da yönetici anahtarıyla gelir). Emanet bu dosyayı olduğu gibi okur. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
 
 ## Yazma (anahtar gerekir)
 

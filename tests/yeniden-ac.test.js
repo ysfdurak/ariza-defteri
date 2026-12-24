@@ -27,6 +27,7 @@ async function kur() {
     const r = await fetch(kok + yol, { method: govde ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: `Bearer ${anahtar}`, ...ek }, body: govde && JSON.stringify(govde) });
     return { durum: r.status, govde: await r.json() };
   };
+  iste.ham = (yol, anahtar) => fetch(kok + yol, { headers: anahtar ? { authorization: `Bearer ${anahtar}` } : {} }).then((r) => r.text());
   return { iste, saat: (gun, s, d) => { an = anMs(gun, s, d); }, kapat: () => new Promise((r) => server.close(() => { store.close(); r(); })) };
 }
 
@@ -83,4 +84,19 @@ test('Eski veritabanına yeniden açma sütunu açılışta eklenir, kayıtlar o
   const l = s.kayitlar({ simdi: Date.now(), limit: 5 });
   assert.ok(l.length === 5 && l.every((k) => k.yeniden === 0));
   s.close();
+});
+
+test('EM-04: kayıt CSV\'sinde tür ve çözen adı da var; anahtarsız okuyan çözen adını görmez, dosya geri alınabilir', async () => {
+  const { iste, kapat } = await kur();
+  const a = (await iste('/v1/arizalar', { ekipman: 'FL-01', tur: 'FL-HID' })).govde;
+  await iste(`/v1/arizalar/${a.id}/kapat`, { cozen: 'K-SAYDIN', islem: 'Hortum değişti' });
+  const csv = (anahtar) => iste.ham('/v1/disa/arizalar.csv', anahtar);
+  const [bas, satir] = (await csv(YONETICI)).split('\r\n').map((x) => x.split(';'));
+  assert.deepEqual(bas.slice(-2), ['Arıza türü adı', 'Çözen adı']);
+  assert.deepEqual(satir.slice(-2), ['Hidrolik kaçak', 'Serkan Aydın']);
+  const anahtarsiz = (await csv('')).split('\r\n')[1].split(';');
+  assert.deepEqual([anahtarsiz[5], anahtarsiz.at(-1)], ['', ''], 'çözenin kodu da adı da kapalı');
+  const geri = await iste('/v1/arizalar/ice', { csv: await csv(YONETICI), dene: true }, YONETICI);
+  assert.deepEqual([geri.durum, geri.govde.okunan, geri.govde.atlanan], [200, 1, 1]);
+  await kapat();
 });

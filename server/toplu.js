@@ -128,8 +128,8 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
     /** Kayıt listesi CSV'si (geçmiş dosyasının şablonu da budur). kisiler: kişi sütunları doldurulsun mu. */
     kayitCsv(kayitlar, { kisiler }) {
       const s = (ms) => (ms == null ? '' : isoTr(ms).slice(0, 16).replace('T', ' '));
-      return csv([__('Ekipman'), __('Arıza türü'), __('Başlangıç'), __('Bitiş'), __('Bildiren'), __('Çözen'), __('Yapılan işlem'), __('Açıklama'), __('Süre (dk)'), __('Vardiya'), __('Kaynak'), __('Kayıt no')],
-        kayitlar.map((k) => [k.ekipman, k.tur, s(k.baslangic), s(k.bitis), kisiler ? k.bildiren : '', kisiler ? k.cozen : '', k.islem && __d(k.islem), k.aciklama && __d(k.aciklama), k.sure_dk, k.vardiya, k.kaynak === 'gercek' ? __('gerçek') : __('örnek'), k.id]));
+      return csv([__('Ekipman'), __('Arıza türü'), __('Başlangıç'), __('Bitiş'), __('Bildiren'), __('Çözen'), __('Yapılan işlem'), __('Açıklama'), __('Süre (dk)'), __('Vardiya'), __('Kaynak'), __('Kayıt no'), __('Arıza türü adı'), __('Çözen adı')],
+        kayitlar.map((k) => [k.ekipman, k.tur, s(k.baslangic), s(k.bitis), kisiler ? k.bildiren : '', kisiler ? k.cozen : '', k.islem && __d(k.islem), k.aciklama && __d(k.aciklama), k.sure_dk, k.vardiya, k.kaynak === 'gercek' ? __('gerçek') : __('örnek'), k.id, __d(turBul(k.tur)?.ad ?? ''), kisiler && k.cozen ? KISILER.find((x) => x.kod === k.cozen)?.ad ?? '' : '']));
     },
 
     // --- Vardiya üretimi (NB-05): OEE'nin iş adedi. Kurumda üretici kapalıdır; sayı WMS'ten CSV ya da API ile gelir. ---

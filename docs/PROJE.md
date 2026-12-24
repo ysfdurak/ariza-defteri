@@ -451,6 +451,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 | Tarih | Değişiklik |
 | --- | --- |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.8.0: kayıt CSV'sinde arıza türü ve çözen adı da var; Emanet dosyayı olduğu gibi okur. |
 | 2026-12-24 | 0.8.0 (NB-07): kapanmış kayıt `yeniden-ac` ile aynı kimlikle açılır, izde "yeniden_ac" ve eski çözüm kalır, panoda "Yeniden açıldı" etiketi; `ariza.yeniden` sütunu açılışta eklenir. AD-06: ekran testi Tanımlar'ın altı sekmesini API ile karşılaştırır, hata kutusu görünürse kırmızı olur. |
 | 2026-12-24 | 0.7.1: pasif ekipmanda bakım uyarısı yok; `KURUM_ADI`; kılavuz ve README düzeltmeleri; `DURUM.md` eskime testi; bkz. 8h |
 | 2026-12-24 | 0.7.0 kuruma hazırlık: kurum kodları kaybolmaz, 5.000 kayıt sınırı, geçmiş kayıt ve iş adedi alma, vardiya takvimi; bkz. 8h |
