@@ -15,6 +15,7 @@ import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const GOVDE_SINIRI = 8 * 1024;
+const TOPLU_SINIRI = 4 * 1024 * 1024; // Excel dosyaları (yalnız anahtarla): yaklaşık 40.000 satır
 // Arayüz kendi dosyalarını ve kendi API'sini kullanır; tek dış adres ortak ölçüm servisi (olcum.ysfdurak.com),
 // betiği de yalnız resmî demo adresinde yüklenir (web/app.js). Dış yazı tipi yok.
 const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -148,6 +149,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (iz) return json(res, 200, servis.arizaIzi(iz[1], q, { kisiler }));
       if (path === '/v1/pano') return json(res, 200, servis.pano(q, { kimCozuyor: config.kimCozuyor === 'acik' }));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
+      const en = globalThis.I18N_DIL?.() === 'en';
+      if (path === '/v1/disa/arizalar.csv') return csvGonder(res, `${en ? 'failure-log-records' : 'ariza-defteri-kayitlar'}-${istanbulGunu()}.csv`, servis.disaArizalar(q, { kisiler }));
+      if (path === '/v1/disa/uretim-sablonu.csv') return csvGonder(res, en ? 'failure-log-output-template.csv' : 'ariza-defteri-uretim-sablonu.csv', servis.uretimSablonu());
       if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
       const t = /^\/v1\/disa\/tanimlar-(tip|ekipman|tur|kisi)\.csv$/.exec(path);
       if (t) return csvGonder(res, globalThis.I18N_DIL?.() === 'en' ? `failure-log-setup-${{ tip: 'types', ekipman: 'equipment', tur: 'failure-types', kisi: 'people' }[t[1]]}-${istanbulGunu()}.csv` : `ariza-defteri-tanimlar-${t[1]}-${istanbulGunu()}.csv`, servis.tanimCsv(t[1]));
@@ -160,20 +164,29 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
     // Tanımlar (17 Aralık 2026): kendi kapısı. Demoda (acik) tarayıcıdan anahtarsız, ziyaretçi başına günlük sınırla;
     // kurumda (anahtar) yönetici anahtarıyla; kapali'da yazılamaz. Excel dosyası için gövde sınırı 128 KB.
-    const tm = /^\/v1\/tanimlar\/(tip|ekipman|tur|kisi)(\/ice)?$/.exec(path);
+    const tm = /^\/v1\/tanimlar\/(tip|ekipman|tur|kisi|takvim)(\/ice)?$/.exec(path);
     if (tm) {
       if (config.tanimDuzenleme === 'kapali') return json(res, 403, { hata: __('Bu kurulumda tanımlar yalnız okunur (TANIM_DUZENLEME=kapali).'), kod: 'kapali' });
       if (config.tanimDuzenleme === 'anahtar' && !yetkili(req, tanimAnahtarlari)) return json(res, 401, { hata: __('Tanımları değiştirmek için yönetici anahtarı gerekli.'), kod: 'anahtar' });
       if (config.tanimDuzenleme === 'acik' && !origin && !yetkili(req, yazmaAnahtarlari)) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
-      const g = await readJson(req, 128 * 1024);
       const demo = config.tanimDuzenleme === 'acik';
+      const g = await readJson(req, demo ? 128 * 1024 : TOPLU_SINIRI);
       const ayar = { kim: demo ? ziyaretci(req) : 'anahtar', gunlukSinir: demo ? 100 : null };
+      if (tm[1] === 'takvim') return tm[2] ? json(res, 404, { hata: __('Bulunamadı.') }) : json(res, 200, { takvim: servis.takvimKaydet(g, { kim: ayar.kim }) });
       if (tm[2]) return json(res, 200, servis.tanimCsvIce(tm[1], g.csv, { ...ayar, dene: g.dene === true }));
       const kayitlar = Array.isArray(g.kayitlar) ? g.kayitlar : g.kayit ? [g.kayit] : [];
       return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, { ...ayar, yalnizEkle: g.yeni === true }));
     }
     const kim = istemci(req);
     if (!kim) return json(res, 401, { hata: __('Yazma için geçerli bir anahtar gerekli (Authorization: Bearer ...).') });
+    // Toplu giriş: geçmiş arıza kayıtları yalnız yönetici anahtarıyla; üretim adedi (WMS) her yazma anahtarıyla
+    if (path === '/v1/arizalar/ice' || path === '/v1/uretim' || path === '/v1/uretim/ice') {
+      if (path === '/v1/arizalar/ice' && !kim.yonetici) return json(res, 403, { hata: __('Geçmiş kayıtları almak için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
+      const g = await readJson(req, TOPLU_SINIRI);
+      const dene = g.dene === true;
+      if (path === '/v1/arizalar/ice') return json(res, 200, servis.gecmisCsvIce(g.csv, { dene, uygulama: kim.ad }));
+      return json(res, 200, path === '/v1/uretim' ? servis.uretimYaz(g.satirlar, { dene }) : servis.uretimCsvIce(g.csv, { dene }));
+    }
     const govde = await readJson(req);
     const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|duzelt|iptal)$/.exec(path);
     // Düzeltme ve iptal yalnız yönetici anahtarıyla (18 Aralık 2026); eski değer kaydın izinde kalır

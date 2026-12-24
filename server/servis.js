@@ -3,9 +3,11 @@ import { dilde } from './i18n.js';
 import { EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
 import { anaVeriler, bulgular, cakisanlariBirlestir, rolUyusmuyorMu, cozenDagilimi, donemeDeger, ekipmanOzeti, kayipDagilimi, kayipDakikalari, kayitGorunumu, oranYuvarla, pareto } from '../src/cekirdek/analiz.js';
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
-import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu, istanbulSaati } from '../src/cekirdek/zaman.js';
-import { AZAMI_EKLENEN, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, dogrula, liste as tanimListesi, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
+import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
+import { AZAMI_EKLENEN, AZAMI_EKLENEN_KURUM, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, bul as tanimBul, dogrula, liste as tanimListesi, takvimDogrula, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
+import { vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { csv } from './csv.js';
+import { topluIslemler } from './toplu.js';
 import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
 
 export class KuralHatasi extends Error {
@@ -224,8 +226,18 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   // Pano, dakikada bir kez hesaplanır (aynı dakikadaki ziyaretçiler aynı sonucu alır). Dil anahtardadır: bulgu
   // cümleleri istek dilinde kurulur; tek anahtar varken İngilizce ziyaretçinin cümleleri Türkçe ekrana da gidiyordu.
   const panoOnbellek = new Map(); // dil → { dakika, veri }
+  const toplu = topluIslemler({ store, simdi, Hata: KuralHatasi, ornekVeri, degisti: () => panoOnbellek.clear() });
+  /** Bir listeye en çok kaç kayıt eklenebilir: 60 herkese açık demo içindir, kurumda geçmez. */
+  const azamiEklenen = tanimDuzenleme === 'acik' ? AZAMI_EKLENEN : AZAMI_EKLENEN_KURUM;
 
   return {
+    ...toplu,
+    /** Kayıt listesi CSV'si: /v1/arizalar ile aynı süzgeç (en çok 100.000 kayıt), kişi sütunları aynı yetkiyle. */
+    disaArizalar(q = {}, { kisiler = kisiAcik } = {}) {
+      parametreler(q, 'gun', 'bas', 'bit', 'ekipman', 'tur', 'kaynak');
+      const f = this.arizaSuzgeci(q, 1100);
+      return toplu.kayitCsv(store.kayitlar({ ...f, yeniEnUstte: false }), { kisiler });
+    },
     durum(q = {}) {
       parametreler(q);
       const ornek = ornekVeri();
@@ -260,8 +272,19 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (![undefined, null, '', '1'].includes(q.iptal)) throw new KuralHatasi(__('iptal yalnız 1 olabilir (iptal edilenler de listelensin).'));
       const acik = q.acik === true || q.acik === '1' || q.acik === 'true';
       if (!acik && ![undefined, null, '', false].includes(q.acik)) throw new KuralHatasi(__('acik yalnız 1 olabilir (yalnız açık kayıtlar); hepsi için parametreyi yazmayın.'));
+      const f = this.arizaSuzgeci(q, 7, acik);
+      const limit = q.limit == null || q.limit === '' ? 200 : Number(q.limit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new KuralHatasi(__('limit 1 ile 2000 arasında olmalı.'));
+      // Kesilen liste belli olur: toplamı bilmeden bu yanıttan hesap yapan eksik sayıyordu.
+      const toplam = store.kayitSayisi(f);
+      const kayitlar = store.kayitlar({ ...f, limit }).map((k) => kisiGizle(kayitDis(k), kisiler));
+      return { toplam, limit, devamiVar: toplam > kayitlar.length, kayitlar };
+    },
+
+    /** Kayıt listesinin süzgeci (liste ve CSV aynı kuralı kullanır). */
+    arizaSuzgeci(q, varsayilanGun, acik = false) {
       const f = { simdi: simdi() };
-      const gun = donem(q.gun, 7); // bas/bit varken kullanılmaz ama hatalı değer yine söylenir
+      const gun = donem(q.gun, varsayilanGun); // bas/bit varken kullanılmaz ama hatalı değer yine söylenir
       if (q.bas || q.bit) {
         if (q.bas && !gecerliGun(q.bas)) throw new KuralHatasi(__('bas YYYY-AA-GG biçiminde olmalı.'));
         if (q.bit && !gecerliGun(q.bit)) throw new KuralHatasi(__('bit YYYY-AA-GG biçiminde olmalı.'));
@@ -276,12 +299,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (q.kaynak) { if (!['sentetik', 'gercek'].includes(q.kaynak)) throw new KuralHatasi(__('kaynak sentetik ya da gercek olmalı.')); f.kaynak = q.kaynak; }
       if (acik) f.acik = true;
       if (q.iptal === '1') f.iptalDahil = true;
-      const limit = q.limit == null || q.limit === '' ? 200 : Number(q.limit);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new KuralHatasi(__('limit 1 ile 2000 arasında olmalı.'));
-      // Kesilen liste belli olur: toplamı bilmeden bu yanıttan hesap yapan eksik sayıyordu.
-      const toplam = store.kayitSayisi(f);
-      const kayitlar = store.kayitlar({ ...f, limit }).map((k) => kisiGizle(kayitDis(k), kisiler));
-      return { toplam, limit, devamiVar: toplam > kayitlar.length, kayitlar };
+      return f;
     },
 
     ariza(id, q = {}, { kisiler = kisiAcik } = {}) {
@@ -358,10 +376,12 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const n = donem(q.gun, 30);
       if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
       const an = simdi();
-      const bitti = (gun, v) => anMs(gun, VARDIYALAR.find((x) => x.no === v).bitSaat) <= an;
-      const satirlar = store.vardiyaUretimi({ bas: gunEkle(bugun(), -(n - 1)), bit: bugun(), ekipman: q.ekipman || undefined }, bitti);
+      const bitti = (gun, v) => vardiyaSonu(gun, v) <= an;
+      const satirlar = toplu.gercekUretimTamamla(store.vardiyaUretimi({ bas: gunEkle(bugun(), -(n - 1)), bit: gunEkle(bugun(), 1), ekipman: q.ekipman || undefined }, bitti));
       return {
         donemGun: n,
+        // Kurumda iş adedi girilmemişse boş döner; Nabız OEE yerine kullanılabilirlik gösterir (NB-05)
+        kaynak: ornekVeri() ? 'ornek' : satirlar.length ? 'gercek' : 'yok',
         tipler: Object.fromEntries(Object.entries(TIPLER).map(([k, t]) => [k, { idealHiz: t.idealHiz, birim: t.birim }])),
         satirlar: satirlar.map((r) => ({ ...r, tip: ekipmanBul(r.ekipman)?.tip })),
       };
@@ -462,10 +482,9 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const gun = istanbulGunu(baslangic);
       // Ekipman devreye alınmadan bozulamaz (yeni ekipmana 7 gün geriye kayıt açılabiliyordu; ön test, 18 Aralık 2026)
       if (e.devreye && gun < e.devreye) throw new KuralHatasi(__('Arıza, ekipmanın devreye alma tarihinden ({0}) önce olamaz.', [e.devreye]));
-      const saat = istanbulSaati(baslangic);
       const acikAyni = t.kayip === 'planli' ? [] : store.kayitlar({ ekipman, tur: turKod, acik: true, simdi: an }).map((x) => x.id);
       const id = store.gercekEkle({
-        gun, ekipman, tur: turKod, kayip: t.kayip, vardiya: saat < 8 ? 3 : saat < 16 ? 1 : 2, baslangic,
+        gun, ekipman, tur: turKod, kayip: t.kayip, vardiya: vardiyaBul(baslangic).no, baslangic,
         bildiren: kisiKodu(g.bildiren, 'bildiren', false, gun), aciklama: metin(g.aciklama, 'aciklama'), onem: t.onem, yazan: uygulama,
       }, an);
       panoOnbellek.clear();
@@ -527,9 +546,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (m.bitis == null && g.bitis != null) throw new KuralHatasi(__('Açık kaydın bitişi düzeltmeyle yazılmaz; kaydı kapat.'));
       const gun = istanbulGunu(baslangic);
       if (e.devreye && gun < e.devreye) throw new KuralHatasi(__('Arıza, ekipmanın devreye alma tarihinden ({0}) önce olamaz.', [e.devreye]));
-      const saat = istanbulSaati(baslangic);
       const degisen = {
-        gun, ekipman: ekipmanKod, tur: turKod, kayip: t.kayip, onem: t.onem, vardiya: saat < 8 ? 3 : saat < 16 ? 1 : 2, baslangic,
+        gun, ekipman: ekipmanKod, tur: turKod, kayip: t.kayip, onem: t.onem, vardiya: vardiyaBul(baslangic).no, baslangic,
         ...(bitis != null ? { bitis, sure_dk: Math.max(1, Math.round((bitis - baslangic) / 60_000)) } : {}),
         bildiren: g.bildiren !== undefined ? kisiKodu(g.bildiren, 'bildiren', false, gun) : m.bildiren,
         ...(g.cozen !== undefined ? { cozen: kisiKodu(g.cozen, 'cozen', m.bitis != null, bitis != null ? istanbulGunu(bitis) : null) } : {}),
@@ -586,7 +604,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     tanimKaydet(tur, kayitlar, { kim = null, gunlukSinir = null, yalnizEkle = false } = {}) {
       if (!TANIM_TURLERI.includes(tur)) throw new KuralHatasi(__('Tanım türü tip, ekipman, tur ya da kisi olmalı.'));
       if (!Array.isArray(kayitlar) || !kayitlar.length) throw new KuralHatasi(__('En az bir kayıt gerekli.'));
-      if (kayitlar.length > 200) throw new KuralHatasi(__('Bir seferde en çok 200 kayıt yazılır.'));
+      const birSeferde = tanimDuzenleme === 'acik' ? 200 : AZAMI_EKLENEN_KURUM;
+      if (kayitlar.length > birSeferde) throw new KuralHatasi(__('Bir seferde en çok {0} kayıt yazılır.', [birSeferde]));
       const an = simdi();
       if (gunlukSinir != null && kim && store.tanimSayisi(kim, anMs(bugun())) + kayitlar.length > gunlukSinir) {
         throw new KuralHatasi(__('Demoda bir ziyaretçi günde en çok {0} tanım değiştirebilir. Yarın yeniden dene.', [gunlukSinir]), { durum: 429, kod: 'sinir' });
@@ -610,11 +629,25 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         }
       }
       const eklenen = tanimListesi({ ornekVeri: ortam.ornekVeri })[{ tip: 'tipler', ekipman: 'ekipmanlar', tur: 'turler', kisi: 'kisiler' }[tur]].filter((x) => !x.yerlesik).length;
-      if (eklenen + satirlar.filter((x) => x.islem === 'ekle').length > AZAMI_EKLENEN) throw new KuralHatasi(__('Bu listeye en çok {0} kayıt eklenebilir.', [AZAMI_EKLENEN]));
+      if (eklenen + satirlar.filter((x) => x.islem === 'ekle').length > azamiEklenen) throw new KuralHatasi(__('Bu listeye en çok {0} kayıt eklenebilir.', [azamiEklenen]));
       store.tanimYaz(satirlar, { kim, zaman: an });
       tanimlariYukle();
       panoOnbellek.clear();
+      // "Eklendi" demeden önce listede olduğuna bak: kurumun FL-01'i yazılıp hiç görünmüyordu (AD-02)
+      const eksik = satirlar.filter((x) => !tanimBul(tur, x.kod)).map((x) => x.kod);
+      if (eksik.length) throw new KuralHatasi(__('Kayıt yazıldı ama listede görünmüyor: {0}. Bu bir hatadır, bildir.', [eksik.slice(0, 10).join(', ')]), { durum: 500, kod: 'gorunmuyor' });
       return { yazilan: satirlar.length, eklenen: satirlar.filter((x) => x.islem === 'ekle').length, kayitlar: satirlar.map((x) => ({ kod: x.kod, islem: x.islem })) };
+    },
+
+    /** Vardiya saatleri, çalışma günleri ve tatiller. Örnek veri açıkken değişmez: üretici 08-16-24 ile üretir. */
+    takvimKaydet(g, { kim = 'anahtar' } = {}) {
+      if (ornekVeri() || ornekTanimlar && tanimDuzenleme === 'acik') throw new KuralHatasi(__('Demoda vardiya saatleri değişmez: örnek kayıtlar 08-16-24 düzeniyle üretilir. Kurum kurulumunda buradan ayarlanır.'), { durum: 409, kod: 'ornek' });
+      let veri;
+      try { veri = takvimDogrula(g); } catch (err) { if (!(err instanceof TanimHatasi)) throw err; throw new KuralHatasi(err.message, { kod: err.alan ? `alan:${err.alan}` : 'kural' }); }
+      store.tanimYaz([{ tur: 'takvim', kod: 'TAKVIM', veri, islem: 'duzelt' }], { kim, zaman: simdi() });
+      tanimlariYukle();
+      panoOnbellek.clear();
+      return tanimListesi({ ornekVeri: false }).takvim;
     },
 
     /** Excel (CSV) için sütunlar: dışa aktarılan dosya içe aktarmanın şablonudur. */

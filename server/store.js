@@ -42,6 +42,7 @@ export function openStore(dosya) {
     CREATE TABLE IF NOT EXISTS ariza_iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, ariza_id TEXT NOT NULL,
       islem TEXT NOT NULL, uygulama TEXT, onceki TEXT, sonraki TEXT, gerekce TEXT);
     CREATE INDEX IF NOT EXISTS ariza_iz_kayit ON ariza_iz (ariza_id, id);
+    CREATE INDEX IF NOT EXISTS tanim_iz_kod ON tanim_iz (tur, kod);
     CREATE TABLE IF NOT EXISTS aylik_ozet (
       ay TEXT NOT NULL, kaynak TEXT NOT NULL, ekipman TEXT NOT NULL, tur TEXT NOT NULL, adet INTEGER NOT NULL, durus_dk INTEGER NOT NULL,
       PRIMARY KEY (ay, kaynak, ekipman, tur));
@@ -200,6 +201,30 @@ export function openStore(dosya) {
       return id;
     },
 
+    /** Geçmiş kayıtlar (Excel'den, kapalı): hepsi tek işlemde; her birinin izinde "ekle" ve kaynağı (gecmis) kalır. */
+    gecmisEkle(kayitlar, zaman = Date.now()) {
+      return islem(() => {
+        for (const k of kayitlar) {
+          const id = `G-${k.gun.replaceAll('-', '')}-${randomBytes(4).toString('hex')}`;
+          satirEkle({ ...k, id, kaynak: 'gercek' }, zaman);
+          izYaz.run(zaman, id, 'ekle', k.yazan ?? null, null, izSatiri(k), 'gecmis');
+        }
+        return kayitlar.length;
+      });
+    },
+    /** Gerçek kayıtların anahtarları (ekipman|tür|başlangıç): geçmiş dosyası ikinci kez alınınca çift kayıt olmasın. */
+    gercekAnahtarlari: () => new Set(db.prepare("SELECT ekipman, tur, baslangic FROM ariza WHERE kaynak = 'gercek' AND iptal = 0").all().map((r) => `${r.ekipman}|${r.tur}|${r.baslangic}`)),
+
+    /** Kurumun vardiya üretimi (WMS çıktısı). Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. planli_dk -1: takvimden hesapla. */
+    gercekUretimYaz(satirlar) {
+      return islem(() => {
+        const y = db.prepare(`INSERT INTO vardiya_uretim (gun, vardiya, ekipman, kaynak, planli_dk, durus_dk, uretilen, hatali) VALUES (?, ?, ?, 'gercek', ?, 0, ?, ?)
+          ON CONFLICT(gun, vardiya, ekipman, kaynak) DO UPDATE SET planli_dk = excluded.planli_dk, uretilen = excluded.uretilen, hatali = excluded.hatali`);
+        for (const s of satirlar) y.run(s.gun, s.vardiya, s.ekipman, s.planli_dk ?? -1, s.uretilen, s.hatali);
+        return satirlar.length;
+      });
+    },
+
     /** Açık gerçek kaydı kapatır. Sentetik kayıtlar kapatılamaz. Döner: güncellenen satır sayısı. */
     gercekKapat(id, { bitis, cozen, islem: yapilan, kapatan = null }, zaman = Date.now()) {
       return islem(() => {
@@ -268,7 +293,10 @@ export function openStore(dosya) {
     },
 
     // --- Tanımlar --------------------------------------------------------------------------------
-    tanimlar: () => db.prepare('SELECT tur, kod, veri, zaman FROM tanim ORDER BY zaman, tur, kod').all().map((r) => ({ ...r, veri: JSON.parse(r.veri) })),
+    // eklendi: kod ilk kez "ekle" diye yazılmış (örnek kaydın düzeltmesi değil). İzden okunur: işareti olmayan eski kayıtlar
+    // (kurumun kaybolan FL-01'i, AD-02) güncellemeden sonra kendiliğinden geri gelir.
+    tanimlar: () => db.prepare(`SELECT tur, kod, veri, zaman, EXISTS (SELECT 1 FROM tanim_iz i WHERE i.tur = tanim.tur AND i.kod = tanim.kod AND i.islem = 'ekle') AS eklendi
+      FROM tanim ORDER BY zaman, tur, kod`).all().map((r) => ({ ...r, eklendi: !!r.eklendi, veri: JSON.parse(r.veri) })),
     /** Bir ya da birkaç tanımı tek işlemde yazar (Excel'den alınan dosya ya hep ya hiç). */
     tanimYaz(satirlar, { kim = null, zaman = Date.now() } = {}) {
       return islem(() => {

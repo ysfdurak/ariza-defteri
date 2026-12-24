@@ -59,6 +59,10 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 
 Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden başlayıp dönemde süren arıza burada vardır, `arizaSayisi`'nda yoktur. Pareto ve `kayiplar` hız ile kalite kayıplarını da içerir. Pareto'da `durus: false` olan satır ekipman duruşuna girmez; `durus: true` satırların toplamı ekipmanların `durusDk` toplamına eşittir.
 
+**Vardiya ve planlı süre (0.7.0):** `/v1/ana-veriler`'deki `vardiyalar` (`no`, `basSaat`, `bitSaat`; `-1` bir önceki günün 23:00'ü, `26` ertesi günün 02:00'si) ve `takvim` (`calismaGunleri` 0 pazar … 6 cumartesi, `tatiller`) Tanımlar › Vardiya'dan gelir. Gece yarısını aşan vardiya saatlerinin çoğunun düştüğü güne yazılır. Vardiya dışı kayıtta `vardiya` `null` olur.
+
+`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
+
 ## Yazma (anahtar gerekir)
 
 `Authorization: Bearer <anahtar>`. Her istemcinin kendi anahtarı olur: `ISTEMCI_ANAHTARLARI=nabiz:<anahtar>,elle:<anahtar>`; kayda `yazan` (açan) ve `kapatan` olarak bu ad yazılır. Eski tek liste `YAZMA_ANAHTARLARI` çalışmaya devam eder (ad: `yazma`). `YONETICI_ANAHTARLARI` her şeyi yazar, düzeltme ve iptali yalnız o yapar (ad: `yonetici`). Tarayıcıdan başka bir siteden gelen istek (`Origin` ya da `Sec-Fetch-Site`) `403` alır. Gövde en fazla 8 KB olabilir (`413`).
@@ -81,6 +85,18 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/iptal       (yalnız yönetici anahtarı)
 → 200 + kayıt (durum: "iptal") · zaten iptalse 409. Silme yoktur: kayıt göstergelerden ve listelerden düşer, izde kalır.
 ```
 
+**Planlı bakım:** aynı kapıdan, tipin önekiyle `<ÖNEK>-PLN` koduyla girilir (forklift `FL-PLN`; önek `/v1/ana-veriler` → `tipler.<tip>.onek`). Bildirilip kapatılınca ekipmanın `bakim.sonBakim` ve `bakim.sonrakiPlan` alanları ondan hesaplanır. Nabız bunu ekipman kartındaki "Planlı bakım yapıldı" ile yapar.
+
+```http
+POST /v1/arizalar/ice                             (yalnız yönetici anahtarı; gövde 4 MB)
+{ "csv": "Ekipman;Arıza türü;Başlangıç;Bitiş\r\nFL-01;FL-HID;12.03.2025 09:10;12.03.2025 10:40", "dene": true }
+→ 200 { okunan, yeni, atlanan, planliBakim, ilkGun, sonGun } · dene olmadan yazar. 7 gün sınırı yoktur, süren kayıt alınmaz; bir satır hatalıysa hiçbiri yazılmaz.
+
+POST /v1/uretim                                   (her yazma anahtarı; WMS için ayrı istemci adı verin)
+{ "satirlar": [{ "gun": "2026-12-23", "vardiya": 1, "ekipman": "FL-01", "uretilen": 160, "hatali": 3 }] }
+→ 200. Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. planli_dk isteğe bağlıdır; verilmezse vardiya takviminden hesaplanır. Duruş kayıtlardan gelir. CSV'si: POST /v1/uretim/ice
+```
+
 **Aynı arıza iki kez:** aynı ekipmanda aynı türden açık kayıt varken yeni kayıt **reddedilmez** (Nabız 4xx'i kalıcı hata sayar), `201` ile birlikte `uyari: { kod: "acik_ariza_var", kayitlar: [...], mesaj }` döner; göstergeler ikisini tek arıza sayar.
 
 **Ayrılan kişi:** kişinin `ayrilis` tarihi varsa (Tanımlar › Kişiler), o günden **sonra** başlayan kayıtta bildiren, o günden sonra biten kayıtta çözen olamaz (`400`, `kod: ayrildi`); ayrılış günü ve önceki günler girilebilir.
@@ -94,6 +110,8 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/iptal       (yalnız yönetici anahtarı)
 Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz, takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
 
 **Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
+
+**Vardiya takvimi:** `POST /v1/tanimlar/takvim` `{ "vardiyalar": [{ "bas": "07:00", "bit": "15:00" }, …], "calismaGunleri": [1,2,3,4,5,6], "tatiller": ["2027-01-01"] }` (Tanımlar anahtarıyla; örnek veri açıkken `409`).
 
 **Tanımlar:** `POST /v1/tanimlar/<tür>` gövdesi `{ "kayit": {...}, "yeni": true }` ise yalnız ekler; kod varsa `409` (`kod: alan:kod`) ve kaydın adı döner. `yeni` yoksa var olan kayıt düzeltilir (ekrandaki Düzenle ve Excel'den alma).
 
