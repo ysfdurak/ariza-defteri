@@ -1,9 +1,9 @@
 {
   "name": "ariza-defteri",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "type": "module",
-  "description": "Arıza Defteri: depo ekipmanı için ortak arıza kayıt servisi + hikâyeli sentetik veri üreticisi (web + API + MCP). Nabız, Usta ve Emanet buradan okur.",
+  "description": "Arıza Defteri: depo ekipmanı için ortak arıza kayıt servisi + hikâyeli sentetik veri üreticisi (web + API + MCP). Nabız ve Nabız Analiz buradan okur.",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "start:dev": "DATA_DIR=./tmp/data APP_URL=http://localhost:8080/ node --disable-warning=ExperimentalWarning server/index.js",

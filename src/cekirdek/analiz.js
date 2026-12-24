@@ -350,6 +350,7 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
     }
   }
   for (const e of EKIPMANLAR) {
+    if (e.pasif) continue; // hurdaya ayrılanın bakımı beklenmez: uyarı hiç kapanmıyordu (AD-07, 24 Aralık 2026)
     const b = bakim(e);
     if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, plan: b.sonrakiPlan, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, gunTr(b.sonrakiPlan)]) });
   }

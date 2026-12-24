@@ -47,6 +47,7 @@ curl -s http://127.0.0.1:8080/healthz
 | `TANIM_ANAHTARLARI` | Tanımlar ekranının yönetici anahtarı: `openssl rand -hex 32` (boşsa ekran salt okunur) |
 | `ORNEK_TANIMLAR` | `false`: kurgusal örnek ekipman, tür ve kişiler yüklenmez; listeler boş başlar |
 | `PANO_DONEM` | Panonun açılış dönemi: `24s` (varsayılan), `7g`, `30g`, `90g` |
+| `KURUM_ADI` | Panonun başlığında görünecek kurum ya da depo adı (en çok 80 karakter); boşsa yalnız "Arıza Defteri" yazar |
 | `NABIZ_URL` | Nabız da kuruluysa adresi: bulgulardaki A3 ve bakım bağlantıları |
 
 **Kullanıcı hesabı yok:** pano iç ağda salt okunur; yazma yalnız anahtarla (API). Kişiyi değerlendiren "Kim çözüyor"
@@ -95,7 +96,7 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 
 | Soru | Cevap |
 |---|---|
-| Veri nerede? | `/data` Docker biriminde (ariza.db). |
+| Veri nerede? | `/data` Docker biriminde (`ariza-defteri.db`). |
 | Yedek | `docker compose exec ariza-defteri node tools/yedek.mjs al /data/yedek` (çalışırken alınır, kendini denetler, son 14 yedek kalır), sonra sunucu dışına: `docker compose cp ariza-defteri:/data/yedek ./yedek`. Çalışan veritabanının dosyasını doğrudan kopyalamayın (`tar`, `cp`): kopya bozuk çıkabilir. |
 | Geri yükleme | `docker compose stop ariza-defteri` → `docker compose run --rm ariza-defteri node tools/yedek.mjs geri-yukle /data/yedek/<dosya>` → `docker compose start ariza-defteri`. Eski veri silinmez, `.eski-<zaman>` adıyla saklanır. |
 | Dışarıya ne gider? | Hiçbir şey. |

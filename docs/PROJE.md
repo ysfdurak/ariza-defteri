@@ -2,7 +2,7 @@
 
 Bu doküman, kodu ben yazmamış olsam bile projeyi baştan sona anlatabilmem ve savunabilmem için tutulur. Ortak altyapı (GitHub, Cloudflare, VPS, Docker, Caddy, güvenlik temeli, lisans) burada tekrar anlatılmaz: [ysfdurak.com → docs/](https://github.com/ysfdurak/ysfdurak.com/tree/main/docs) ve [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/main/sunucu/README.md).
 
-Son güncelleme: 24 Kasım 2026 (V0).
+Son güncelleme: 24 Aralık 2026 (0.7.1).
 
 ---
 
@@ -11,19 +11,19 @@ Son güncelleme: 24 Kasım 2026 (V0).
 | | |
 | --- | --- |
 | **Ne** | Depo ekipmanı için ortak arıza kayıt servisi ve hikâyeli sentetik veri üreticisi. Web panosu, `/v1` API'si ve MCP kapısı var. |
-| **Kimin için** | Üç uygulama okur. Nabız (TPM uygulaması) duruş ve kayıp analizi için, Usta çağrıyı doğru teknisyene yönlendirmek için, Emanet tek kişiye bağımlılığı göstermek için. İnsan olarak bakım şefi ve depo yöneticisi panoya bakar. |
+| **Kimin için** | İki uygulama bağlıdır: Nabız (TPM) arızayı buraya yazar, duruş ve kayıp analizini buradan okur; Nabız Analiz güvenilirlik hesabı için yalnız okur. İnsan olarak bakım şefi ve depo yöneticisi panoya bakar. Emanet ile Usta aynı kurgusal depoyu anlatır ama bu servise bağlı değildir (§8h). |
 | **Canlı adres** | https://ariza.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | github.com/ysfdurak/ariza-defteri (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
-| **Durum** | V0 bitti: çekirdek, üretici, API, MCP, pano, testler, Docker. Sırada Nabız V1 var. |
+| **Durum** | Yayında, sürüm 0.7.1. Kurum kendi ekipmanı, geçmiş arızası ve vardiya saatleriyle başlayabilir (§8h). Gerçek bir depoda pilot henüz yok. |
 | **Kapsam dokümanı** | "Arıza Defteri + Nabız — Kapsam Dokümanı" (Claude Docs) |
 
 ## 2. Sorun ve verdiğim kararlar
 
-**Sorun.** Portföydeki üç proje (Nabız, Usta, Emanet) aynı ham veriye ihtiyaç duyuyor: hangi ekipman, ne zaman, neden durdu, kim çözdü. Her biri kendi sahte verisini üretseydi kişiler ve ekipmanlar birbirini tutmazdı. Elimde gerçek veri de yok.
+**Sorun.** Başlarken portföydeki üç proje (Nabız, Usta, Emanet) aynı ham veriye ihtiyaç duyuyordu: hangi ekipman, ne zaman, neden durdu, kim çözdü. Her biri kendi sahte verisini üretseydi kişiler ve ekipmanlar birbirini tutmazdı. Elimde gerçek veri de yok.
 
 | Karar | Neden | Bedeli |
 | --- | --- | --- |
-| Arıza kaydı **ayrı bir servis**, üç uygulama buradan okur | Tek kaynak: aynı teknisyen Emanet'te de Usta'da da aynı kişi | Servis çökerse tüketiciler eski veriyle kalır. Bunun için her tüketici son veriyi önbellekte tutar. |
+| Arıza kaydı **ayrı bir servis**; tasarımda üç okuyucu vardı, bugün Nabız ve Nabız Analiz bağlı | Tek kaynak: aynı ekipman ve arıza iki uygulamada da aynı kayıttır | Servis çökerse tüketiciler eski veriyle kalır. Bunun için her tüketici son veriyi önbellekte tutar. |
 | Nabız, Yalın Araçlar'ın modülü değil **ayrı proje** | Kullanıcısı (sahadaki operatör) ve altyapısı (giriş, QR, kalıcı veri) farklı | İki depo, iki kurulum |
 | Veri **her gün sentetik** üretilir, rastgele değil **hikâyeli** | Demo canlı görünsün, analizin bulacağı gerçek desenler olsun | Desenleri ben tasarladığım için "bulunan" şey önceden bilinen şey. Mülakatta açıkça söylenir. |
 | **Gece toplu üretim, gün içinde canlı görünüm** | Arkada sürekli süreç olmasın ama pano canlı görünsün | Yarının kayıtları veritabanında hazır durur. Görünürlük kuralı tek yerde (store) uygulanmalı. |
@@ -38,10 +38,11 @@ flowchart LR
   K[katalog<br>ekipman · kişi · tür] --> U
   U -->|saatlik: eksik günler<br>bugün + yarın| DB[(SQLite<br>ariza · uretim · aylik_ozet)]
   N[Nabız] -->|POST /v1/arizalar<br>yazma anahtarı| DB
+  X[Excel / WMS<br>geçmiş kayıt, iş adedi] -->|toplu.js<br>önce dene, sonra yaz| DB
   DB -->|yalnız saati gelen kayıt| SV[servis.js<br>kurallar]
   SV --> W[/v1 + pano/]
   SV --> M[/mcp<br>salt okuma/]
-  W --> N & US[Usta] & E[Emanet]
+  W --> N & NA[Nabız Analiz]
   M --> C[Claude]
 ```
 
@@ -78,7 +79,10 @@ API'ye 25 Kasım 10:20'de sorulur:
 | `server/store.js` | SQLite. `gunuYaz` önce o günün sentetiklerini siler, sonra yazar (çift kayıt olmaz). `kayitlar` görünürlük kuralını uygular. | Bütün SQL parametreli. |
 | `server/servis.js` | Web ve MCP'nin çağırdığı kurallar: girdi denetimi, dönem, pano önbelleği (dakikada bir), gerçek kayıt bildir ve kapat. | Kişi kodu, ekipman kodu ve tür-ekipman uyumu burada denetlenir. |
 | `server/app.js` | Yollar, güvenlik başlıkları, CSP, hız sınırı, Origin ve Sec-Fetch-Site denetimi, gövde sınırı, anahtar karşılaştırması (sabit sürede). | Kural içermez. |
-| `server/mcp.js` | 8 salt okuma aracı | Kural içermez. |
+| `server/mcp.js` | 9 salt okuma aracı ("kim çözüyor" kapalıyken biri listelenmez) | Kural içermez. Tanınmayan alan sessizce atılmaz, geçerli alanlarla söylenir. |
+| `server/toplu.js` | Geçmiş arıza ve vardiya üretimi: CSV'yi denetler, hepsi doğruysa yazar | Bir satır hatalıysa hiçbiri yazılmaz. |
+| `src/cekirdek/vardiya.js` | Vardiya saatleri, çalışılan günler, tatiller | Nabız aynı dosyayı kullanır; biri değişirse öteki de değişir. |
+| `src/cekirdek/tanimlar.js` | Kurumun ekipman, tür, kişi ve tipleri | Diziler yerinde değişir; kodun geri kalanı fark etmez (§8d). |
 | `server/zamanlayici.js` | `uretimiTamamla`: eksik günler, bugün ve yarın; saklama süresini aşanı özetleyip siler. | `uretim` satırları silinmez, eski günler yeniden üretilmez. |
 | `web/app.js` | Tek istek (`/v1/pano`), dakikada bir yenilenir. Her metin `textContent` ile yazılır. | Çubuk genişliği CSSOM ile verilir (CSP satır içi stile izin vermez). |
 
@@ -134,13 +138,14 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 - Kurulum: `bash ~/ysfdurak.com/sunucu/kurulum-ariza.sh`. Kodu çeker, `.env`'i yazma ve MCP anahtarlarıyla üretir, konteyneri kurar, Caddy'yi yeniden başlatır.
 - Önce Cloudflare'de `ariza` için A kaydı açılmalı (proxy açık).
 - Konteyner: `ariza-defteri`, `web` ağında, port açmaz. Salt okunur kök, `cap_drop: ALL`, 256 MB bellek.
-- İç erişim: Nabız, Usta ve Emanet aynı ağdan `http://ariza-defteri:8080/v1/...` ile internete çıkmadan okur.
-- Yedek: yok. Sentetik veri tarihten yeniden üretilebilir. Nabız gerçek kayıt yazmaya başlarsa yedeğe eklenmeli.
+- İç erişim: Nabız ve Nabız Analiz aynı ağdan `http://ariza-defteri:8080/v1/...` ile internete çıkmadan okur.
+- Güncelleme: birleşen ve testleri yeşil değişikliği sunucudaki `ysf-guncelle` 5 dakika içinde kendiliğinden kurar; kap sağlıksızsa eski imaja döner. Elle kurulum yalnız ilk seferdedir.
+- Yedek: sunucunun gece yedeğine dahildir (`tools/yedek.mjs`, çalışırken tutarlı kopya). Sentetik kayıtlar ayrıca tarihten yeniden üretilebilir.
 - Elle yeniden üretim: `sudo docker exec ariza-defteri node --disable-warning=ExperimentalWarning tools/uret.js --gun 30 --yeniden`
 
 ## 7. Testler
 
-`npm test`: 22 test, yaklaşık 3 saniye.
+`npm test`: 136 test (24 Aralık 2026). Başlıca dosyalar:
 
 | Dosya | Neyi kanıtlıyor |
 | --- | --- |
@@ -148,6 +153,9 @@ Ortak kalıp: [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/m
 | `analiz.test.js` | MTTR, MTBF ve kullanılabilirlik elle hesaplananla aynı. Pareto sırası ve kümülatif doğru. Üç farklı 180 günlük dönemde bulgular **yalnız** RT-03 cuma ve sorter/Murat. |
 | `karar.test.js` | 18 Aralık kararları: kim çözüyor yetkisi (API, pano, MCP), ayrılış tarihi, çift kayıt uyarısı ve tek sayım, istemci anahtarı/düzeltme/iptal/iz, eski tek anahtar ve Nabız istek biçimi, 0.2.0 veritabanı, demo MCP'de ziyaretçi adı. |
 | `gosterge.test.js` | Sabit saatte: süren arıza, gece yarısını aşan arıza, çakışan kayıt, süren bakım, planlı sürenin `/v1/uretim` ile eşitliği, Pareto = tablo, kesilen liste, süzgeçler. |
+| `kuruma-hazir.test.js` | Kurumun FL-01'i kaybolmuyor, 300 kişi tek dosyada alınıyor, geçmiş kayıt ikinci kez çift açılmıyor, 07-15-23 vardiyası, WMS iş adedi; 1.000 ekipman, 1.000 kişi, 20.000 geçmiş kayıt. |
+| `denetim-24.test.js` | Hurdadaki ekipmanın bakım uyarısı, kurum panosunun başlığı, kılavuzdaki dosya adı. |
+| `durum-belgesi.test.js` | `DURUM.md` geride kalmış bir sürümü "sonraki adım" diye göstermiyor. |
 | `ekran/` | Sabit saatli sunucu (12.12.2026 00:30, RT-03 arızalı) üzerinde ekran testleri: aynı sayı her yerde aynı mı, TR/EN, telefon düzeni, CSV. Araç: ysfdurak.com/sablonlar/ekran-testleri. |
 | `store.test.js` | Yeniden yazmada çift kayıt yok. Gelecek kayıt görünmüyor, açık arızanın sonucu gizli. Zamanlayıcı ikinci çalıştırmada bir şey yapmıyor, eski kayıt özetleniyor. |
 | `api.test.js` | Güvenlik başlıkları, 400/404, gelecek kaydın 404 dönmesi, yazmada 401/403/413/409, hız sınırında 429, MCP anahtarsız 401, araçların salt okuma olması. |
@@ -197,11 +205,11 @@ KIYAS.md §2'de.
 ## 8. Bilinen sınırlar ve sonraki adımlar
 
 - Bulguları üreten desenler önceden bilinen desenler. Gerçek veride ayar gerekir (en az örnek sayısı, test eşiği).
-- MTBF hesabı "planlı çalışma = vardiya sayısı × 8 saat" varsayımına dayanır. Gerçek kullanım saati (saat sayacı) yok.
-- OEE yok: performans ve kalite oranı için üretim verisi gerekir (Nabız V2).
-- Gerçek kayıtlar için yedek yok (şu an yazan uygulama yok).
-- Pano tek dil (Türkçe).
-- Sırada: Nabız V1 (QR, otonom bakım kontrolü, etiket, Pusula'ya iş). Sonra Usta ve Emanet'in buradan okuması.
+- Kurumda iş adedi girilmediyse planlı süre varsayımdır: her vardiya, takvimdeki süresi kadar dolu sayılır. Ekipmanın gerçek kullanım saati (saat sayacı) yoktur; ekranda "varsayım" yazar.
+- Kişi girişi yok, yetki anahtarla. "Gördüm" işareti yalnız o tarayıcıda durur.
+- Tek depo varsayılır: iki depoda aynı FL-01 kodu çakışır.
+- Pasife alınan ekipmanın eski kayıtlarından doğan bulgular (tekrarlayan arıza, tekrarlayan gün) dönem geçene kadar görünür; yalnız bakım uyarısı kalkar (§8h).
+- Sırada: gerçek bir depoda pilot ve arıza kodlarına kök neden (ISO 14224).
 
 ## 8b. Kuruma hazır paket ve yük testi (0.3.0, Aralık 2026)
 
@@ -350,16 +358,60 @@ Tur 2 sorularına Yusuf'un kararları.
 **Kendini sına:** Kurumda Nabız'ın ekipman geçmişi ekranında çözen adı neden görünmez ve bu bir hata mıdır? (Nabız `/v1/arizalar`'ı
 anahtarsız okur; kişi alanı `null` gelir, ekran yalnız süreyi gösterir. Bu kararın beklenen sonucudur.)
 
+## 8h. Kuruma hazırlık ve denetim düzeltmeleri (0.7.0 ve 0.7.1, 24 Aralık 2026)
+
+**Sorun.** Demo kusursuz çalışıyordu ama bir kurum kendi verisiyle başlamaya kalkınca takılıyordu. Denetimde boş kurulum
+açılıp gerçek bir bakım şefinin ilk günü oynandı.
+
+| Ne oluyordu | Şimdi | Neden böyle |
+| --- | --- | --- |
+| Kurumun FL-01'i "eklendi" denip listede görünmüyordu (örnek katalogla aynı kod) | Kurum kaydı kendi koduyla durur; eski sürümde kaybolan kayıt güncellemeyle geri gelir | FL-01 her depoda vardır; kod çakışması olağan durumdur |
+| Liste başına 60 kayıt sınırı kurumda da geçerliydi | Kurumda 5.000 ekipman ve kişi; 60 sınırı yalnız demoda | Sınır, herkese açık demoyu korumak içindi |
+| Geçmiş arıza alınamıyordu, en çok 7 gün geriye yazılıyordu | Tanımlar › "Geçmiş ve üretim": Excel'den eski arıza ve bakım | Bir yıllık geçmiş olmadan bakım aralığı ve tekrarlayan arıza hesaplanmaz |
+| Vardiyalar kodda 08-16-24 idi | Tanımlar › Vardiya: saatler, kapalı günler, tatiller | 07-15-23 çalışan depoda arıza yanlış vardiyaya yazılıyordu |
+| OEE'nin iş adedi girilemiyordu | CSV ya da `POST /v1/uretim` ile gün + vardiya + ekipman | Kurumda üretici kapalıdır; sayı WMS'ten gelmeli |
+| Hurdaya ayrılan forkliftin "planlı bakım 30 gündür gecikmede" uyarısı hiç kapanmıyordu (0.7.1) | Pasif ekipmanın bakımı beklenmez; yeniden açılırsa uyarı döner | Kapanmayan uyarı bütün listeye güveni azaltır |
+| Kurum panosunun başlığında "Yıldız Ev & Yaşam deposu" yazıyordu (0.7.1) | `KURUM_ADI` ayarı; boşsa yalnız "Arıza Defteri" | Kurum kendi panosunda başka şirketin adını görmemeli |
+
+**Gece yarısını aşan vardiya hangi güne yazılır?** 23:00–07:00 vardiyasının bir saati dünde, yedi saati bugündedir. Kural:
+vardiya, saatlerinin **çoğunun düştüğü güne** yazılır. `src/cekirdek/vardiya.js`:
+
+```js
+export function aralikKur(bas, bit) {
+  const b = bas === 24 ? 0 : bas, s = bit === 0 ? 24 : bit;
+  if (s > b) return { basSaat: b, bitSaat: s };                    // 08-16: aynı gün
+  return 24 - b >= s ? { basSaat: b, bitSaat: s + 24 }             // 16-02: başladığı gün (16..26)
+                     : { basSaat: b - 24, bitSaat: s };            // 23-07: bittiği gün (-1..7)
+}
+```
+
+- `basSaat: -1` "bir önceki günün 23:00'ü" demektir. Böylece gün başına eklenen tek bir sayı yeter, ayrı tarih alanı gerekmez.
+- **Yanlış yol:** arızanın takvim gününe bakmak. 23:40'taki arıza dünün 3. vardiyasına yazılır, bugünkü vardiyanın duruşu eksik kalırdı.
+
+**Toplu giriş neden "hep ya hiç"?** 4.000 satırlık dosyanın 12 satırı hatalıysa kalanını yazmak, kullanıcıyı hangi satırın
+girdiğini aramaya zorlar. `toplu.js` önce bütün satırları çözer, hataları satır numarasıyla toplar (en çok 20'sini yazar), hata
+varsa hiçbir şey yazmaz. Aynı dosya ikinci kez alınırsa ekipman + tür + başlangıcı aynı olan kayıt atlanır ve sayısı söylenir.
+
+**Başlık sunucuda değişir, tarayıcıda değil.** `kurumBasligi()` sayfayı açılışta bir kez düzenler; ad HTML kaçışından geçer.
+Tarayıcıda değiştirseydik başlık bir an kurgusal adla görünürdü.
+
+**Belge de denetlenir.** README, Emanet ve Usta'nın bu servisten okuduğunu söylüyordu; Emanet'in kodunda böyle bir bağlantı
+yok. Kılavuz veritabanına `ariza.db` diyordu, gerçek ad `ariza-defteri.db`. İkisi de artık testte: kılavuzdaki `.db` adı koddaki
+adla karşılaştırılır.
+
+**Kendini sına:** Tatil günü açılan arıza göstergeye girer mi? (Kayıt durur ve arıza sayılır; ama o günün planlı süresi sıfır
+olduğu için duruş kullanılabilirliği düşürmez.)
+
 ## 9. Mülakat soruları
 
-1. **Neden ayrı bir servis?** Üç uygulama aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
+1. **Neden ayrı bir servis?** Nabız ve Nabız Analiz aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
 2. **Sentetik veri nasıl "canlı" görünüyor?** Yarın önceden yazılıyor, API yalnız saati gelen kaydı gösteriyor. Başlamış ama bitmemiş arıza açık görünüyor. Sürekli çalışan süreç yok.
 3. **Aynı gün iki kez üretilirse?** Tohum tarihten türüyor, çıktı birebir aynı. Yazmadan önce o günün sentetikleri siliniyor, gerçek kayıtlara dokunulmuyor.
 4. **MTBF'yi nasıl hesapladın?** (Planlı çalışma − planlı bakım − duruş) / arıza sayısı. Planlı bakım arıza değildir, TPM'de çalışma süresinden düşülür. Arıza yalnız işlevin yitirildiği kayıttır (EN 13306): küçük duruş, ayar, hız ve kalite kaybı MTBF'nin paydasına girmez. Önceden giriyordu ve FL-03'ün MTBF'si 2.147 yerine 716 saat görünüyordu; standart tanımla yan yana koyunca bulundu (docs/KIYAS.md).
 5. **"Cuma deseni"ni nasıl buldun, neden basit eşik değil?** Her ekipman-tür çifti için o günün payı, deponun genel gün dağılımıyla binom testinden geçiyor ve çoklu karşılaştırma için düzeltiliyor. Basit eşik 90 günde 4 yanlış alarm verdi, test yalnız gerçeğini buluyor.
 6. **Tek kişiye bağımlılığı nasıl ölçüyorsun?** Ekipman tipi başına teknisyenlerin onarım payı. Operatörün kendi giderdiği basit duruşlar hariç. %70'in üstü yüksek risk.
 7. **Güvenlik?** Okuma açık ama hız sınırlı. Yazma ve MCP için ayrı anahtarlar var, bellekte yalnız özetleri tutuluyor ve sabit sürede karşılaştırılıyor. Origin ve Sec-Fetch-Site denetimi, gövde sınırı, parametreli SQL, CSP `default-src 'self'`, konteyner salt okunur ve yetkisiz.
-8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır. Üretim verisi olmadığından planlı süre varsayımdır (vardiya başına 8 saat) ve ekranda öyle yazar; bakım takvimi ilk gerçek bakım kaydından başlar.
+8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır. Kurum ekipmanını, vardiya saatlerini ve Excel'deki eski arızalarını yükler. İş adedi WMS'ten girilmezse planlı süre varsayımdır (takvimdeki vardiya süresi) ve ekranda öyle yazar; bakım takvimi ilk gerçek bakım kaydından başlar.
 9. **Neden yapay zekâ yok?** Kurallar açıklanabilir ve maliyeti sıfır. MCP ile Claude'a soru sorulabiliyor, yani yapay zekâ dışarıdan, veriye erişerek kullanılıyor.
 10. **En zor kısım?** Bakım gecikmesini tarihten hesaplamak. Döngü planı, gecikme ve "bugün bakım günü mü" bilgisi bir önceki günün durumuna bakmadan bulunmalıydı.
 
@@ -388,7 +440,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 **5 dakikalık demo:**
 1. Panoyu aç. Sentetik veriyi, canlı görünümü ve turuncu "açık" arızayı göster.
 2. "Dikkat çekenler"de RT-03 cuma bulgusunu oku, binom testini bir cümleyle anlat.
-3. "Kim çözüyor"da sorter → Murat'ı göster. Emanet ve Usta'nın bunu nasıl kullanacağını söyle.
+3. "Kim çözüyor"da sorter → Murat'ı göster: o izne çıkarsa sorter uzun durur. Bu bağımlılığı bütün depoya yayan proje Emanet'tir (kendi verisiyle çalışır).
 4. Pareto'da ilk iki satırın (hidrolik) duruşun üçte birini aldığını göster.
 5. `/v1/arizalar/S-<yarın>-001` adresini açıp 404'ü göster: "yarının kaydı hazır ama görünmüyor".
 6. Claude'a MCP üzerinden "Bu ay en çok duran ekipman hangisi, neden?" diye sor.
@@ -397,6 +449,9 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.7.1: pasif ekipmanda bakım uyarısı yok; `KURUM_ADI`; kılavuz ve README düzeltmeleri; `DURUM.md` eskime testi; bkz. 8h |
+| 2026-12-24 | 0.7.0 kuruma hazırlık: kurum kodları kaybolmaz, 5.000 kayıt sınırı, geçmiş kayıt ve iş adedi alma, vardiya takvimi; bkz. 8h |
 | 2026-12-22 | Ortak çatının tarih, arama, arayüz ve MCP parçaları bağlandı (kopya; elle değişmez). Tanımlar'da odaktaki sayı alanı fare tekerleğiyle değişmez, arama I/ı ve aksan farkına takılmaz, tarih üst sınırı Türkiye günüdür. |
 | 2026-12-22 | Tanımlar CSV'si ortak çatının içe aktarma paketiyle okunur (`web/ice-aktarma.js`, elle değişmez): büyük harfli "INACTIVE"/"PASIF" ve "SHIFT" tanınır, hata Excel satır numarasını söyler, dışa aktarılan tip listesi geri alınır; .xlsx seçilirse ne yapılacağı yazılır. `tests/ortak-ice-aktarma.test.js` |
 | 2026-12-19 | 0.6.0 kararlar: anahtarsız okumada kişi alanları boş (okuma anahtarıyla tam); kaydı yalnız açan istemci ya da yönetici kapatır; çözen rolü uyuşmuyorsa uyarıyla kabul, kim çözüyorda ayrı; bkz. 8g |

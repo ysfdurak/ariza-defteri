@@ -47,7 +47,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | Alan | Tanım |
 | --- | --- |
 | `planliDk` | Dönemin başından **şu ana** kadar planlı süre: `/v1/uretim`'deki `planli_dk` (vardiyadaki kullanım, planlı bakım düşülmüş) + süren vardiyanın geçen kısmı |
-| `planliKaynak` | `uretim`: yukarıdaki. `varsayim`: üretim verisi yok (`SENTETIK=false`); ekipmanın her vardiyası tam dolu (8 saat) sayılır, MTBF ve kullanılabilirlik bu varsayıma dayanır |
+| `planliKaynak` | `uretim`: yukarıdaki. `varsayim`: üretim verisi yok (`SENTETIK=false`); ekipmanın her vardiyası takvimdeki süresiyle tam dolu (varsayılan 8 saat) sayılır, MTBF ve kullanılabilirlik bu varsayıma dayanır |
 | `durusDk` | Döneme düşen duruş (arıza, ayar, küçük duruş, başlangıç). Süren arıza şu ana kadar sayılır; çakışan kayıtlar bir kez; gece yarısını aşan arızanın yalnız döneme düşen dakikası |
 | `planliSuredeDurusDk` | Duruşun planlı süreye denk gelen kısmı (vardiya başına en çok o vardiyanın planlı süresi) |
 | `kullanilabilirlik` | 1 − `planliSuredeDurusDk` / `planliDk`; kayıp varken en çok 0,999 |
@@ -109,7 +109,7 @@ POST /v1/uretim                                   (her yazma anahtarı; WMS içi
 
 Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz, takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
 
-**Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
+**Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya, vardiya takvimindeki süresi kadar; varsayılan 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
 
 **Vardiya takvimi:** `POST /v1/tanimlar/takvim` `{ "vardiyalar": [{ "bas": "07:00", "bit": "15:00" }, …], "calismaGunleri": [1,2,3,4,5,6], "tatiller": ["2027-01-01"] }` (Tanımlar anahtarıyla; örnek veri açıkken `409`).
 
