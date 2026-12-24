@@ -33,7 +33,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `GET /v1/ekipman/{kod}` | `gun` (30) | tek ekipmanın özeti, Pareto'su, son 20 kaydı |
 | `GET /v1/arizalar` | `gun` (7) ya da `bas`/`bit` (YYYY-AA-GG; verilirse `gun` kullanılmaz), `ekipman`, `tur`, `kaynak`, `acik=1`, `iptal=1`, `limit` (200, en çok 2000) | `{ toplam, limit, devamiVar, kayitlar: [...] }` yeniden eskiye. `devamiVar: true` ise liste kesilmiştir. `acik=1` dönemsiz istenirse başlangıcı ne kadar eski olursa olsun bütün açık kayıtlar döner. İptal edilen kayıt listede yoktur; `iptal=1` ile `durum: "iptal"` olarak gelir. Her kayıtta `yazan` ve `kapatan` (anahtarın uygulama adı; 0.5.0 öncesi kayıtlarda `null`) ve `rolUyusmuyor` (çözen operatör, arıza operatörün gidereceği türden değil). **Kişi alanları (0.6.0):** kurumda (`KIM_COZUYOR` `acik` değilken) anahtarsız okumada `bildiren` ve `cozen` `null` gelir; `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ile tam. Demoda herkese tam. Aynı kural `/v1/arizalar/{id}`, `/iz` (düzeltmedeki eski/yeni kişi kodu), `/v1/ekipman/{kod}` ve panodaki kayıtlarda geçerli |
 | `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404; iptal edildiyse `iptal: true`, `durum: "iptal"`) |
-| `GET /v1/arizalar/{id}/iz` | – | kaydın geçmişi: `ekle`, `kapat`, `duzelt` (`onceki`/`sonraki` değerleriyle), `iptal`; her satırda uygulama, zaman, gerekçe |
+| `GET /v1/arizalar/{id}/iz` | – | kaydın geçmişi: `ekle`, `kapat`, `yeniden_ac`, `duzelt` (`onceki`/`sonraki` değerleriyle), `iptal`; her satırda uygulama, zaman, gerekçe |
 | `GET /v1/ozet` | `gun` (30), `tip`, `ekipman` | ekipman başına arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım; Pareto; 6 büyük kayıp |
 | `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk`, `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
 | `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk; `rolUyusmuyor`: çözeni operatör olup arızası operatörün gidereceği türden olmayan kayıt sayısı (paya girmez) (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez. **Kişi bazlı ölçü:** demoda açık; kurumda `KIM_COZUYOR=kapali` (varsayılan) iken `404`, `KIM_COZUYOR=anahtar` iken `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ister (`401`) |
@@ -61,7 +61,7 @@ Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden
 
 **Vardiya ve planlı süre (0.7.0):** `/v1/ana-veriler`'deki `vardiyalar` (`no`, `basSaat`, `bitSaat`; `-1` bir önceki günün 23:00'ü, `26` ertesi günün 02:00'si) ve `takvim` (`calismaGunleri` 0 pazar … 6 cumartesi, `tatiller`) Tanımlar › Vardiya'dan gelir. Gece yarısını aşan vardiya saatlerinin çoğunun düştüğü güne yazılır. Vardiya dışı kayıtta `vardiya` `null` olur.
 
-`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
+`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. Son iki sütun arıza türünün ve çözenin adıdır (0.8.0; çözen adı da kod gibi yalnız okuma ya da yönetici anahtarıyla gelir). Emanet bu dosyayı olduğu gibi okur. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
 
 ## Yazma (anahtar gerekir)
 
@@ -75,6 +75,10 @@ POST /v1/arizalar
 POST /v1/arizalar/G-20261124-1a2b3c4d/kapat
 { "cozen": "K-SAYDIN", "islem": "Hortum değiştirildi", "bitis": "2026-11-24T14:50:00+03:00" }
 → 200 + kayıt (sure_dk hesaplanır) · zaten kapalıysa 409
+
+POST /v1/arizalar/G-20261124-1a2b3c4d/yeniden-ac  (0.8.0; kaydı açan istemci ya da yönetici)
+{ "gerekce": "Onarım tutmadı, hâlâ damlatıyor" }
+→ 200 + aynı kayıt (durum: "acik", yenidenAcildi: 1). Bitiş, süre, çözen ve işlem boşalır, eski değerler izde kalır.
 
 POST /v1/arizalar/G-20261124-1a2b3c4d/duzelt      (yalnız yönetici anahtarı; değilse 403)
 { "ekipman": "FL-02", "baslangic": "2026-11-24T14:10:00+03:00", "gerekce": "Yanlış forklift seçilmiş" }
@@ -104,6 +108,8 @@ POST /v1/uretim                                   (her yazma anahtarı; WMS içi
 **Kaydı kim kapatır (0.6.0):** yalnız kaydı açan istemci (`yazan`) ya da yönetici anahtarı. Başka istemci `403` (`kod: "acan_degil"`) alır, kayıt açık kalır. Yazanı bilinmeyen 0.5.0 öncesi kayıt her yazma anahtarıyla kapanır.
 
 **Rol uyuşmuyor (0.6.0):** çözen operatörse ve arıza türü operatörün gidereceği türden değilse (`operator: false`, ör. hidrolik) kayıt reddedilmez; yanıtta `uyari: { kod: "rol_uyusmuyor", mesaj }` ve kayıtta `rolUyusmuyor: true` olur. Bu kayıt "Kim çözüyor"da teknisyen payına girmez, `rolUyusmuyor` sayısında görünür.
+
+**Yeniden açma (0.8.0):** onarımı reddedilen arıza yeni kayıt açmaz; aynı kayıt sürer. Arıza sayısı 1 kalır, duruş ilk başlangıçtan son kapanışa kadar sayılır (kapanış ile ret arasındaki süre dahil). Reddedilen istekler: kayıt açık (`409 acik`), iptal edilmiş (`409 iptal`), 7 günden önce kapanmış (`409 eski`: yeni arıza bildirilir), ekipman pasif (`400 pasif`), başka istemcinin kaydı (`403 acan_degil`). Eski sürüm bu adresi tanımaz ve `404` döner; Nabız o zaman yeni kayıt açar.
 
 **İptal edilmiş kaydı kapatma:** Nabız iptalden habersiz kapatmayı gönderirse `200` alır, kayıt iptal kalır (kuyruğu hataya düşmez).
 

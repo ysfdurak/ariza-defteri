@@ -175,6 +175,8 @@ function kayitSatiri(k, simdi, cift = null) {
         k.islem ? ` · ${k.islem}` : '',
         // Çözen operatör ama arıza operatörün gidereceği türden değil (19 Aralık 2026): kabul edilir, işaretlenir
         k.rolUyusmuyor ? el('span', { class: 'cip cip-uyari', title: __('Çözen operatör; bu arıza türünü operatör gidermez. Teknisyen payına girmez.') }, __('Rol uyuşmuyor')) : '',
+        // Onarım reddedildi, kayıt yeniden açıldı (NB-07): süre ilk başlangıçtan sayılır
+        k.yenidenAcildi ? [' ', el('span', { class: 'cip cip-uyari', title: __('Onarım tutmadı; süre ilk başlangıçtan beri sayılır, arıza sayısı artmaz.') }, __('Yeniden açıldı'))] : '',
         // Aynı ekipmanda aynı türden önceki açık kayıt (18 Aralık 2026): kabul edilir, göstergeler tek arıza sayar
         cift ? el('span', { class: 'cip cip-uyari', title: __('Göstergeler ikisini tek arıza sayar.') }, __('Aynı arıza zaten açık: #{0}', [cift])) : '')));
 }

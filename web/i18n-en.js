@@ -542,5 +542,15 @@ window.I18N_EN = {
  "Vardiya üretimi (OEE için iş adedi)": "Shift output (units done, for OEE)",
  "WMS'ten ekipman ve vardiya başına yapılan iş adedini al. Girilmeyen dönemde Nabız OEE yerine kullanılabilirlik gösterir. Aynı vardiya yeniden gelirse yeni sayı geçerlidir.": "Import units done per equipment and shift from the WMS. For periods without it, Nabız shows availability instead of OEE. If the same shift is sent again, the new count applies.",
  "{0} satır okundu · {1} ekipman. Uygularsan yazılır.": "{0, plural, one {# row} other {# rows}} read · {1} equipment. Apply to write them.",
- "Şablonu indir": "Download template"
+ "Şablonu indir": "Download template",
+ "Yalnız gerçek (G-) kayıtlar yeniden açılabilir.": "Only real (G-) records can be reopened.",
+ "Bu kaydı \"{0}\" uygulaması açtı; yalnız o uygulama ya da yönetici anahtarı yeniden açabilir.": "This record was opened by the \"{0}\" application; only that application or an administrator key can reopen it.",
+ "İptal edilmiş kayıt yeniden açılmaz.": "A cancelled record cannot be reopened.",
+ "Kayıt zaten açık.": "The record is already open.",
+ "Kayıt 7 günden önce kapanmış: yeni arıza olarak bildir.": "The record was closed more than 7 days ago: report it as a new failure.",
+ "Bu ekipman pasif: kayıt yeniden açılmaz.": "This equipment is inactive: the record cannot be reopened.",
+ "Onarım tutmadı; süre ilk başlangıçtan beri sayılır, arıza sayısı artmaz.": "The repair did not hold; time counts from the first start and the failure count does not increase.",
+ "Yeniden açıldı": "Reopened",
+ "Arıza türü adı": "Failure type name",
+ "Çözen adı": "Fixed by (name)"
 };

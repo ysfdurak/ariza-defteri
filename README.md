@@ -73,6 +73,7 @@ npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 | `POST /v1/tanimlar/{tur}/ice` | `{ csv, dene }`: Excel'den al; `dene: true` yalnız denetler |
 | `POST /v1/arizalar` (anahtar) | Gerçek arıza bildir |
 | `POST /v1/arizalar/{id}/kapat` (anahtar) | Gerçek arızayı kapat |
+| `POST /v1/arizalar/{id}/yeniden-ac` (anahtar) | Onarımı tutmayan arızayı aynı kayıtta yeniden aç (gerekçeyle) |
 | `POST /v1/arizalar/{id}/duzelt`, `/iptal` (yönetici anahtarı) | Yanlış kaydı düzelt (gerekçeyle) ya da iptal et; `GET /v1/arizalar/{id}/iz` geçmişi verir |
 
 Ayrıntı: [docs/API.md](docs/API.md). MCP: [docs/MCP.md](docs/MCP.md).

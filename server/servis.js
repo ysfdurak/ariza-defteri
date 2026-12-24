@@ -88,7 +88,7 @@ const izDis = (x) => ({ ...x, zaman: isoTr(x.zaman) });
 /** Kişiyi değerlendiren bulgu ("tek kişiye bağımlılık": kişinin adı ve payı) yetkisiz okuyandan çıkarılır. */
 const kisisiz = (liste, gorur) => (gorur ? liste : liste.filter((b) => b.tur !== 'tek_kisi'));
 
-const kayitDis = (k) => ({ ...kayitGorunumu(k), rolUyusmuyor: rolUyusmuyorMu(k), yazan: k.yazan ?? null, kapatan: k.kapatan ?? null, ...(k.iptal ? { iptal: true, durum: 'iptal' } : {}) });
+const kayitDis = (k) => ({ ...kayitGorunumu(k), rolUyusmuyor: rolUyusmuyorMu(k), yazan: k.yazan ?? null, kapatan: k.kapatan ?? null, yenidenAcildi: k.yeniden ?? 0, ...(k.iptal ? { iptal: true, durum: 'iptal' } : {}) });
 
 /**
  * Kişi alanları (bildiren, çözen) yalnız yetkiliye (19 Aralık 2026 kararı): kurumda anahtarsız okuyan kayıtları kişisiz
@@ -519,6 +519,31 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     /**
+     * Çözümü tutmayan arızayı yeniden açar (NB-07, 24 Aralık 2026): Nabız'da onarım reddedilince yeni kayıt açılıyor, aynı
+     * arıza iki sayılıyor ve kapanış ile ret arasındaki duruş kayboluyordu. Kayıt ilk başlangıcından beri sürüyor sayılır.
+     * Kapatma ile aynı yetki: kaydı açan istemci ya da yönetici. 7 günden önce kapanan kayıt açılmaz (geri giriş sınırıyla
+     * aynı): haftalar sonra dönen arıza yeni arızadır, aradaki çalışma duruş sayılmaz.
+     */
+    arizaYenidenAc(id, g = {}, { uygulama = null, yonetici = false } = {}) {
+      if (typeof id !== 'string' || !/^G-\d{8}-[0-9a-f]{8}$/.test(id)) throw new KuralHatasi(__('Yalnız gerçek (G-) kayıtlar yeniden açılabilir.'));
+      govdeAlanlari(g, 'gerekce');
+      const gerekce = metin(g.gerekce, 'gerekce', { zorunlu: true });
+      const an = simdi();
+      const m = store.kayitBul(id, an);
+      if (!m) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
+      if (!yonetici && m.yazan && m.yazan !== uygulama) {
+        throw new KuralHatasi(__('Bu kaydı "{0}" uygulaması açtı; yalnız o uygulama ya da yönetici anahtarı yeniden açabilir.', [m.yazan]), { durum: 403, kod: 'acan_degil' });
+      }
+      if (m.iptal) throw new KuralHatasi(__('İptal edilmiş kayıt yeniden açılmaz.'), { durum: 409, kod: 'iptal' });
+      if (m.bitis == null) throw new KuralHatasi(__('Kayıt zaten açık.'), { durum: 409, kod: 'acik' });
+      if (m.bitis < an - 7 * GUN_MS) throw new KuralHatasi(__('Kayıt 7 günden önce kapanmış: yeni arıza olarak bildir.'), { durum: 409, kod: 'eski' });
+      if (ekipmanBul(m.ekipman)?.pasif) throw new KuralHatasi(__('Bu ekipman pasif: kayıt yeniden açılmaz.'), { kod: 'pasif' });
+      store.gercekYenidenAc(id, { uygulama, gerekce }, an);
+      panoOnbellek.clear();
+      return this.ariza(id, {}, { kisiler: true });
+    },
+
+    /**
      * Yönetici düzeltmesi (kapı yönetici anahtarını denetler): yanlış ekipman, tür, saat, kişi ya da metin düzeltilir;
      * eski değer kaydın izinde kalır. gerekce zorunlu. Saat düzeltmesinde 7 gün sınırı yoktur (eski kayıt da düzelir).
      */
@@ -573,7 +598,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       return { ...this.ariza(id, {}, { kisiler: true }), iz: store.arizaIzi(id).map(izDis) };
     },
 
-    /** Kaydın geçmişi: ekle, kapat, düzelt (eski/yeni), iptal; hangi uygulama, ne zaman, gerekçe. */
+    /** Kaydın geçmişi: ekle, kapat, yeniden_ac, düzelt (eski/yeni), iptal; hangi uygulama, ne zaman, gerekçe. */
     arizaIzi(id, q = {}, { kisiler = kisiAcik } = {}) {
       parametreler(q);
       const k = this.ariza(id);

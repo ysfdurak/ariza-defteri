@@ -12,6 +12,7 @@ import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
+import { statikSunucu } from './statik.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const GOVDE_SINIRI = 8 * 1024;
@@ -42,6 +43,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   const appOrigin = new URL(config.appUrl).origin;
 
   // Arayüz dosyaları açılışta belleğe alınır; yalnız web/ klasöründeki bilinen türler sunulur (dizin gezme olmaz).
+  const statikGonder = statikSunucu();
   const dosyalar = new Map();
   for (const ad of readdirSync(config.webDir)) {
     if (TURLER[extname(ad)]) dosyalar.set('/' + ad, { tur: TURLER[extname(ad)], icerik: readFileSync(join(config.webDir, ad)) });
@@ -192,11 +194,12 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       return json(res, 200, path === '/v1/uretim' ? servis.uretimYaz(g.satirlar, { dene }) : servis.uretimCsvIce(g.csv, { dene }));
     }
     const govde = await readJson(req);
-    const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|duzelt|iptal)$/.exec(path);
+    const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|yeniden-ac|duzelt|iptal)$/.exec(path);
     // Düzeltme ve iptal yalnız yönetici anahtarıyla (18 Aralık 2026); eski değer kaydın izinde kalır
-    if (m && m[2] !== 'kapat' && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
+    if (m && ['duzelt', 'iptal'].includes(m[2]) && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
     const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde, { uygulama: kim.ad }) })
       : m?.[2] === 'kapat' ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde, { uygulama: kim.ad, yonetici: kim.yonetici }) })
+        : m?.[2] === 'yeniden-ac' ? () => ({ durum: 200, veri: servis.arizaYenidenAc(m[1], govde, { uygulama: kim.ad, yonetici: kim.yonetici }) })
         : m?.[2] === 'duzelt' ? () => ({ durum: 200, veri: servis.arizaDuzelt(m[1], govde, { uygulama: kim.ad }) })
           : m?.[2] === 'iptal' ? () => ({ durum: 200, veri: servis.arizaIptal(m[1], govde, { uygulama: kim.ad }) }) : null;
     if (!yap) return json(res, 404, { hata: __('Bulunamadı.') });
@@ -259,7 +262,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
-      return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
+      return statikGonder(req, res, path === '/' ? '/index.html' : path, dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod });
