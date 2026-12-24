@@ -192,11 +192,12 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       return json(res, 200, path === '/v1/uretim' ? servis.uretimYaz(g.satirlar, { dene }) : servis.uretimCsvIce(g.csv, { dene }));
     }
     const govde = await readJson(req);
-    const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|duzelt|iptal)$/.exec(path);
+    const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|yeniden-ac|duzelt|iptal)$/.exec(path);
     // Düzeltme ve iptal yalnız yönetici anahtarıyla (18 Aralık 2026); eski değer kaydın izinde kalır
-    if (m && m[2] !== 'kapat' && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
+    if (m && ['duzelt', 'iptal'].includes(m[2]) && !kim.yonetici) return json(res, 403, { hata: __('Kaydı düzeltmek ya da iptal etmek için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
     const yap = path === '/v1/arizalar' ? () => ({ durum: 201, veri: servis.arizaBildir(govde, { uygulama: kim.ad }) })
       : m?.[2] === 'kapat' ? () => ({ durum: 200, veri: servis.arizaKapat(m[1], govde, { uygulama: kim.ad, yonetici: kim.yonetici }) })
+        : m?.[2] === 'yeniden-ac' ? () => ({ durum: 200, veri: servis.arizaYenidenAc(m[1], govde, { uygulama: kim.ad, yonetici: kim.yonetici }) })
         : m?.[2] === 'duzelt' ? () => ({ durum: 200, veri: servis.arizaDuzelt(m[1], govde, { uygulama: kim.ad }) })
           : m?.[2] === 'iptal' ? () => ({ durum: 200, veri: servis.arizaIptal(m[1], govde, { uygulama: kim.ad }) }) : null;
     if (!yap) return json(res, 404, { hata: __('Bulunamadı.') });

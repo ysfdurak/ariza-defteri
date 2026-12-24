@@ -23,7 +23,7 @@
    "bekle": 800
   },
   {
-   "js": "() => { if (document.querySelectorAll('#ekipman tr').length !== 18) throw new Error('pano dolmadı') }"
+   "js": "() => { const h = document.getElementById('hata'); if (h.checkVisibility()) throw new Error('hata kutusu: ' + h.innerText); if (document.querySelectorAll('#ekipman tr').length !== 18) throw new Error('pano dolmadı') }"
   }
  ],
  "esit": [
@@ -242,6 +242,9 @@
     },
     {
      "bekle": 1200
+    },
+    {
+     "js": "async () => { const hata = () => { const h = document.getElementById('hata'); if (h && h.checkVisibility()) throw new Error('hata kutusu: ' + h.innerText); }; hata(); const v = await (await fetch('/v1/tanimlar')).json(); for (const [sekme, alan] of [['tur', 'turler'], ['kisi', 'kisiler'], ['tip', 'tipler'], ['takvim', null], ['toplu', null], ['ekipman', 'ekipmanlar']]) { location.hash = sekme; await new Promise((r) => setTimeout(r, 200)); hata(); const n = document.querySelectorAll('.tanim-liste .tanim-satir').length, b = alan && v[alan].filter((x) => !x.pasif).length; if (alan ? !b || n !== b : !document.querySelector('#ozel-kart:not(.gizli) h3, #ozel-kart:not(.gizli) table, #ozel-kart:not(.gizli) p')) throw new Error(`Tanımlar › ${sekme}: ekranda ${n}, beklenen ${b ?? 'form'}`); } }"
     },
     {
      "ac_hepsi": 1

@@ -2,7 +2,7 @@
 
 Bu doküman, kodu ben yazmamış olsam bile projeyi baştan sona anlatabilmem ve savunabilmem için tutulur. Ortak altyapı (GitHub, Cloudflare, VPS, Docker, Caddy, güvenlik temeli, lisans) burada tekrar anlatılmaz: [ysfdurak.com → docs/](https://github.com/ysfdurak/ysfdurak.com/tree/main/docs) ve [sunucu/README.md](https://github.com/ysfdurak/ysfdurak.com/blob/main/sunucu/README.md).
 
-Son güncelleme: 24 Aralık 2026 (0.7.1).
+Son güncelleme: 24 Aralık 2026 (0.8.0).
 
 ---
 
@@ -14,7 +14,7 @@ Son güncelleme: 24 Aralık 2026 (0.7.1).
 | **Kimin için** | İki uygulama bağlıdır: Nabız (TPM) arızayı buraya yazar, duruş ve kayıp analizini buradan okur; Nabız Analiz güvenilirlik hesabı için yalnız okur. İnsan olarak bakım şefi ve depo yöneticisi panoya bakar. Emanet ile Usta aynı kurgusal depoyu anlatır ama bu servise bağlı değildir (§8h). |
 | **Canlı adres** | https://ariza.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | github.com/ysfdurak/ariza-defteri (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
-| **Durum** | Yayında, sürüm 0.7.1. Kurum kendi ekipmanı, geçmiş arızası ve vardiya saatleriyle başlayabilir (§8h). Gerçek bir depoda pilot henüz yok. |
+| **Durum** | Yayında, sürüm 0.8.0. Kurum kendi ekipmanı, geçmiş arızası ve vardiya saatleriyle başlayabilir (§8h). Gerçek bir depoda pilot henüz yok. |
 | **Kapsam dokümanı** | "Arıza Defteri + Nabız — Kapsam Dokümanı" (Claude Docs) |
 
 ## 2. Sorun ve verdiğim kararlar
@@ -358,7 +358,7 @@ Tur 2 sorularına Yusuf'un kararları.
 **Kendini sına:** Kurumda Nabız'ın ekipman geçmişi ekranında çözen adı neden görünmez ve bu bir hata mıdır? (Nabız `/v1/arizalar`'ı
 anahtarsız okur; kişi alanı `null` gelir, ekran yalnız süreyi gösterir. Bu kararın beklenen sonucudur.)
 
-## 8h. Kuruma hazırlık ve denetim düzeltmeleri (0.7.0 ve 0.7.1, 24 Aralık 2026)
+## 8h. Kuruma hazırlık ve denetim düzeltmeleri (0.7.0, 0.7.1 ve 0.8.0, 24 Aralık 2026)
 
 **Sorun.** Demo kusursuz çalışıyordu ama bir kurum kendi verisiyle başlamaya kalkınca takılıyordu. Denetimde boş kurulum
 açılıp gerçek bir bakım şefinin ilk günü oynandı.
@@ -371,6 +371,7 @@ açılıp gerçek bir bakım şefinin ilk günü oynandı.
 | Vardiyalar kodda 08-16-24 idi | Tanımlar › Vardiya: saatler, kapalı günler, tatiller | 07-15-23 çalışan depoda arıza yanlış vardiyaya yazılıyordu |
 | OEE'nin iş adedi girilemiyordu | CSV ya da `POST /v1/uretim` ile gün + vardiya + ekipman | Kurumda üretici kapalıdır; sayı WMS'ten gelmeli |
 | Hurdaya ayrılan forkliftin "planlı bakım 30 gündür gecikmede" uyarısı hiç kapanmıyordu (0.7.1) | Pasif ekipmanın bakımı beklenmez; yeniden açılırsa uyarı döner | Kapanmayan uyarı bütün listeye güveni azaltır |
+| Nabız'da reddedilen onarım ikinci arıza açıyordu, kapanış ile ret arasındaki 8 saat duruş sayılmıyordu (0.8.0) | Aynı kayıt yeniden açılır (`/yeniden-ac`), eski çözüm izde kalır; 7 günden önce kapanan kayıt açılmaz | Arıza bitmediyse yeni arıza yoktur. Haftalar sonra dönen arıza ise yenidir: aradaki çalışma duruş değildir |
 | Kurum panosunun başlığında "Yıldız Ev & Yaşam deposu" yazıyordu (0.7.1) | `KURUM_ADI` ayarı; boşsa yalnız "Arıza Defteri" | Kurum kendi panosunda başka şirketin adını görmemeli |
 
 **Gece yarısını aşan vardiya hangi güne yazılır?** 23:00–07:00 vardiyasının bir saati dünde, yedi saati bugündedir. Kural:
@@ -450,6 +451,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 | Tarih | Değişiklik |
 | --- | --- |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.8.0 (NB-07): kapanmış kayıt `yeniden-ac` ile aynı kimlikle açılır, izde "yeniden_ac" ve eski çözüm kalır, panoda "Yeniden açıldı" etiketi; `ariza.yeniden` sütunu açılışta eklenir. AD-06: ekran testi Tanımlar'ın altı sekmesini API ile karşılaştırır, hata kutusu görünürse kırmızı olur. |
 | 2026-12-24 | 0.7.1: pasif ekipmanda bakım uyarısı yok; `KURUM_ADI`; kılavuz ve README düzeltmeleri; `DURUM.md` eskime testi; bkz. 8h |
 | 2026-12-24 | 0.7.0 kuruma hazırlık: kurum kodları kaybolmaz, 5.000 kayıt sınırı, geçmiş kayıt ve iş adedi alma, vardiya takvimi; bkz. 8h |
 | 2026-12-22 | Ortak çatının tarih, arama, arayüz ve MCP parçaları bağlandı (kopya; elle değişmez). Tanımlar'da odaktaki sayı alanı fare tekerleğiyle değişmez, arama I/ı ve aksan farkına takılmaz, tarih üst sınırı Türkiye günüdür. |

@@ -13,8 +13,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 
-const SUTUNLAR = 'id, gun, kaynak, ekipman, tur, kayip, vardiya, baslangic, bitis, sure_dk, bildiren, cozen, islem, aciklama, onem, yazan, kapatan, iptal';
-// Sütun sırası satirEkle'deki değerlerle aynıdır (yazan: kaydı açan uygulama; kapatan: kapatan uygulama; iptal: 0/1)
+const SUTUNLAR = 'id, gun, kaynak, ekipman, tur, kayip, vardiya, baslangic, bitis, sure_dk, bildiren, cozen, islem, aciklama, onem, yazan, kapatan, iptal, yeniden';
+// Sütun sırası satirEkle'deki değerlerle aynıdır (yazan: kaydı açan uygulama; kapatan: kapatan uygulama; iptal: 0/1; yeniden: kaç kez yeniden açıldı)
 
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
@@ -54,10 +54,12 @@ export function openStore(dosya) {
   if (!sutunlar.has('yazan')) db.exec('ALTER TABLE ariza ADD COLUMN yazan TEXT');
   if (!sutunlar.has('kapatan')) db.exec('ALTER TABLE ariza ADD COLUMN kapatan TEXT');
   if (!sutunlar.has('iptal')) db.exec('ALTER TABLE ariza ADD COLUMN iptal INTEGER NOT NULL DEFAULT 0');
+  // 0.8.0 (24 Aralık 2026, NB-07): çözümü reddedilen arıza yeni kayıt açmaz, aynı kayıt yeniden açılır.
+  if (!sutunlar.has('yeniden')) db.exec('ALTER TABLE ariza ADD COLUMN yeniden INTEGER NOT NULL DEFAULT 0');
 
-  const ekle = db.prepare(`INSERT INTO ariza (${SUTUNLAR}, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const ekle = db.prepare(`INSERT INTO ariza (${SUTUNLAR}, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const satirEkle = (k, zaman) => ekle.run(k.id, k.gun, k.kaynak, k.ekipman, k.tur, k.kayip, k.vardiya ?? null, k.baslangic, k.bitis ?? null,
-    k.sure_dk ?? null, k.bildiren ?? null, k.cozen ?? null, k.islem ?? null, k.aciklama ?? null, k.onem, k.yazan ?? null, k.kapatan ?? null, k.iptal ? 1 : 0, zaman);
+    k.sure_dk ?? null, k.bildiren ?? null, k.cozen ?? null, k.islem ?? null, k.aciklama ?? null, k.onem, k.yazan ?? null, k.kapatan ?? null, k.iptal ? 1 : 0, 0, zaman);
   const izYaz = db.prepare('INSERT INTO ariza_iz (zaman, ariza_id, islem, uygulama, onceki, sonraki, gerekce) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const izSatiri = (s) => (s ? JSON.stringify(Object.fromEntries(Object.entries(s).filter(([a]) => !['id', 'kaynak'].includes(a)))) : null);
 
@@ -235,6 +237,20 @@ export function openStore(dosya) {
           .run(bitis, sure, cozen, yapilan, kapatan, id).changes);
         if (n) izYaz.run(zaman, id, 'kapat', kapatan, null, JSON.stringify({ bitis, sure_dk: sure, cozen, islem: yapilan }), null);
         return n;
+      });
+    },
+
+    /**
+     * Kapanmış gerçek kaydı yeniden açar: bitiş, süre, çözen, işlem silinir ve ize "yeniden_ac" ile eski değerler girer.
+     * Kayıt ilk başlangıcından beri sürüyor sayılır; aradaki duruş kaybolmaz, arıza sayısı artmaz. Döner: 1 açıldı, 0 açılamadı.
+     */
+    gercekYenidenAc(id, { uygulama, gerekce }, zaman = Date.now()) {
+      return islem(() => {
+        const s = db.prepare("SELECT bitis, sure_dk, cozen, islem, kapatan FROM ariza WHERE id = ? AND kaynak = 'gercek' AND bitis IS NOT NULL AND iptal = 0").get(id);
+        if (!s) return 0;
+        db.prepare('UPDATE ariza SET bitis = NULL, sure_dk = NULL, cozen = NULL, islem = NULL, kapatan = NULL, yeniden = yeniden + 1 WHERE id = ?').run(id);
+        izYaz.run(zaman, id, 'yeniden_ac', uygulama, JSON.stringify(s), JSON.stringify({ bitis: null }), gerekce);
+        return 1;
       });
     },
 
