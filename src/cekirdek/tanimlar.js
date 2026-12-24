@@ -9,6 +9,7 @@
 // Depoda her satır { tur, kod, veri } olarak durur: eklenen kayıt tam hâliyle, yerleşik kayıttaki düzeltme yalnız
 // değişen alanlarla. uygula() kataloğu her seferinde yerleşikten baştan kurar; sıra ve sonuç hep aynıdır.
 import { ARIZA_TURLERI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, YERLESIK, planliKod } from './katalog.js';
+import { VARDIYALAR, TAKVIM, aralikKur, saatOku, saatYaz, takvimKur } from './vardiya.js';
 import { gecerliGun } from './zaman.js';
 
 export const TANIM_TURLERI = ['tip', 'ekipman', 'tur', 'kisi'];
@@ -17,8 +18,12 @@ export const UZMANLIKLAR = ['mekanik', 'elektrik', 'hidrolik', 'aku', 'sorter'];
 export const ONEMLER = ['dusuk', 'orta', 'yuksek'];
 /** Tanımlanabilen kayıplar: planlı bakım tipin kendi kaydıdır, ayrıca tanımlanmaz. */
 export const TANIM_KAYIPLARI = Object.keys(KAYIPLAR).filter((k) => k !== 'planli');
-/** Bir türde en çok kaç kayıt eklenebilir (demoda kötüye kullanıma ve yanlışlıkla toplu eklemeye karşı). */
+/**
+ * Bir türde en çok kaç kayıt eklenebilir. 60 demo içindir (herkese açık ekran); kurumda da geçerliyken 61. operatör
+ * eklenemiyordu (24 Aralık 2026). Kurumdaki 5.000 yalnız yanlış dosyaya karşı emniyettir.
+ */
 export const AZAMI_EKLENEN = 60;
+export const AZAMI_EKLENEN_KURUM = 5000;
 
 export class TanimHatasi extends Error {
   constructor(mesaj, alan = null) { super(mesaj); this.alan = alan; }
@@ -184,7 +189,7 @@ function uzmanlikMetni(m) {
 /**
  * Kataloğu yerleşikten baştan kurar ve kayıtları uygular (diziler ve TIPLER yerinde değişir: bütün modüller aynı
  * nesneleri okur). ornek=false: örnek ekipman, tür ve kişi yüklenmez (kurum kurulumu); örnek tipler kalır.
- * @param {{ tur: string, kod: string, veri: object }[]} kayitlar
+ * @param {{ tur: string, kod: string, veri: object, eklendi?: boolean }[]} kayitlar eklendi: ilk yazılışı "ekle" (store.js)
  */
 export function uygula(kayitlar, { ornek = true } = {}) {
   for (const k of Object.keys(TIPLER)) if (!Object.hasOwn(YERLESIK.TIPLER, k)) delete TIPLER[k];
@@ -196,13 +201,15 @@ export function uygula(kayitlar, { ornek = true } = {}) {
   const dizi = { ekipman: EKIPMANLAR, tur: ARIZA_TURLERI, kisi: KISILER };
   // Önce tipler: ekipman ve tür tipine bakar
   const sirali = [...kayitlar].sort((a, b) => TANIM_TURLERI.indexOf(a.tur) - TANIM_TURLERI.indexOf(b.tur));
-  for (const { tur, kod, veri } of sirali) {
+  takvimKur(kayitlar.find((k) => k.tur === 'takvim')?.veri);
+  for (const { tur, kod, veri, eklendi } of sirali) {
     if (tur === 'tip') { TIPLER[kod] = { ...(TIPLER[kod] ?? {}), ...veri, ...(Object.hasOwn(YERLESIK.TIPLER, kod) ? {} : { eklenen: true }) }; continue; }
     const d = dizi[tur];
     if (!d) continue;
     const i = d.findIndex((x) => x.kod === kod);
-    // Örnek kayıtlar yüklenmediyse yerleşik koda yapılmış düzeltme de yüklenmez (eklenmiş gibi görünmesin)
-    if (i < 0 && yerlesikMi(tur, kod)) continue;
+    // Örnek kayıtlar yüklenmediyse yerleşik koda yapılmış DÜZELTME yüklenmez (eklenmiş gibi görünmesin). Kurumun kendi
+    // eklediği FL-01 ise yüklenir: yalnız koda bakılınca "eklendi" denip listede görünmüyordu (24 Aralık 2026).
+    if (i < 0 && yerlesikMi(tur, kod) && !eklendi) continue;
     if (i >= 0) d[i] = { ...d[i], ...veri, kod };
     else d.push({ ...veri, kod, eklenen: true });
   }
@@ -210,11 +217,45 @@ export function uygula(kayitlar, { ornek = true } = {}) {
 
 /** Ekran ve API için düz liste: her kaydın yerleşik/eklenen ve pasif bilgisiyle. */
 export function liste({ ornekVeri }) {
-  const isaret = (tur, x) => ({ ...x, yerlesik: yerlesikMi(tur, x.kod), kilitli: ornekVeri && yerlesikMi(tur, x.kod), pasif: !!x.pasif });
+  // Kurumun eklediği kayıt örnek katalogdaki bir kodu taşısa da (FL-01) eklenen kayıttır
+  const isaret = (tur, { eklenen, ...x }) => { const y = !eklenen && yerlesikMi(tur, x.kod); return { ...x, yerlesik: y, kilitli: ornekVeri && y, pasif: !!x.pasif }; };
   return {
     tipler: Object.entries(TIPLER).map(([kod, t]) => isaret('tip', { kod, ad: t.ad, bakimGun: t.bakimGun, vardiyalar: t.vardiyalar, idealHiz: t.idealHiz, birim: t.birim, onek: planliKod(kod).slice(0, -4) })),
-    ekipmanlar: EKIPMANLAR.map((e) => isaret('ekipman', { kod: e.kod, ad: e.ad, tip: e.tip, bolge: e.bolge, devreye: e.devreye, pasif: e.pasif })),
-    turler: ARIZA_TURLERI.map((t) => isaret('tur', { kod: t.kod, ad: t.ad, tip: t.tip, kayip: t.kayip, uzmanlik: t.uzmanlik, onem: t.onem, operator: !!t.operator, pasif: t.pasif })),
-    kisiler: KISILER.map((k) => isaret('kisi', { kod: k.kod, ad: k.ad, rol: k.rol, vardiya: k.vardiya, uzmanlik: k.uzmanlik, pasif: k.pasif, ayrilis: k.ayrilis ?? null })),
+    ekipmanlar: EKIPMANLAR.map((e) => isaret('ekipman', { kod: e.kod, ad: e.ad, tip: e.tip, bolge: e.bolge, devreye: e.devreye, pasif: e.pasif, eklenen: e.eklenen })),
+    turler: ARIZA_TURLERI.map((t) => isaret('tur', { kod: t.kod, ad: t.ad, tip: t.tip, kayip: t.kayip, uzmanlik: t.uzmanlik, onem: t.onem, operator: !!t.operator, pasif: t.pasif, eklenen: t.eklenen })),
+    kisiler: KISILER.map((k) => isaret('kisi', { kod: k.kod, ad: k.ad, rol: k.rol, vardiya: k.vardiya, uzmanlik: k.uzmanlik, pasif: k.pasif, ayrilis: k.ayrilis ?? null, eklenen: k.eklenen })),
+    takvim: takvimGorunumu(),
   };
+}
+
+/** Vardiya takvimi, ekrandaki biçimiyle: saatler "07:00", hafta günleri 0 pazar … 6 cumartesi. */
+export const takvimGorunumu = () => ({
+  vardiyalar: [...VARDIYALAR].sort((a, b) => a.no - b.no).map((v) => ({ no: v.no, bas: saatYaz(v.basSaat), bit: saatYaz(v.bitSaat) })),
+  calismaGunleri: [...TAKVIM.calismaGunleri], tatiller: [...TAKVIM.tatiller],
+});
+
+/**
+ * Vardiya takvimini doğrular (AD-08, 24 Aralık 2026: saatler 08-16-24 kodda yazılıydı; 07-15-23 ya da 12 saat çalışan
+ * depoda her kayıt yanlış vardiyaya düşüyordu). vardiyalar: [{ bas: '07:00', bit: '15:00' }, …] sırayla 1, 2, 3.
+ */
+export function takvimDogrula(g) {
+  if (!g || typeof g !== 'object') throw new TanimHatasi(__('Kayıt gerekli.'));
+  const l = g.vardiyalar;
+  if (!Array.isArray(l) || l.length < 1 || l.length > 3) throw new TanimHatasi(__('En az 1, en çok 3 vardiya tanımlanır.'), 'vardiyalar');
+  const dolu = new Array(1440).fill(0);
+  const vardiyalar = l.map((v, i) => {
+    const bas = saatOku(v?.bas), bit = saatOku(v?.bit);
+    if (bas == null || bit == null) throw new TanimHatasi(__('{0}. vardiya: saat SS:DD biçiminde olmalı (ör. 07:00).', [i + 1]), 'vardiyalar');
+    const a = aralikKur(bas, bit), dk = Math.round((a.bitSaat - a.basSaat) * 60);
+    if (dk < 60 || dk > 1440) throw new TanimHatasi(__('{0}. vardiya: başlangıç ile bitiş arasında en az 1 saat olmalı.', [i + 1]), 'vardiyalar');
+    for (let d = 0, b = Math.round(bas * 60); d < dk; d++) if (dolu[(b + d) % 1440]++) throw new TanimHatasi(__('{0}. vardiya başka bir vardiyayla çakışıyor.', [i + 1]), 'vardiyalar');
+    return { no: i + 1, ...a };
+  });
+  const gunler = Array.isArray(g.calismaGunleri) ? [...new Set(g.calismaGunleri.map(Number))] : [];
+  if (!gunler.length || gunler.some((x) => !Number.isInteger(x) || x < 0 || x > 6)) throw new TanimHatasi(__('En az bir çalışma günü seçilmeli.'), 'calismaGunleri');
+  const tatiller = [...new Set(Array.isArray(g.tatiller) ? g.tatiller.map(String) : [])].sort();
+  const bozuk = tatiller.find((x) => !gecerliGun(x));
+  if (bozuk) throw new TanimHatasi(__('Tatil günü YYYY-AA-GG olmalı: {0}', [bozuk.slice(0, 20)]), 'tatiller');
+  if (tatiller.length > 400) throw new TanimHatasi(__('En çok 400 tatil günü yazılabilir.'), 'tatiller');
+  return { vardiyalar, calismaGunleri: gunler, tatiller };
 }

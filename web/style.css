@@ -263,3 +263,12 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .bulgu .dugme { white-space: normal; text-align: left; }
 .kim-ust { flex-wrap: wrap; } .kim, .bulgu, .kimler, .bulgular { min-width: 0; } .rozet { max-width: 100%; }
 .secim-ozet { min-height: 1.6em; }
+
+/* Vardiya takvimi ve toplu giriş (Tanımlar) */
+.vardiya-satiri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.vardiya-satiri strong { min-width: 6.5em; }
+.vardiya-satiri input { font: inherit; min-height: 40px; padding: 4px 6px; box-sizing: border-box; width: 8.4em; }
+@media (max-width: 480px) { .vardiya-satiri strong { flex-basis: 100%; } }
+.form-ileti.tamam { color: inherit; }
+.tanim-form textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.toplu-blok { margin-top: 20px; }

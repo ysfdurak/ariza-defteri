@@ -23,12 +23,8 @@ export const KAYIPLAR = {
  */
 export const DURUS_KAYIPLARI = new Set(['ariza', 'ayar', 'kucuk_durus', 'baslangic']);
 
-/** Vardiyalar (Türkiye saati). 3. vardiya aynı takvim gününün sabahıdır. */
-export const VARDIYALAR = [
-  { no: 1, ad: '1. vardiya', basSaat: 8, bitSaat: 16 },
-  { no: 2, ad: '2. vardiya', basSaat: 16, bitSaat: 24 },
-  { no: 3, ad: '3. vardiya', basSaat: 0, bitSaat: 8 },
-];
+/** Vardiyalar (Türkiye saati): varsayılan 08-16-24; kurumda Tanımlar › Vardiya'dan değişir (vardiya.js). */
+export { VARDIYALAR } from './vardiya.js';
 
 /**
  * Ekipman tipleri.

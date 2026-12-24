@@ -9,7 +9,7 @@ Arıza Defteri kurumun kendi sunucusunda Docker ile çalışır; veri kurum ağ�
 
 | Gereken | Not |
 |---|---|
-| Linux sunucu (ya da Windows Server + Docker) | 1 çekirdek, 256 MB bellek yeter |
+| Linux sunucu (ya da Windows Server + Docker) | 1 çekirdek, 512 MB bellek yeter |
 | Docker Engine 24+ ve Compose | `docker compose version` |
 | HTTPS veren ters vekil | Caddy, nginx ya da IIS (ARR). Uygulama yalnız `127.0.0.1:8080` dinler. |
 | İnternet | **Gerekmez.** İnternetsiz sunucuda imaj arşivi kullanılır (aşağıda). |
@@ -68,10 +68,15 @@ anahtarı kapatamaz (`403`); yanlış kalan kayıt yönetici anahtarıyla kapat�
 Düzeltme ve iptal için `YONETICI_ANAHTARLARI` ekleyin. Eski kayıtların yazanı bilinmez (`null`).
 
 **İlk iş: tanımlar.** `https://ariza.kurum.local/tanimlar.html` açılır, yönetici anahtarı girilir. Sıra:
-ekipman tipleri (forklift, reach truck… hazır gelir; eksikse eklenir) → ekipmanlar → arıza türleri → kişiler.
+vardiya saatleri ve kapalı günler → ekipman tipleri (forklift, reach truck… hazır gelir; eksikse eklenir) → ekipmanlar
+→ arıza türleri → kişiler.
 Her listede "Excel'e aktar" boş şablonu verir; doldurulup "Excel'den al" ile toplu yüklenir (önce denetlenir,
 hatalı satır varsa hiçbiri yazılmaz). Kod sonradan değişmez, kayıt silinmez: kullanılmayan pasife alınır.
 Nabız ve Nabız Analiz yeni tanımları en geç bir saatte alır (yeniden başlatınca hemen).
+
+**İkinci iş: geçmiş kayıtlar.** Tanımlar › "Geçmiş ve üretim" sekmesinde Excel'deki eski arızalar ve bakımlar alınır
+(`YONETICI_ANAHTARLARI` ile). Ekipmanın devreye alma tarihi ilk kayıttan eski olmalı. OEE isteniyorsa WMS'ten ekipman ve
+vardiya başına iş adedi aynı sekmeden ya da `POST /v1/uretim` ile girer; girilmezse Nabız kullanılabilirlik gösterir.
 
 ## 4. HTTPS (ters vekil)
 
@@ -82,7 +87,8 @@ ariza.kurum.local {
 }
 ```
 
-nginx'te `proxy_pass http://127.0.0.1:8080;` ile `proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https;`
+nginx'te `proxy_pass http://127.0.0.1:8080;` ile `proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-For $remote_addr;`
 satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Secure` olur).
 
 ## 5. BT için: veri nerede, dışarıya ne gider?

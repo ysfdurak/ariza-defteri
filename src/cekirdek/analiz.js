@@ -13,6 +13,7 @@
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from './katalog.js';
+import { TAKVIM, oncekiGundenBaslar, vardiyaBul } from './vardiya.js';
 import { bakimGorunumu, kullanimDk } from './uretici.js';
 import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
@@ -99,15 +100,15 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
   const ilk = anMs(gunEkle(bugun, -(gunSayisi - 1)));
   // basMs: gün başı olmayan dönem (son 24 saat); vardiya: yalnız o vardiya (pano süzgeci)
   const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
-  const sinir = (i, v) => [ilk + i * GUN_MS + v.basSaat * 3600e3, ilk + i * GUN_MS + v.bitSaat * 3600e3];
+  const sinir = (i, v) => [ilk + i * GUN_MS + Math.round(v.basSaat * 3600e3), ilk + i * GUN_MS + Math.round(v.bitSaat * 3600e3)];
   const bakimDk = new Map();
   for (const k of bakimlar) {
-    const a = `${k.gun}|${k.vardiya}`;
+    const kv = vardiyaBul(k.baslangic), a = `${kv.gun}|${kv.no}`;
     bakimDk.set(a, (bakimDk.get(a) || 0) + (kapali(k) ? k.sure_dk : (simdi - k.baslangic) / 60_000));
   }
   const durusDk = new Map();
   for (const d of duruslar) {
-    for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS)); ilk + i * GUN_MS < d.bit; i++) {
+    for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < d.bit; i++) {
       for (const v of vardiyalar) {
         const [vb, vs] = sinir(i, v);
         const ortak = Math.min(vs, d.bit) - Math.max(vb, d.bas);
@@ -116,7 +117,8 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
     }
   }
   let planliDk = 0, durus = 0;
-  for (let i = 0; i < gunSayisi; i++) {
+  // 23:00'te başlayıp ertesi güne yazılan vardiya sürerken bugünün planlı süresine girsin
+  for (let i = 0; i < gunSayisi + (oncekiGundenBaslar() ? 1 : 0); i++) {
     const gun = istanbulGunu(ilk + i * GUN_MS);
     for (const v of vardiyalar) {
       const [vb, vs] = sinir(i, v);
@@ -415,4 +417,5 @@ export const anaVeriler = () => ({
   kayiplar: KAYIPLAR,
   tipler: Object.fromEntries(Object.entries(TIPLER).map(([k, t]) => [k, { ad: t.ad, vardiyalar: t.vardiyalar, bakimGun: t.bakimGun, idealHiz: t.idealHiz, birim: t.birim, onek: planliKod(k).slice(0, -4) }])),
   vardiyalar: VARDIYALAR,
+  takvim: { calismaGunleri: TAKVIM.calismaGunleri, tatiller: TAKVIM.tatiller },
 });

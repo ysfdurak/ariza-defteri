@@ -15,6 +15,7 @@
 // GÜNE değil, bakımdan beri ÇALIŞILAN SÜREYE göre artar (kullanim sayacı). Bu yüzden kasım-aralıkta ekipman bakım
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
 import { DURUS_KAYIPLARI, PLANLI_BAKIM, TIPLER as TIPLER_CANLI, VARDIYALAR, YERLESIK, planliKod } from './katalog.js';
+import { TAKVIM, araliktakiVardiyalar, calismaGunu, vardiyaDk } from './vardiya.js';
 // Üretici yalnız yerleşik (örnek) kataloğu kullanır: Tanımlar ekranından eklenen ekipmana sentetik kayıt yazılmaz,
 // adı değişen ya da pasife alınan örnek ekipmanın üretimi de değişmez (aynı tohum, aynı gün → aynı kayıtlar).
 const { ARIZA_TURLERI, EKIPMANLAR, KISILER, TIPLER } = YERLESIK;
@@ -119,17 +120,12 @@ export function bakimDurumu(ekipman, gun, senaryo = varsayilanSenaryo) {
 /** Ekipmanın [bas, bit) aralığında çalıştığı süre (dk): her vardiyanın kullanımı, aralıkla kesişen kısmı oranında. */
 export function calisilanDk(ekipman, bas, bit, senaryo = varsayilanSenaryo, kullanim = kullanimDk) {
   let t = 0;
-  for (let gun = istanbulGunu(bas); anMs(gun) < bit; gun = gunEkle(gun, 1)) {
-    for (const v of VARDIYALAR) {
-      const ortak = Math.min(bit, anMs(gun, v.bitSaat)) - Math.max(bas, anMs(gun, v.basSaat));
-      if (ortak > 0) t += (kullanim(ekipman, gun, v.no, senaryo) * ortak) / (VARDIYA_DK * 60_000);
-    }
-  }
+  for (const v of araliktakiVardiyalar(bas, bit)) t += (kullanim(ekipman, v.gun, v.no, senaryo) * v.ortakMs) / (v.bit - v.bas);
   return t;
 }
 
-/** Üretim kaydı olmayan kurulumda planlı süre varsayımı: ekipmanın çalıştığı her vardiya tam dolu (8 saat). */
-export const tamVardiyaDk = (ekipman, gun, vardiya) => (tipBul(ekipman.tip).vardiyalar.includes(vardiya) ? VARDIYA_DK : 0);
+/** Üretim kaydı olmayan kurulumda planlı süre varsayımı: ekipmanın çalıştığı her vardiya tam dolu; kapalı günde 0 (vardiya.js). */
+export const tamVardiyaDk = (ekipman, gun, vardiya) => (tipBul(ekipman.tip).vardiyalar.includes(vardiya) && calismaGunu(gun) ? vardiyaDk(vardiya) : 0);
 
 /**
  * Ekipmanın ŞU ANKİ bakım durumu (API'nin gösterdiği). bakimDurumu güne bakar ve bakım gününü baştan "yapıldı" sayar
@@ -154,7 +150,7 @@ export function bakimGorunumu(ekipman, simdi, { bitis = (kod, gun) => anMs(gun, 
     }
     if (b.sonBakim) son = bitis(ekipman.kod, b.sonBakim) ?? anMs(b.sonBakim, 12);
   } else {
-    b = { periyotGun: tip.bakimGun, sonBakim: null, sonrakiPlan: null, bugunBakim: false, periyotSaat: (tip.bakimGun * tip.vardiyalar.length * VARDIYA_DK) / 60 };
+    b = { periyotGun: tip.bakimGun, sonBakim: null, sonrakiPlan: null, bugunBakim: false, periyotSaat: Math.round((tip.bakimGun * (TAKVIM.calismaGunleri.length / 7) * tip.vardiyalar.reduce((t, v) => t + vardiyaDk(v), 0)) / 60) };
   }
   if (gercekBitis != null && (son == null || gercekBitis > son)) {
     son = gercekBitis;

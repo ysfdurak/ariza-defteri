@@ -45,6 +45,8 @@ const SEKMELER = [
   ['tur', __('Arıza türleri'), 'turler'],
   ['kisi', __('Kişiler'), 'kisiler'],
   ['tip', __('Ekipman tipleri'), 'tipler'],
+  ['takvim', __('Vardiya'), null],
+  ['toplu', __('Geçmiş ve üretim'), null],
 ];
 const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Mühendislik yöneticisi') };
 const UZMANLIK = { mekanik: __('Mekanik'), elektrik: __('Elektrik'), hidrolik: __('Hidrolik'), aku: __('Akü'), sorter: __('Sorter') };
@@ -97,13 +99,22 @@ function ciz() {
   kipCiz();
   const [tur, , anahtarAd] = sekme();
   $('sekmeler').replaceChildren(...SEKMELER.map(([k, ad, a]) => el('a', { href: `#${k}`, class: 'sekme' + (k === tur ? ' secili' : ''), 'aria-current': k === tur ? 'page' : null },
-    ad, ' ', el('small', {}, String(V[a].filter((x) => !x.pasif).length)))));
-  listeCiz(tur, V[anahtarAd]);
+    ad, a ? [' ', el('small', {}, String(V[a].filter((x) => !x.pasif).length))] : null)));
+  // Vardiya ve toplu giriş liste değildir: kendi kartları vardır
+  const ozel = tur === 'takvim' ? takvimCiz : tur === 'toplu' ? topluCiz : null;
+  for (const [id, gizli] of [['liste-kart', !!ozel], ['excel-kart', !!ozel], ['ozel-kart', !ozel]]) $(id).classList.toggle('gizli', gizli);
+  if (ozel) ozel($('ozel-kart'));
+  else listeCiz(tur, V[anahtarAd]);
+  if (ozel) return izCiz();
   $('excel').replaceChildren(
     el('a', { class: 'dugme kucuk', href: `/v1/disa/tanimlar-${tur}.csv${window.DIL === 'en' ? '?lang=en' : ''}`, download: '' }, __('Excel\'e aktar (CSV)')),
     // Salt okunur kurulumda düğme yok; replaceChildren null'ı "null" yazısına çeviriyordu (tur 2, 19 Aralık 2026)
     ...(yazabilir() ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => $('dosya').click() }, __('Excel\'den al (CSV)'))] : []),
     el('input', { type: 'file', id: 'dosya', accept: '.csv,text/csv', hidden: true, onchange: (ev) => iceAl(tur, ev.target) }));
+  izCiz();
+}
+
+function izCiz() {
   $('iz').replaceChildren(...(V.sonDegisiklikler.length ? V.sonDegisiklikler.map((x) => el('li', {},
     `${gunYaz(x.zaman)} ${x.zaman.slice(11, 16)} · `, x.islem === 'ekle' ? __('eklendi') : __('düzeltildi'), ` · ${x.kod}`))
     : [el('li', { class: 'soluk' }, __('Henüz değişiklik yok.'))]));
@@ -247,7 +258,8 @@ async function iceAl(tur, girdi) {
   girdi.value = '';
   if (!dosya) return;
   const sonuc = $('ice-sonuc');
-  if (dosya.size > 120 * 1024) { sonuc.replaceChildren(el('p', { class: 'hata' }, __('Dosya çok büyük (en çok 120 KB).'))); return; }
+  const kb = V.duzenleme === 'acik' ? 120 : 3500; // sunucu sınırı: demoda 128 KB, kurumda 4 MB
+  if (dosya.size > kb * 1024) { sonuc.replaceChildren(el('p', { class: 'hata' }, __('Dosya çok büyük (en çok {0} KB).', [kb]))); return; }
   // Bayt olarak okunur; Türkçe Excel'in Windows-1254 CSV'sini ortak paket çözer (File.text() "Ayşe"yi bozuyordu).
   let csv;
   try {
@@ -267,6 +279,92 @@ async function iceAl(tur, girdi) {
   } catch (err) {
     sonuc.replaceChildren(el('div', { class: 'hata', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, __d(err.message))));
   }
+}
+
+// --- Vardiya takvimi (24 Aralık 2026) ----------------------------------------------------------------------------------
+const GUNLER = [[1, __('Pzt')], [2, __('Sal')], [3, __('Çar')], [4, __('Per')], [5, __('Cum')], [6, __('Cmt')], [0, __('Paz')]];
+function takvimCiz(kart) {
+  const t = V.takvim, demo = V.ornekVeri, kilit = demo || !yazabilir();
+  const satir = (v, i) => el('div', { class: 'vardiya-satiri' }, el('strong', {}, __('{0}. vardiya', [i + 1])),
+    el('input', { type: 'time', name: `bas-${i}`, value: v?.bas ?? '', disabled: kilit, 'aria-label': __('{0}. vardiya başlangıcı', [i + 1]) }), ' – ',
+    el('input', { type: 'time', name: `bit-${i}`, value: v?.bit ?? '', disabled: kilit, 'aria-label': __('{0}. vardiya bitişi', [i + 1]) }));
+  const ileti = el('p', { class: 'form-ileti', role: 'status' });
+  const f = el('form', { class: 'tanim-form', novalidate: true },
+    el('fieldset', { class: 'vardiya-saatleri' }, el('legend', {}, __('Vardiya saatleri')), ...[0, 1, 2].map((i) => satir(t.vardiyalar[i], i)),
+      el('small', { class: 'soluk' }, __('Kullanmadığın vardiyayı boş bırak (12 saatlik düzende iki vardiya). Gece yarısını aşan vardiya, saatlerinin çoğunun düştüğü güne yazılır: 23:00–07:00 bittiği güne.'))),
+    el('fieldset', { class: 'vardiyalar' }, el('legend', {}, __('Çalışılan günler')), ...GUNLER.map(([g, a]) => el('label', { class: 'onay' }, el('input', { type: 'checkbox', name: `g-${g}`, checked: t.calismaGunleri.includes(g), disabled: kilit }), ` ${a}`))),
+    el('div', { class: 'alan' }, el('label', { for: 't-tatil' }, __('Tatil ve kapalı günler')),
+      el('textarea', { id: 't-tatil', name: 'tatiller', rows: 3, disabled: kilit, placeholder: '01.01.2027 23.04.2027', translate: 'no' }),
+      el('small', { class: 'soluk' }, __('Aralarına boşluk koyarak yaz (GG.AA.YYYY). Kapalı günde kontrol beklenmez, planlı süre sayılmaz.'))),
+    kilit ? null : el('div', { class: 'dugmeler' }, el('button', { type: 'submit', class: 'dugme birincil' }, __('Kaydet'))), ileti);
+  f.elements.namedItem('tatiller').value = t.tatiller.map((g) => `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}`).join(' ');
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const d = new FormData(f), vardiyalar = [];
+    for (const i of [0, 1, 2]) { const bas = d.get(`bas-${i}`), bit = d.get(`bit-${i}`); if (bas || bit) vardiyalar.push({ bas, bit }); }
+    const tatiller = String(d.get('tatiller')).split(/[\s,;]+/).filter(Boolean).map((x) => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(x); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : x; });
+    ileti.textContent = __('Kaydediliyor…');
+    try {
+      const r = await api('/v1/tanimlar/takvim', { vardiyalar, calismaGunleri: GUNLER.map(([g]) => g).filter((g) => d.get(`g-${g}`) === 'on'), tatiller });
+      V.takvim = r.takvim;
+      await yukle();
+      const son = $('ozel-kart').querySelector('.form-ileti');
+      son.classList.add('tamam');
+      son.textContent = __('Kaydedildi. Nabız yeni saatleri en geç bir saat içinde alır.');
+    } catch (err) { ileti.textContent = __d(err.message); }
+  });
+  kart.replaceChildren(el('h3', {}, __('Vardiya ve çalışma günleri')),
+    el('p', { class: 'aciklama' }, demo ? __('Demoda vardiya saatleri değişmez: örnek kayıtlar 08-16-24 düzeniyle üretilir. Kurum kurulumunda buradan ayarlanır.')
+      : __('Kontrol, arıza, bakım sayacı ve OEE bu saatleri kullanır. Eski kayıtlar yazıldıkları vardiyada kalır; geçmiş günlerin planlı süresi yeni düzene göre hesaplanır.')), f);
+}
+
+// --- Geçmiş kayıtlar ve vardiya üretimi (24 Aralık 2026) ----------------------------------------------------------------
+const yoneticiAnahtari = () => { try { return sessionStorage.getItem('yonetici-anahtari') || ''; } catch { return ''; } };
+async function topluGonder(yol, govde) {
+  const r = await fetch(yol, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${yoneticiAnahtari()}` }, body: JSON.stringify(govde) });
+  const g = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? __('Anahtar tanınmadı. Kurulumdaki YONETICI_ANAHTARLARI değerini gir.') : g.hata || __('İstek tamamlanamadı ({0}).', [r.status]));
+  return g;
+}
+function topluCiz(kart) {
+  const en = window.DIL === 'en' ? '?lang=en' : '';
+  if (V.ornekVeri) {
+    kart.replaceChildren(el('h3', {}, __('Geçmiş kayıtlar ve vardiya üretimi')),
+      el('p', { class: 'aciklama' }, __('Kurum kurulumunda Excel\'deki eski arızalar ve WMS\'ten alınan iş adetleri buradan alınır. Demoda kapalıdır: gerçek kayıtlar örnek kayıtlarla karışırdı.')),
+      el('div', { class: 'dugmeler' }, el('a', { class: 'dugme kucuk', href: `/v1/disa/arizalar.csv${en ? en + '&' : '?'}gun=30`, download: '' }, __('Son 30 günün kayıtlarını indir (CSV)'))));
+    return;
+  }
+  const girdi = el('input', { type: 'password', id: 'y-anahtar', autocomplete: 'off', value: yoneticiAnahtari(), 'aria-label': __('Yönetici anahtarı'), placeholder: 'YONETICI_ANAHTARLARI' });
+  girdi.addEventListener('change', () => { try { sessionStorage.setItem('yonetici-anahtari', girdi.value.trim()); } catch { /* gizli kip */ } });
+  const blok = (baslik, aciklama, yol, ozet, ...dugmeler) => {
+    const sonuc = el('div', {});
+    const dosya = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: async (ev) => {
+      const d = ev.target.files?.[0]; ev.target.value = '';
+      if (!d) return;
+      const yaz = (sinif, m) => sonuc.replaceChildren(el('div', { class: sinif, role: 'status' }, ...String(m).split('\n').map((x) => el('p', {}, __d(x)))));
+      if (d.size > 3500 * 1024) return yaz('hata', __('Dosya çok büyük (en çok {0} KB).', [3500]));
+      let csv;
+      try { const { metinCoz } = await import('./ice-aktarma.js'); csv = metinCoz(new Uint8Array(await d.arrayBuffer())).metin; } catch (err) { return yaz('hata', dosyaHatasi(err)); }
+      try {
+        const o = await topluGonder(yol, { csv, dene: true });
+        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), el('div', { class: 'dugmeler' },
+          el('button', { type: 'button', class: 'dugme birincil', onclick: async (e2) => {
+            e2.target.disabled = true;
+            try { const r = await topluGonder(yol, { csv }); yaz('durum-kutu', __('{0} kayıt yazıldı.', [r.yazilan])); } catch (err) { yaz('hata', err.message); }
+          } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => sonuc.replaceChildren() }, __('Vazgeç')))));
+      } catch (err) { yaz('hata', __('Dosyada hata var, hiçbir şey değişmedi:') + '\n' + err.message); }
+    } });
+    return el('div', { class: 'toplu-blok' }, el('h3', {}, baslik), el('p', { class: 'aciklama' }, aciklama),
+      el('div', { class: 'dugmeler' }, ...dugmeler, el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya), sonuc);
+  };
+  kart.replaceChildren(
+    el('div', { class: 'alan' }, el('label', { for: 'y-anahtar' }, __('Yönetici anahtarı')), girdi, el('small', { class: 'soluk' }, __('Kurulumdaki YONETICI_ANAHTARLARI. Yalnız bu sekmede tutulur.'))),
+    blok(__('Geçmiş arıza kayıtları'), __('Excel\'de tuttuğun eski arızaları ve bakımları al: ekipman, arıza türü, başlangıç, bitiş zorunlu. Planlı bakım için türe "Planlı bakım" yaz. Aynı dosyayı ikinci kez alırsan var olan kayıtlar atlanır.'), '/v1/arizalar/ice',
+      (o) => __('{0} satır okundu · {1} yeni ({2} planlı bakım) · {3} zaten var. İlk gün {4}, son gün {5}.', [o.okunan, o.yeni, o.planliBakim, o.atlanan, o.ilkGun ? gunYaz(o.ilkGun, true) : '–', o.sonGun ? gunYaz(o.sonGun, true) : '–']),
+      el('a', { class: 'dugme kucuk', href: `/v1/disa/arizalar.csv${en}`, download: '' }, __('Kayıtları indir (şablon da bu)'))),
+    blok(__('Vardiya üretimi (OEE için iş adedi)'), __('WMS\'ten ekipman ve vardiya başına yapılan iş adedini al. Girilmeyen dönemde Nabız OEE yerine kullanılabilirlik gösterir. Aynı vardiya yeniden gelirse yeni sayı geçerlidir.'), '/v1/uretim/ice',
+      (o) => __('{0} satır okundu · {1} ekipman. Uygularsan yazılır.', [o.okunan, o.ekipman]),
+      el('a', { class: 'dugme kucuk', href: `/v1/disa/uretim-sablonu.csv${en}`, download: '' }, __('Şablonu indir'))));
 }
 
 window.addEventListener('hashchange', () => { acik = null; $('ice-sonuc').replaceChildren(); if (V) ciz(); });
