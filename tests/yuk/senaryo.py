@@ -40,7 +40,10 @@ def kim_cozuyor(sayfa):
 def pareto(sayfa):
     sayfa.locator("#b-pareto").scroll_into_view_if_needed()
     # Pareto #38'den beri tablo (tbody#pareto > tr); eski "#pareto li" ajanı her gece 30 sn bekletti (18 Aralık 2026).
-    sayfa.wait_for_selector("#pareto tr")
+    # Varsayılan dönem son 24 saattir; o günlerde planlı bakım dışı kayıp yoksa tablo satırsız kalır ve grafiğin yerinde
+    # "Bu dönemde kayıp kaydı yok." yazar. Yalnız satır beklenince gerçek saatte koşan gece testinde 24 Aralık 2026'da
+    # 18 Pareto adımının hepsi 30 sn bekleyip düştü. İki durum da pareto bölümünün çizildiği anlamına gelir.
+    sayfa.wait_for_selector("#pareto tr, #pareto-grafik .bos")
 
 
 def ekipman(sayfa):
