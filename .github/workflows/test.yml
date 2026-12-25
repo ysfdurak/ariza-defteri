@@ -44,3 +44,4 @@ jobs:
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
           python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
           python3 tests/yuk/senaryo_duman.py http://localhost:8082/   # gece yük testi ve ajanın senaryosu arayüzle uyumlu mu
+          python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json   # 38 an; sunucu her anda o anın verisiyle (/__test/saat), Pareto boşken boş durum metni
