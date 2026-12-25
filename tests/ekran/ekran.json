@@ -295,5 +295,6 @@
   "gecersiz": "Panoda giriş alanı yok; API'nin hatalı değerleri tests/gosterge.test.js, tests/api.test.js ve tests/saha.test.js'te. Tanımlar ekranının hatalı değerleri tests/tanimlar.test.js'te (sunucu kuralları); ekran düzeni duzen bölümünde",
   "taslak": "Panoda yazı alanı yok; Tanımlar formu tek kayıtlık, taslak saklamaz (yenilenince yazılan gider; kör test ön testinde soru olarak bırakıldı)",
   "bos": "Panoda form yok; Tanımlar'da boş kayıt sunucuda alan adıyla reddedilir (tests/saha.test.js)"
- }
+ },
+ "zaman": {"_aciklama": "Zaman matrisi (sablonlar/ekran-testleri/zaman_matrisi.py): 38 anda pano ve Tanımlar (en sonda sunucu sabit ana döner); her anda sunucu o anda üretilmiş veriyle kurulur (tests/ekran/sunucu.js › /__test/saat), boş dönem anında veri üretilmez. Pareto boşken 'Bu dönemde kayıp kaydı yok.' görünmeli (25 Aralık 2026: kayıpsız günde Pareto boştu, gece yük testi her gün düştü).", "sunucu": {"adres": "/__test/saat?an={iso}&uret={uret}", "sifirla": "/__test/saat?an=2026-12-12T00%3A30%3A00%2B03%3A00"}, "donemli": [{"ad": "Pareto", "kap": "#pareto-grafik", "bos_metin": "kayıp kaydı yok|no loss records", "ekran": "pano"}]}
 }
