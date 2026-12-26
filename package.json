@@ -6,7 +6,8 @@
   "description": "Arıza Defteri: depo ekipmanı için ortak arıza kayıt servisi + hikâyeli sentetik veri üreticisi (web + API + MCP). Nabız ve Nabız Analiz buradan okur.",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "start:dev": "DATA_DIR=./tmp/data APP_URL=http://localhost:8080/ node --disable-warning=ExperimentalWarning server/index.js",
+    "demo": "node --disable-warning=ExperimentalWarning server/index.js --demo",
+    "start:dev": "DATA_DIR=./tmp/data APP_URL=http://localhost:8080/ node --disable-warning=ExperimentalWarning server/index.js --demo",
     "test": "node --disable-warning=ExperimentalWarning --test --test-timeout=60000 tests/*.test.js",
     "uret": "node --disable-warning=ExperimentalWarning tools/uret.js"
   },

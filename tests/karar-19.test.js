@@ -29,7 +29,7 @@ const iso = (gun, s, d = 0) => new Date(anMs(gun, s, d)).toISOString();
 
 async function kur(ortam = {}) {
   const dizin = mkdtempSync(join(tmpdir(), 'ariza-karar19-'));
-  const config = loadConfig({ DATA_DIR: dizin, APP_URL: `${KAYNAK}/`, ...ortam });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: dizin, APP_URL: `${KAYNAK}/`, ...ortam });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   if (config.sentetik) uretimiTamamla({ store, simdi: SIMDI, gecmisGun: 30 });

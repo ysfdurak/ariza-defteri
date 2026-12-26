@@ -48,7 +48,7 @@ test('IPv6: aynı /64 bloğundan adres değiştirerek istek sınırı aşılamaz
   const { loadConfig } = await import('../server/config.js');
   const { createApp } = await import('../server/app.js');
   const { openStore } = await import('../server/store.js');
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ipv6-')), APP_URL: 'http://127.0.0.1/', DAKIKALIK_ISTEK: '10' });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ipv6-')), APP_URL: 'http://127.0.0.1/', DAKIKALIK_ISTEK: '10' });
   const app = createApp({ config, store: openStore(config.dbFile) });
   const srv = createServer(app.handle);
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));

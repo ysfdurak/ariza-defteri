@@ -48,10 +48,13 @@ Node.js 22.13 ya da üstü gerekir.
 
 ```bash
 npm install
-npm run start:dev                       # http://localhost:8080 (ilk açılışta 3 yıllık geçmiş üretilir, ~10 sn)
+npm run demo                            # örnek veriyle açar: http://localhost:8080 (ilk açılışta 3 yıllık geçmiş üretilir, ~10 sn)
+npm run start:dev                       # geliştirirken: aynısı, veriyi ./tmp/data altında tutar (macOS/Linux)
 npm test                                # üretici desenleri, analiz, depo, API ve MCP testleri
 npm run uret -- --goster 2026-11-27     # bir günü yazmadan ekrana dök
 ```
+
+`npm start` tek başına açılmaz: uygulama hangi kipte çalışacağının (`SENTETIK=true` demo, `SENTETIK=false` kurum) açıkça yazılmasını ister. Varsayılan yok; unutulan bir ayar uygulamayı örnek veri üreterek ve ekranları herkese açarak açmasın diye.
 
 ## API (özet)
 

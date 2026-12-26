@@ -10,7 +10,7 @@ import { loadConfig } from '../server/config.js';
 import { createApp, geriBildirimMeta } from '../server/app.js';
 import { openStore } from '../server/store.js';
 async function sayfa(env, yollar) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-gb-')), APP_URL: 'http://127.0.0.1/', YAZMA_ANAHTARLARI: 'y'.repeat(40), ...env });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-gb-')), APP_URL: 'http://127.0.0.1/', YAZMA_ANAHTARLARI: 'y'.repeat(40), ...env });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   const app = createApp({ config, store });

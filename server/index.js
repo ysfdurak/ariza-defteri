@@ -7,7 +7,8 @@ import { createApp } from './app.js';
 import { uretimiTamamla } from './zamanlayici.js';
 
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
-const config = loadConfig();
+// `npm run demo` (node server/index.js --demo): ayar dosyası olmadan örnek veriyle açar; SENTETIK yazılıysa ona dokunmaz.
+const config = loadConfig(process.argv.includes('--demo') ? { SENTETIK: 'true', ...process.env } : process.env);
 if (config.errors.length) {
   console.error('Arıza Defteri başlatılamadı, ayarları kontrol et:\n - ' + config.errors.join('\n - '));
   process.exit(1);

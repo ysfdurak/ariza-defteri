@@ -13,7 +13,7 @@ import { anMs } from '../src/cekirdek/zaman.js';
 
 const KAYNAK = 'https://ariza.ornek.test';
 async function kur() {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-ice-')), APP_URL: `${KAYNAK}/`, YAZMA_ANAHTARLARI: 'y'.repeat(40) });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-ice-')), APP_URL: `${KAYNAK}/`, YAZMA_ANAHTARLARI: 'y'.repeat(40) });
   const store = openStore(config.dbFile);
   const app = createApp({ config, store, simdi: () => anMs('2026-12-22', 10, 30) });
   const server = createServer(app.handle);

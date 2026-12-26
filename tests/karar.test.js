@@ -31,7 +31,7 @@ const iso = (gun, s, d = 0) => new Date(anMs(gun, s, d)).toISOString();
 async function kur(ortam = {}, { db = null } = {}) {
   const dizin = mkdtempSync(join(tmpdir(), 'ariza-karar-'));
   if (db) copyFileSync(db, join(dizin, 'ariza-defteri.db'));
-  const config = loadConfig({ DATA_DIR: dizin, APP_URL: `${KAYNAK}/`, ...ortam });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: dizin, APP_URL: `${KAYNAK}/`, ...ortam });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   if (config.sentetik) uretimiTamamla({ store, simdi: SIMDI, gecmisGun: 200 });
@@ -86,7 +86,7 @@ test('kim çözüyor: kurumda herkese açılamaz (KIM_COZUYOR=acik reddedilir); 
   assert.ok(loadConfig({ SENTETIK: 'false', KIM_COZUYOR: 'acik' }).errors.some((e) => /KIM_COZUYOR=acik/.test(e)));
   assert.ok(loadConfig({ SENTETIK: 'false', KIM_COZUYOR: 'anahtar' }).errors.some((e) => /OKUMA_ANAHTARLARI/.test(e)));
   assert.equal(loadConfig({ SENTETIK: 'false' }).kimCozuyor, 'kapali');
-  assert.equal(loadConfig({}).kimCozuyor, 'acik');
+  assert.equal(loadConfig({ SENTETIK: 'true' }).kimCozuyor, 'acik');
 });
 
 test('kim çözüyor: demoda açık (API, pano, MCP, tek kişi bulgusu)', async () => {
@@ -259,10 +259,10 @@ test('geriye uyumluluk: eski veritabanı (0.2.0) açılır, yeni sütunlar eklen
 });
 
 test('anahtar ayarı: aynı anahtar iki istemcide olamaz; ayrılmış ad ve bozuk biçim reddedilir', () => {
-  assert.ok(loadConfig({ YAZMA_ANAHTARLARI: NABIZ, ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}` }).errors.some((e) => /iki yerde/.test(e)));
-  assert.ok(loadConfig({ ISTEMCI_ANAHTARLARI: `yonetici:${NABIZ}` }).errors.length);
-  assert.ok(loadConfig({ ISTEMCI_ANAHTARLARI: NABIZ }).errors.length);
-  assert.deepEqual(loadConfig({ ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}`, YAZMA_ANAHTARLARI: ESKI }).yazmaAnahtarlari.map((x) => x.ad), ['yazma', 'nabiz']);
+  assert.ok(loadConfig({ SENTETIK: 'true', YAZMA_ANAHTARLARI: NABIZ, ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}` }).errors.some((e) => /iki yerde/.test(e)));
+  assert.ok(loadConfig({ SENTETIK: 'true', ISTEMCI_ANAHTARLARI: `yonetici:${NABIZ}` }).errors.length);
+  assert.ok(loadConfig({ SENTETIK: 'true', ISTEMCI_ANAHTARLARI: NABIZ }).errors.length);
+  assert.deepEqual(loadConfig({ SENTETIK: 'true', ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}`, YAZMA_ANAHTARLARI: ESKI }).yazmaAnahtarlari.map((x) => x.ad), ['yazma', 'nabiz']);
 });
 
 // --- 5. Demo MCP yalnız hazır tanımlar ------------------------------------------------------------------------------
