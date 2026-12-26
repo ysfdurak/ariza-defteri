@@ -347,7 +347,7 @@ function topluCiz(kart) {
       try { const { metinCoz } = await import('./ice-aktarma.js'); csv = metinCoz(new Uint8Array(await d.arrayBuffer())).metin; } catch (err) { return yaz('hata', dosyaHatasi(err)); }
       try {
         const o = await topluGonder(yol, { csv, dene: true });
-        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), el('div', { class: 'dugmeler' },
+        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), ...(o.uyarilar ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', u)), el('div', { class: 'dugmeler' },
           el('button', { type: 'button', class: 'dugme birincil', onclick: async (e2) => {
             e2.target.disabled = true;
             try { const r = await topluGonder(yol, { csv }); yaz('durum-kutu', __('{0} kayıt yazıldı.', [r.yazilan])); } catch (err) { yaz('hata', err.message); }

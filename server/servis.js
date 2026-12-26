@@ -9,6 +9,7 @@ import { vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { csv } from './csv.js';
 import { topluIslemler } from './toplu.js';
 import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
+import { csvDenetle } from './csv-denetim.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -232,11 +233,16 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
 
   return {
     ...toplu,
-    /** Kayıt listesi CSV'si: /v1/arizalar ile aynı süzgeç (en çok 100.000 kayıt), kişi sütunları aynı yetkiyle. */
-    disaArizalar(q = {}, { kisiler = kisiAcik } = {}) {
+    /**
+     * Kayıt listesi CSV'si: /v1/arizalar ile aynı süzgeç, kişi sütunları aynı yetkiyle. ÜST SINIR YOK (K2): eskiden
+     * 100.000 satırda sessizce kesiliyor, en yeni kayıtlar dosyada olmuyordu. Süzgeç burada (ilk parçadan önce) denetlenir;
+     * dönen üreteç dosyayı 5.000 kayıtlık parçalarla, eskiden yeniye verir (app.js akışla yazar). Görünürlük anı (simdi)
+     * baştan sabittir: aktarma sürerken eklenen kayıt dosyayı kaydırmaz.
+     */
+    disaArizalar(q = {}, { kisiler = kisiAcik, parca } = {}) {
       parametreler(q, 'gun', 'bas', 'bit', 'ekipman', 'tur', 'kaynak');
       const f = this.arizaSuzgeci(q, 1100);
-      return toplu.kayitCsv(store.kayitlar({ ...f, yeniEnUstte: false }), { kisiler });
+      return toplu.kayitCsvParcalari((sonra, limit) => store.kayitlar({ ...f, yeniEnUstte: false, limit, sonra }), { kisiler, parca });
     },
     durum(q = {}) {
       parametreler(q);
@@ -352,6 +358,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         ozet: ozetHesapla(k, n).find((x) => x.kod === kod),
         pareto: pareto(k, donemi(n)),
         sonKayitlar: k.slice(0, 20).map((x) => kisiGizle(kayitDis(x), kisiler)),
+        kayitSayisi: k.length, // sonKayitlar en yeni 20 kayıttır; toplam burada (K2: kesilen liste toplamını söyler)
       };
     },
 
@@ -438,7 +445,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         kayitSayisi: donemKayitlari.length,
         sonKayit: !donemKayitlari.length && sonKayit ? kisiGizle(kayitGorunumu(sonKayit), kimGorur) : null,
         ekipmanlar: g.ozetler,
-        pareto: pareto(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }).slice(0, 15),
+        ...(() => { const p = pareto(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }); return { pareto: p.slice(0, 15), paretoSayisi: p.length }; })(), // ilk 15 tür; toplam tür sayısı yanında (K2)
         kayiplar: kayipDagilimi(g.kayitlar, { bas: sec.bas, simdi: sec.simdi }),
         // Kişi bazlı onarım payı (kişiyi değerlendirir): demoda açık; kurumda pano yalnız kipini söyler, veri anahtarla /v1/cozenler'den
         kimCozuyor: kimCozuyor,
@@ -709,6 +716,9 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         throw err;
       }
       if (t.eksik.includes('kod') || t.eksik.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      // Bozuk dosya sessizce okunmaz (K4): geçmiş ve üretim dosyalarıyla aynı denetim (server/csv-denetim.js)
+      const denetim = csvDenetle(metin, t, KuralHatasi);
+      if (t.satirlar.length !== denetim.dosyaSatiri) throw new KuralHatasi(__('Dosyada {0} veri satırı var ama {1} satır okunabildi; dosyayı denetle.', [denetim.dosyaSatiri, t.satirlar.length]), { kod: 'satir-sayisi' });
       if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
       const sade = baslikAnahtari;
       const kayitlar = t.satirlar.map(({ kayit }) => {

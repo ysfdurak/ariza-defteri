@@ -159,13 +159,24 @@ export function openStore(dosya) {
 
     /**
      * Görünür kayıtlar. Filtreler isteğe bağlı. simdi: görünürlük sınırı (varsayılan şimdi).
-     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, bitisSonra?: number, limit?: number, simdi?: number, yeniEnUstte?: boolean }} f
+     * limit verilmezse ÜST SINIR YOKTUR (K2, 27 Aralık 2026): özet, Pareto, kayıp dağılımı, pano ve /v1/uretim duruşu bu
+     * listeden hesaplanır; eskiden burada sessiz bir 100.000 sınırı vardı ve dönemde daha çok kayıt olunca hepsi yalnız
+     * en yeni 100.000 kaydı sayıyordu. Sınırlı liste isteyen (ekrandaki kayıt listesi) limit verir ve toplamı
+     * kayitSayisi ile söyler. sonra: { baslangic, id } eskiden yeniye okurken (yeniEnUstte: false) kalınan yer; dışa
+     * aktarma bütün kayıtları parça parça bununla okur.
+     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, bitisSonra?: number, limit?: number, simdi?: number, yeniEnUstte?: boolean, sonra?: { baslangic: number, id: string } | null }} f
      */
     kayitlar(f = {}) {
       const { simdi, kosul, deger } = suzgec(f);
       const sira = f.yeniEnUstte === false ? 'ASC' : 'DESC';
-      const limit = Math.min(Math.max(1, f.limit ?? 100_000), 100_000);
-      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosul} ORDER BY baslangic ${sira}, id ${sira} LIMIT ${limit}`)
+      const kosullar = [kosul];
+      if (f.sonra) {
+        if (sira !== 'ASC') throw new Error('sonra yalnız yeniEnUstte: false ile kullanılır');
+        kosullar.push('(baslangic > ? OR (baslangic = ? AND id > ?))');
+        deger.push(f.sonra.baslangic, f.sonra.baslangic, f.sonra.id);
+      }
+      const limit = f.limit == null ? '' : ` LIMIT ${Math.max(1, Math.trunc(Number(f.limit)) || 1)}`;
+      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosullar.join(' AND ')} ORDER BY baslangic ${sira}, id ${sira}${limit}`)
         .all(...deger).map((s) => gorunur(s, simdi));
     },
 

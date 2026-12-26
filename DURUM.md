@@ -10,7 +10,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | **Test** | `npm test` (API, depolama, idempotency anahtarı yeniden oynatma) |
 | **Demo** | https://ariza.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil). Birleşen ve testleri yeşil değişikliği sunucudaki `ysf-guncelle` 5 dakika içinde kendiliğinden kurar; kap sağlıksızsa eski imaja döner (21 Aralık 2026). Yalnız ilk kurulum elledir |
-| **Bilinen sınır** | Gerçek bir depoda pilot yok; Nabız ile entegrasyon örnek veriyle denendi. |
+| **Bilinen sınır** | Gerçek bir depoda pilot yok; Nabız ile entegrasyon örnek veriyle denendi. Özet, Pareto, kayıp dağılımı, pano ve `arizalar.csv` bütün kayıttan hesaplanır, üst sınırı yoktur (eskiden sessizce 100.000); süre kayıt sayısıyla doğru orantılı büyür (ölçüm: sıradaki sürümün PR'ı). Bilinçli sınırlar, hepsi yanıtta ya da ekranda söylenir: `/v1/arizalar` listesi en çok 2.000 kayıt (`toplam`, `devamiVar`), panodaki kayıt listesi en yeni 50 (`kayitSayisi`), panodaki Pareto ilk 15 tür (`paretoSayisi`; tamamı `/v1/ozet`), ekipman kartında son 20 kayıt (`kayitSayisi`), MCP listeleri 200 (`toplam`, `kesildi`), pano dönemi 365 gün, API dönemi 1.100 gün, içe aktarma 20.000 satır ve hücre başına 32.767 karakter (aşılırsa hata). Geçmiş, üretim ve tanım dosyalarında birden çok satıra yayılan tırnaklı hücre reddedilir (kapanmayan tırnaktan ayırt edilemez). |
 | **Sonraki adım** | Gerçek bir depoda pilot. Arıza kodlarına kök neden (ISO 14224). |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.

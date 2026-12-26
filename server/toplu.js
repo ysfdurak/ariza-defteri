@@ -1,12 +1,13 @@
 // Toplu giriş (24 Aralık 2026): geçmiş arıza kayıtları (AD-05) ve vardiya üretimi (NB-05). İkisi de Excel'in CSV'sinden
 // gelir, önce denetlenir (dene), bir satır hatalıysa hiçbiri yazılmaz. Kapı yetkiyi denetler (app.js).
 import { EKIPMANLAR, ARIZA_TURLERI, DURUS_KAYIPLARI, KISILER, TIPLER, planliKod, turBul } from '../src/cekirdek/katalog.js';
-import { kayipDakikalari } from '../src/cekirdek/analiz.js';
+import { bakimDakikasi, kayipDakikalari } from '../src/cekirdek/analiz.js';
 import { tamVardiyaDk } from '../src/cekirdek/uretici.js';
 import { VARDIYALAR, vardiyaBasi, vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
-import { csv } from './csv.js';
+import { csv, hucre } from './csv.js';
+import { csvDenetle } from './csv-denetim.js';
 
 /** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (Türkiye saati); olmazsa null. */
 export function zamanMetni(m) {
@@ -38,8 +39,11 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
     try { t = tabloOku(metin, { ornekDenetimi: false, alanlar }); } catch (err) { if (err instanceof IceAktarmaHatasi) throw new Hata(err.message); throw err; }
     const eksik = zorunlu.filter(([a]) => t.eksik.includes(a)).map(([, ad]) => ad);
     if (eksik.length) throw new Hata(__('Başlıkta şu sütunlar eksik: {0}.', [eksik.join(', ')]));
+    // Bozuk dosya sessizce okunmaz (K4): kapanmayan tırnak, kayan sütun ve atlanan satır yazmadan önce söylenir
+    const denetim = csvDenetle(metin, t, Hata);
     if (!t.satirlar.length) throw new Hata(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
-    return t.satirlar;
+    if (t.satirlar.length !== denetim.dosyaSatiri) throw new Hata(__('Dosyada {0} veri satırı var ama {1} satır okunabildi; dosyayı denetle.', [denetim.dosyaSatiri, t.satirlar.length]), { kod: 'satir-sayisi' });
+    return Object.assign(t.satirlar, { denetim });
   };
   /** Satırları tek tek çözer; hatalılar satır numarasıyla toplanır, varsa hiçbir şey yazılmaz. */
   const coz = (satirlar, fn) => {
@@ -117,7 +121,8 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       });
       const var1 = store.gercekAnahtarlari();
       const yeni = kayitlar.filter((k) => { const a = `${k.ekipman}|${k.tur}|${k.baslangic}`; if (var1.has(a)) return false; var1.add(a); return true; });
-      const ozet = { okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
+      // okunan = dosyadaki veri satırı (dosyaSatiri); atlanan: daha önce alınmış (aynı ekipman, tür, başlangıç) kayıtlar
+      const ozet = { dosyaSatiri: satirlar.denetim.dosyaSatiri, uyarilar: satirlar.denetim.uyarilar, okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
         ilkGun: yeni.reduce((m, k) => (!m || k.gun < m ? k.gun : m), null), sonGun: yeni.reduce((m, k) => (!m || k.gun > m ? k.gun : m), null) };
       if (dene) return { dene: true, ...ozet };
       if (yeni.length) store.gecmisEkle(yeni, an);
@@ -127,15 +132,34 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
 
     /** Kayıt listesi CSV'si (geçmiş dosyasının şablonu da budur). kisiler: kişi sütunları doldurulsun mu. */
     kayitCsv(kayitlar, { kisiler }) {
+      return csv(this.kayitCsvBasliklari(), kayitlar.map((k) => this.kayitCsvSatiri(k, { kisiler })));
+    },
+    kayitCsvBasliklari: () => [__('Ekipman'), __('Arıza türü'), __('Başlangıç'), __('Bitiş'), __('Bildiren'), __('Çözen'), __('Yapılan işlem'), __('Açıklama'), __('Süre (dk)'), __('Vardiya'), __('Kaynak'), __('Kayıt no'), __('Arıza türü adı'), __('Çözen adı')],
+    kayitCsvSatiri(k, { kisiler }) {
       const s = (ms) => (ms == null ? '' : isoTr(ms).slice(0, 16).replace('T', ' '));
-      return csv([__('Ekipman'), __('Arıza türü'), __('Başlangıç'), __('Bitiş'), __('Bildiren'), __('Çözen'), __('Yapılan işlem'), __('Açıklama'), __('Süre (dk)'), __('Vardiya'), __('Kaynak'), __('Kayıt no'), __('Arıza türü adı'), __('Çözen adı')],
-        kayitlar.map((k) => [k.ekipman, k.tur, s(k.baslangic), s(k.bitis), kisiler ? k.bildiren : '', kisiler ? k.cozen : '', k.islem && __d(k.islem), k.aciklama && __d(k.aciklama), k.sure_dk, k.vardiya, k.kaynak === 'gercek' ? __('gerçek') : __('örnek'), k.id, __d(turBul(k.tur)?.ad ?? ''), kisiler && k.cozen ? KISILER.find((x) => x.kod === k.cozen)?.ad ?? '' : '']));
+      return [k.ekipman, k.tur, s(k.baslangic), s(k.bitis), kisiler ? k.bildiren : '', kisiler ? k.cozen : '', k.islem && __d(k.islem), k.aciklama && __d(k.aciklama), k.sure_dk, k.vardiya, k.kaynak === 'gercek' ? __('gerçek') : __('örnek'), k.id, __d(turBul(k.tur)?.ad ?? ''), kisiler && k.cozen ? KISILER.find((x) => x.kod === k.cozen)?.ad ?? '' : ''];
+    },
+    /**
+     * Kayıt listesi CSV'si parça parça (K2, 27 Aralık 2026): üst sınır yok, dosya bellekte bütün olarak kurulmaz.
+     * parcaOku(sonra) eskiden yeniye bir sonraki parçayı verir. İlk parça BOM ve başlıkla başlar; biçim csv() ile aynıdır.
+     */
+    *kayitCsvParcalari(parcaOku, { kisiler, parca = 5000 }) {
+      const en = globalThis.I18N_DIL?.() === 'en', ayrac = en ? ',' : ';';
+      const yaz = (satirlar) => satirlar.map((r) => r.map((v) => hucre(v, en)).join(ayrac) + '\r\n').join('');
+      yield '\uFEFF' + yaz([this.kayitCsvBasliklari()]);
+      let sonra = null;
+      for (;;) {
+        const l = parcaOku(sonra, parca);
+        if (l.length) yield yaz(l.map((k) => this.kayitCsvSatiri(k, { kisiler })));
+        if (l.length < parca) return;
+        sonra = { baslangic: l[l.length - 1].baslangic, id: l[l.length - 1].id };
+      }
     },
 
     // --- Vardiya üretimi (NB-05): OEE'nin iş adedi. Kurumda üretici kapalıdır; sayı WMS'ten CSV ya da API ile gelir. ---
     uretimCsvIce(metin, { dene = false } = {}) {
       const satirlar = oku(metin, URETIM, [['gun', __('Gün')], ['vardiya', __('Vardiya')], ['ekipman', __('Ekipman')], ['uretilen', __('İş adedi')]]);
-      return this.uretimYaz(satirlar, { dene });
+      return { ...this.uretimYaz(satirlar, { dene }), dosyaSatiri: satirlar.denetim.dosyaSatiri, uyarilar: satirlar.denetim.uyarilar };
     },
     /** satirlar: [{ satir, kayit }] (CSV) ya da düz nesneler (API). */
     uretimYaz(satirlar, { dene = false } = {}) {
@@ -166,12 +190,14 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       const liste = ekipmanlar(), parca = new Map();
       const ekle = (kod, b, s, alan) => { if (s > b) { if (!parca.has(kod)) parca.set(kod, []); parca.get(kod).push({ b, s, alan }); } };
       for (const [k, d] of kayipDakikalari(kayit, { bas, simdi: an })) if (DURUS_KAYIPLARI.has(k.kayip)) ekle(k.ekipman, d.bas, d.bit, 'durus');
-      for (const k of kayit) if (k.kayip === 'planli') ekle(k.ekipman, k.baslangic, k.bitis ?? an, 'bakim');
+      // Planlı bakım: özetle aynı işlev (analiz.js bakimDakikasi); iki ayrı hesap birbirinden ayrılmıştı
+      const bakimlar = new Map();
+      for (const k of kayit) if (k.kayip === 'planli') { if (!bakimlar.has(k.ekipman)) bakimlar.set(k.ekipman, []); bakimlar.get(k.ekipman).push(k); }
       return satirlar.map((s) => {
         if (s.kaynak !== 'gercek') return s;
         const vb = vardiyaBasi(s.gun, s.vardiya), vs = vardiyaSonu(s.gun, s.vardiya), e = liste.get(s.ekipman);
         if (!e || !TIPLER[e.tip] || !Number.isFinite(vb)) return null;
-        const top = { durus: 0, bakim: 0 };
+        const top = { durus: 0, bakim: bakimDakikasi(bakimlar.get(s.ekipman) ?? [], vb, vs, an) };
         for (const p of parca.get(s.ekipman) ?? []) { const o = Math.min(vs, p.s) - Math.max(vb, p.b); if (o > 0) top[p.alan] += o / 60_000; }
         const planli = s.planli_dk >= 0 ? s.planli_dk : Math.max(0, Math.round((tamVardiyaDk(e, s.gun, s.vardiya) || Math.round((vs - vb) / 60_000)) - top.bakim));
         return { ...s, planli_dk: planli, durus_dk: Math.min(planli, Math.round(top.durus)) };

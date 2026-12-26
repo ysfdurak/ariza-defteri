@@ -92,6 +92,22 @@ export function kayipDakikalari(kayitlar, { bas = -Infinity, simdi }) {
 }
 
 /**
+ * Planlı bakımların [vb, vs) vardiyasına düşen dakikası. Bakım, başladığı vardiyaya bütün süresiyle yazılmaz: her
+ * vardiyadan o vardiyayla kesişen kısmı düşülür (12:00-22:00 bakım 08-16 vardiyasından 240, 16-24 vardiyasından 360 dk).
+ * Süren bakım simdi'ye kadar sayılır. Özet (planliSure) ve /v1/uretim (toplu.js gercekUretimTamamla) AYNI işlevi
+ * kullanır: eskiden özet bakımı başladığı vardiyaya yazıp sıfırda kesiyor, taşan kısım kayboluyordu (27 Aralık 2026).
+ * @param {{ baslangic: number, bitis: number | null }[]} bakimlar tek ekipmanın planlı bakım kayıtları
+ */
+export function bakimDakikasi(bakimlar, vb, vs, simdi) {
+  let ms = 0;
+  for (const k of bakimlar) {
+    const ortak = Math.min(vs, k.bitis ?? simdi, simdi) - Math.max(vb, k.baslangic);
+    if (ortak > 0) ms += ortak;
+  }
+  return ms / 60_000;
+}
+
+/**
  * Ekipmanın dönemdeki planlı süresi ve bu sürenin duruşta geçen kısmı (dk). Planlı süre /v1/uretim'deki planli_dk ile
  * aynıdır: ekipmanın vardiyada kullanıldığı süre, planlı bakım düşülmüş. Süren vardiya yalnız geçen kısmı kadar sayılır.
  * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
@@ -101,11 +117,6 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
   // basMs: gün başı olmayan dönem (son 24 saat); vardiya: yalnız o vardiya (pano süzgeci)
   const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
   const sinir = (i, v) => [ilk + i * GUN_MS + Math.round(v.basSaat * 3600e3), ilk + i * GUN_MS + Math.round(v.bitSaat * 3600e3)];
-  const bakimDk = new Map();
-  for (const k of bakimlar) {
-    const kv = vardiyaBul(k.baslangic), a = `${kv.gun}|${kv.no}`;
-    bakimDk.set(a, (bakimDk.get(a) || 0) + (kapali(k) ? k.sure_dk : (simdi - k.baslangic) / 60_000));
-  }
   const durusDk = new Map();
   for (const d of duruslar) {
     for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < d.bit; i++) {
@@ -125,9 +136,10 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
       if (vb >= simdi || (basMs != null && vs <= basMs)) continue;
       // Dönem vardiyanın ortasında başlıyorsa (son 24 saat) planlı süre ve bakım, vardiyanın döneme düşen payı kadar sayılır
       const kesik = basMs != null && vb < basMs;
+      const bakim = bakimDakikasi(bakimlar, vb, vs, simdi);
       const net = kesik
-        ? Math.max(0, (planli(ekipman, gun, v.no) - (bakimDk.get(`${gun}|${v.no}`) || 0)) * Math.max(0, Math.min(simdi, vs) - basMs) / (vs - vb))
-        : Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - (bakimDk.get(`${gun}|${v.no}`) || 0));
+        ? Math.max(0, (planli(ekipman, gun, v.no) - bakim) * Math.max(0, Math.min(simdi, vs) - basMs) / (vs - vb))
+        : Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - bakim);
       planliDk += net;
       durus += Math.min(net, durusDk.get(`${i}|${v.no}`) || 0);
     }

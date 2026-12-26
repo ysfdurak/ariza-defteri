@@ -128,6 +128,29 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     });
   }
 
+  /**
+   * CSV'yi parça parça yazar (K2, 27 Aralık 2026): kayıt dışa aktarmasında üst sınır yok, dosya bellekte bütün kurulmaz.
+   * İstemci yavaşsa beklenir (drain); istemci koparsa okuma durur. Yazarken hata olursa bağlantı KOPARILIR: yanıt düzgün
+   * bitirilseydi yarım dosya tam sanılırdı. Süzgeç hataları üreteç dönmeden önce fırlar (400 olarak gider).
+   */
+  async function csvAkisi(req, res, dosyaAdi, parcalar) {
+    const ad = String(dosyaAdi).replace(/[^A-Za-z0-9._-]/g, '-');
+    // İngilizce demoda adlar çevrilir (adlar-en.mjs res.end'i sarar; akışta parça parça burada). Parçalar satır sonunda biter.
+    const cevir = req.adlarTr && adlar ? adlar.en : (x) => x;
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${ad}"`, 'cache-control': 'no-store' });
+    if (req.method === 'HEAD') return void res.end();
+    try {
+      for (const parca of parcalar) {
+        if (res.destroyed) return;
+        if (!res.write(cevir(parca))) await new Promise((coz) => { res.once('drain', coz); res.once('close', coz); });
+      }
+      res.end('');
+    } catch (err) {
+      log(__('Beklenmeyen hata: {0}', [err?.stack || err]));
+      res.destroy(err);
+    }
+  }
+
   async function v1(req, res, path, sorgu) {
     const q = Object.fromEntries(sorgu);
     if (req.method === 'GET' || req.method === 'HEAD') {
@@ -156,7 +179,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       if (path === '/v1/pano') return json(res, 200, servis.pano(q, { kimCozuyor: config.kimCozuyor === 'acik' }));
       if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
       const en = globalThis.I18N_DIL?.() === 'en';
-      if (path === '/v1/disa/arizalar.csv') return csvGonder(res, `${en ? 'failure-log-records' : 'ariza-defteri-kayitlar'}-${istanbulGunu()}.csv`, servis.disaArizalar(q, { kisiler }));
+      if (path === '/v1/disa/arizalar.csv') return csvAkisi(req, res, `${en ? 'failure-log-records' : 'ariza-defteri-kayitlar'}-${istanbulGunu()}.csv`, servis.disaArizalar(q, { kisiler }));
       if (path === '/v1/disa/uretim-sablonu.csv') return csvGonder(res, en ? 'failure-log-output-template.csv' : 'ariza-defteri-uretim-sablonu.csv', servis.uretimSablonu());
       if (path === '/v1/tanimlar') return json(res, 200, servis.tanimlar(q));
       const t = /^\/v1\/disa\/tanimlar-(tip|ekipman|tur|kisi)\.csv$/.exec(path);
