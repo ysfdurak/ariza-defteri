@@ -475,7 +475,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
-| 2026-12-26 | Kip açıkça yazılır: `SENTETIK` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 8i). |
+| 2026-12-26 | 0.8.1: kip açıkça yazılır: `SENTETIK` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 8i). |
 | 2026-12-24 | 0.8.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (95 → 31 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.8.0: kayıt CSV'sinde arıza türü ve çözen adı da var; Emanet dosyayı olduğu gibi okur. |
