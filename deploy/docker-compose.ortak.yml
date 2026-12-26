@@ -23,6 +23,9 @@ services:
     cap_drop:
       - ALL
     environment:
+      # Bu dosya yalnız portföy demosunun sunucusu içindir: kip burada açıkça yazılır, .env'deki değerin üstüne geçer.
+      # Uygulama SENTETIK yazılmadan başlamaz (26 Aralık 2026). Kurum kiti bu satırı almaz, kendi .env'i false yazar.
+      SENTETIK: "true"
       # Node yığın tavanı kap sınırının ~%65'i: geri kalanı SQLite, tamponlar ve kodun kendisi kullanır.
       # Tavan yazılmazsa Node sınırı sunucu belleğine göre seçer, belleği geç toplar ve kap sınıra vurur (10 Aralık 2026).
       NODE_OPTIONS: --max-old-space-size=166

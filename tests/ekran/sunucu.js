@@ -16,7 +16,7 @@ let SIMDI = Date.parse(process.env.SAAT || '2026-12-12T00:30:00+03:00');
 const port = Number(process.env.PORT || 8080);
 // Her an temiz veriyle: o anda üretilmiş 200 günlük geçmiş (gece yarısı, ay sonu ve kayıpsız gün gerçek saatteki gibi)
 function kur(an) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-ekran-')), APP_URL: `http://localhost:${port}/`, DAKIKALIK_ISTEK: '1000' });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-ekran-')), APP_URL: `http://localhost:${port}/`, DAKIKALIK_ISTEK: '1000' });
   const store = openStore(config.dbFile);
   uretimiTamamla({ store, simdi: an, gecmisGun: 200 });
   return createApp({ config, store, simdi: () => SIMDI });

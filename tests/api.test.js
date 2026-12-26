@@ -18,7 +18,7 @@ const SIMDI = anMs('2026-11-24', 14, 30);
 async function kur(ek = {}) {
   const dizin = mkdtempSync(join(tmpdir(), 'ariza-api-'));
   mkdirSync(dizin, { recursive: true });
-  const config = loadConfig({ DATA_DIR: dizin, APP_URL: 'https://ariza.ornek.test/', YAZMA_ANAHTARLARI: YAZMA, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: dizin, APP_URL: 'https://ariza.ornek.test/', YAZMA_ANAHTARLARI: YAZMA, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   uretimiTamamla({ store, simdi: SIMDI, gecmisGun: 185 }) // bulgular 180 günle çalışır;
@@ -188,8 +188,8 @@ test('MCP: anahtarsız 401, araç listesi ve salt okuma çağrısı', async () =
 });
 
 test('MCP kapalıyken 404; zayıf anahtar ayarı reddedilir', async () => {
-  assert.ok(loadConfig({ YAZMA_ANAHTARLARI: 'kisa' }).errors.length);
-  assert.ok(loadConfig({ MCP_ENABLED: 'true' }).errors.length);
+  assert.ok(loadConfig({ SENTETIK: 'true', YAZMA_ANAHTARLARI: 'kisa' }).errors.length);
+  assert.ok(loadConfig({ SENTETIK: 'true', MCP_ENABLED: 'true' }).errors.length);
   const { iste, kapat } = await kur({ MCP_ENABLED: 'false', MCP_ANAHTARLARI: '' });
   try {
     assert.equal((await iste('/mcp', { method: 'POST', body: '{}' })).durum, 404);

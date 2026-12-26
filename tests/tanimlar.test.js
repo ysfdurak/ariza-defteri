@@ -20,7 +20,7 @@ const SIMDI = anMs('2026-12-17', 14, 30);
 const KAYNAK = 'https://ariza.ornek.test';
 
 async function kur(ek = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-tanim-')), APP_URL: `${KAYNAK}/`, YAZMA_ANAHTARLARI: YAZMA, ...ek });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-tanim-')), APP_URL: `${KAYNAK}/`, YAZMA_ANAHTARLARI: YAZMA, ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   if (config.sentetik) uretimiTamamla({ store, simdi: SIMDI, gecmisGun: 40 });

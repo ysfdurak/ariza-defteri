@@ -36,7 +36,7 @@ test('AD-07: pasife alınan (hurda) ekipman için "bakım gecikti" uyarısı kal
 });
 
 async function anaSayfa(env) {
-  const config = loadConfig({ DATA_DIR: dizin(), APP_URL: 'http://127.0.0.1/', ...env });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: dizin(), APP_URL: 'http://127.0.0.1/', ...env });
   assert.deepEqual(config.errors, []);
   const app = createApp({ config, store: openStore(config.dbFile) });
   const srv = createServer(app.handle);
@@ -63,7 +63,7 @@ test('AD-09: kurum panosunda kurgusal şirketin adı ve "veri sentetiktir" yazma
 
 test('AD-10: kılavuzdaki veritabanı adı gerçek dosyanın adıdır; olmayan bağlantı "okur" diye yazmaz', () => {
   const oku = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  const gercek = basename(loadConfig({ DATA_DIR: '/data' }).dbFile);
+  const gercek = basename(loadConfig({ SENTETIK: 'true', DATA_DIR: '/data' }).dbFile);
   for (const f of ['kurulum/KURULUM.md', 'docs/SUNUCU_KURULUMU.md', 'README.md']) {
     for (const [ad] of oku(f).matchAll(/(?<![\w.-])[a-z][\w-]*\.db\b/g)) assert.equal(ad, gercek, `${f}: ${ad}`);
   }

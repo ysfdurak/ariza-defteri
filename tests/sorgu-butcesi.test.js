@@ -24,7 +24,7 @@ const SIMDI = anMs('2026-11-24', 14, 30);
 const KAT = 4; // her arıza kaydına 4 kopya
 
 async function kur(buyuk, acik) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-sorgu-')), APP_URL: 'https://ariza.ornek.test/', YAZMA_ANAHTARLARI: YAZMA, DAKIKALIK_ISTEK: '1000' });
+  const config = loadConfig({ SENTETIK: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-sorgu-')), APP_URL: 'https://ariza.ornek.test/', YAZMA_ANAHTARLARI: YAZMA, DAKIKALIK_ISTEK: '1000' });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
   uretimiTamamla({ store, simdi: SIMDI, gecmisGun: 185 });

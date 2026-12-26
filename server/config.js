@@ -47,6 +47,12 @@ export function loadConfig(env = process.env) {
   const mcpAnahtarlari = anahtarlar(env.MCP_ANAHTARLARI, 'MCP_ANAHTARLARI', errors);
   if (mcpEnabled && !mcpAnahtarlari.length) errors.push('MCP_ENABLED=true için MCP_ANAHTARLARI gerekli (anahtarsız MCP kapısı açılmaz).');
 
+  // Kip açıkça yazılır (26 Aralık 2026): eskiden SENTETIK yoksa demo açılırdı; elle kurulumda unutulan ayar kurumun gerçek
+  // kayıtlarının arasına örnek veri üretir, Tanımlar ekranını ve kişi bazlı onarım payını herkese açardı. Artık ayarsız
+  // başlamaz; öteki denetimler eskisi gibi hesaplanır ki tek hata yerine hepsi birden görünsün.
+  if (env.SENTETIK !== 'true' && env.SENTETIK !== 'false') {
+    errors.push('SENTETIK yazılmamış. Örnek veriyle denemek için: npm run demo (ya da SENTETIK=true). Kurum kurulumu için: SENTETIK=false. Ayar unutulunca gerçek kayıtlara örnek veri karışmasın ve ekranlar herkese açılmasın diye varsayılan yok.');
+  }
   const sentetik = env.SENTETIK !== 'false';
   // Tanımlar ekranı (17 Aralık 2026): demoda herkese açık ve her gece sıfırlanır; kurumda yönetici anahtarıyla.
   // Kurumda anahtar tanımlanmamışsa ekran salt okunur açılır (eski kurulumlar ayarsız başlamaya devam eder).

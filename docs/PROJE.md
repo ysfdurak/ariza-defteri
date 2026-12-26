@@ -403,6 +403,29 @@ adla karşılaştırılır.
 **Kendini sına:** Tatil günü açılan arıza göstergeye girer mi? (Kayıt durur ve arıza sayılır; ama o günün planlı süresi sıfır
 olduğu için duruş kullanılabilirliği düşürmez.)
 
+## 8i. Kip açıkça yazılır: varsayılan yok (26 Aralık 2026)
+
+**Sorun.** Arıza Defteri iki kipte çalışır: demo (örnek veri üretilir, okuma herkese açık, Tanımlar ekranı serbest) ve kurum (yalnız gerçek kayıt, yazma ve yönetim anahtarla). Hangisinde açılacağını `SENTETIK` söyler. Kod "`false` yazmıyorsa demo" diyordu. Kurum kiti `false` yazdığı için kitle kurulan yerde sorun yoktu; ama depoyu elle kuran biri ayarı unutursa uygulama kurumun **gerçek kayıtlarının arasına örnek arıza üretir**, Tanımlar ekranını ve kişi bazlı onarım payını herkese açardı. Hata vermediği için de fark edilmezdi.
+
+**Karar.** Varsayılan kaldırıldı. `SENTETIK` `true` ya da `false` değilse sunucu başlamaz ve ne yazılacağını söyler.
+
+| Seçenek | Ayar unutulursa | Neden seçilmedi / seçildi |
+| --- | --- | --- |
+| Varsayılan demo (eski) | Gerçek kayıtlara örnek veri karışır, ekranlar herkese açılır | Sessiz ve güvensiz |
+| Varsayılan kurum | Kurum kipinde açılmaya çalışır; anahtarlar yoksa ekranlar kapalı ya da salt okunur kalır | Depoyu deneyen meraklı da "kurum" hatası görür, nedenini anlamaz |
+| **Varsayılan yok (seçilen)** | Başlamaz, iki seçeneği de söyler | Hata o gün düzeltilir; hangi kipin istendiği hiç tahmin edilmez |
+
+**Bedeli ve karşılığı.** `npm start` artık tek başına açılmaz. Depoyu indirip deneyen kişi için `npm run demo` eklendi (`node server/index.js --demo`). Bayrak yalnız `SENTETIK` hiç yazılmamışsa `true` sayar; yazılı bir değeri ezmez. Ortam değişkeni yerine bayrak seçildi çünkü `SENTETIK=true npm start` yazımı Windows komut satırında çalışmaz.
+
+**Portföy sunucusu nasıl etkilenmedi.** Sunucudaki ayar dosyası (`.env`) elle tutulur ve güncelleme onu değiştirmez. Kip bu yüzden `deploy/docker-compose.ortak.yml` içine yazıldı. Docker Compose'ta `environment:` altındaki değer `env_file:` ile gelen değerin **üstüne geçer**; yani `.env` ne derse desin portföy sunucusu demo açılır ve bu satır kodla aynı commit'te gelir. Kurum kiti bu dosyadaki ortam ayarlarını almaz, kendi `.env`'i `SENTETIK=false` yazar.
+
+**Nerede.** `server/config.js` (denetim), `server/index.js` (`--demo`), `deploy/docker-compose.ortak.yml`, `package.json` (`demo`, `start:dev`). Nabız’ın iş akışları da Arıza Defteri’ni `SENTETIK=true` ile başlatır.
+
+**Test.** `tests/kip.test.js`: kip yokken ve tanınmayan değerlerde hata; sunucu gerçekten çıkış kodu 1 ile duruyor; dağıtım dosyası, demo komutu ve iş akışları kipi yazıyor. Denetim silinince test kırmızı oluyor (denendi).
+
+- 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec ariza-defteri printenv SENTETIK` → `true`. `.env`'de satır hiç olmasa da böyle çıkmalı.
+- 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Nabız ve Nabız Analiz aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -415,6 +438,8 @@ olduğu için duruş kullanılabilirliği düşürmez.)
 8. **Gerçek veriyle kullanılabilir mi?** `SENTETIK=false` ile üretici kapanır. Nabız gerçek kayıt yazar. Analiz kodu iki kaynakta aynıdır. Kurum ekipmanını, vardiya saatlerini ve Excel'deki eski arızalarını yükler. İş adedi WMS'ten girilmezse planlı süre varsayımdır (takvimdeki vardiya süresi) ve ekranda öyle yazar; bakım takvimi ilk gerçek bakım kaydından başlar.
 9. **Neden yapay zekâ yok?** Kurallar açıklanabilir ve maliyeti sıfır. MCP ile Claude'a soru sorulabiliyor, yani yapay zekâ dışarıdan, veriye erişerek kullanılıyor.
 10. **En zor kısım?** Bakım gecikmesini tarihten hesaplamak. Döngü planı, gecikme ve "bugün bakım günü mü" bilgisi bir önceki günün durumuna bakmadan bulunmalıydı.
+
+- **Bir ayarın varsayılanını neden kaldırdınız?** Kip ayarı (`SENTETIK`) unutulunca uygulama örnek veri üreterek ve ekranları herkese açarak açılıyordu ve hata vermiyordu. "Güvenli varsayılan" (kurum) da yanlış kipte açılmaya çalışıp anlaşılmaz bir hata verirdi. Varsayılanı kaldırınca unutulan ayar o gün, ne yazılacağını söyleyen bir iletiyle ortaya çıkıyor; ilk kez deneyen için de `npm run demo` var (8i).
 
 ## 10. Kendini test et
 
@@ -450,6 +475,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-26 | 0.8.1: kip açıkça yazılır: `SENTETIK` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 8i). |
 | 2026-12-24 | 0.8.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (95 → 31 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.8.0: kayıt CSV'sinde arıza türü ve çözen adı da var; Emanet dosyayı olduğu gibi okur. |
