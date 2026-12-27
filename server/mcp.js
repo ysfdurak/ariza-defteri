@@ -45,6 +45,9 @@ export const mcpTalimati = (sentetik = true, kimCozuyor = true) => {
  *   yazdığı ekipman/kişi adı MCP'ye gitmez (istem enjeksiyonu, 18 Aralık 2026)
  */
 export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimCozuyor = true, yerlesikTanimlar = false }) {
+  // Uzun hesap sıra vererek koşar. Demoda hazır tanımlar yalnız eşzamanlı çağrı boyunca yüklüdür (yerlesikIle): orada tek seferde
+  // koşar; araçlar hesabı ilk iş çağırır, await'ten sonra kataloğa bakmaz.
+  const hesap = (ad, ...a) => (yerlesikTanimlar ? servis[ad](...a) : servis.sirali(ad, ...a));
   const ARACLAR = [
     ['durum', 'Verinin durumu: son üretim, kayıt sayısı, bugünün tarihi.', {}, () => servis.durum()],
     ['ana_veriler', 'Ekipman, arıza türü, kişi ve kayıp sınıfı listeleri (kodlar ve adlar).', {}, () => servis.anaVeriler()],
@@ -56,23 +59,23 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
       limit: z.number().int().min(1).max(200).optional().describe('En fazla kaç kayıt. Varsayılan 50.'),
     }, (a) => servis.arizalar({ gun: a.gun, ekipman: a.ekipman, tur: a.tur, acik: a.acik, limit: a.limit ?? 50 }, { kisiler: kimCozuyor })],
     ['ekipman_ozeti', 'Her ekipman için arıza sayısı, toplam duruş, MTTR, MTBF, kullanılabilirlik, en sık arıza ve bakım durumu.', { gun: gun(30) },
-      (a) => { const o = servis.ozet({ gun: a.gun }); return { donemGun: o.donemGun, ekipmanlar: o.ekipmanlar }; }],
+      async (a) => { const o = await hesap('ozet', { gun: a.gun }); return { donemGun: o.donemGun, ekipmanlar: o.ekipmanlar }; }],
     ['ekipman_detayi', 'Tek ekipmanın özeti, arıza Pareto\'su ve son kayıtları.', {
       kod: z.string().max(10).describe('Ekipman kodu, ör. RT-03.'), gun: gun(30),
-    }, (a) => servis.ekipmanDetayi(a.kod, { gun: a.gun }, { kisiler: kimCozuyor })],
+    }, (a) => hesap('ekipmanDetayi', a.kod, { gun: a.gun }, { kisiler: kimCozuyor })],
     ['pareto', 'Arıza türleri kayıp süresine göre (büyükten küçüğe, kümülatif pay; durus=false satır ekipman duruşuna girmez) ve 6 büyük kayba göre dağılım.', {
       gun: gun(30),
       tip: z.string().regex(/^[a-z][a-z0-9_]{1,24}$/).max(25).optional().describe('Yalnız bu ekipman tipi.'),
       ekipman: z.string().max(10).optional().describe('Yalnız bu ekipman.'),
-    }, (a) => { const o = servis.ozet({ gun: a.gun, tip: a.tip, ekipman: a.ekipman }); return { donemGun: o.donemGun, pareto: o.pareto, kayiplar: o.kayiplar }; }],
+    }, async (a) => { const o = await hesap('ozet', { gun: a.gun, tip: a.tip, ekipman: a.ekipman }); return { donemGun: o.donemGun, pareto: o.pareto, kayiplar: o.kayiplar }; }],
     kimCozuyor && ['kim_cozuyor', 'Ekipman tipi başına arızaları hangi teknisyenin çözdüğü, payı ve ortalama süresi; tek kişiye bağımlılık riski.', { gun: gun(180) },
-      (a) => servis.cozenler({ gun: a.gun })],
+      (a) => hesap('cozenler', { gun: a.gun })],
     ['vardiya_uretimi', `Biten vardiyaların OEE girdisi (planlı süre, duruş, iş adedi, hatalı adet) ve tipin ideal hızı. ekipman verilmezse dönem toplamı ekipman başına döner (vardiyaSayisi ile); vardiya vardiya satırlar için ekipman ver (en yeni ${URETIM_SATIR} satır; kesildi=true ise gun'u kısalt).`, {
       gun: gun(7), ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. SR-01. Verilirse vardiya satırları döner.'),
-    }, (a) => {
+    }, async (a) => {
       // Satırların hepsi tek yanıtta bağlamı dolduruyordu (MCP turu 4c, 19 Aralık 2026): varsayılan çağrı 397 bin karakter
       // (açıklama 7 gün derken servis 30 gün alıyordu), gun=90 1,2 milyon. Ekipmansız çağrı özet, satırlar yalnız tek ekipmanda.
-      const r = servis.uretim({ gun: a.gun ?? 7, ekipman: a.ekipman });
+      const r = await hesap('uretim', { gun: a.gun ?? 7, ekipman: a.ekipman });
       if (a.ekipman) {
         const satirlar = r.satirlar.slice(-URETIM_SATIR);
         return { ...r, kesildi: r.satirlar.length > satirlar.length, satirlar };
@@ -86,7 +89,7 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
       return { donemGun: r.donemGun, tipler: r.tipler, ekipmanlar: [...toplam.values()] };
     }],
     ['bulgular', 'Veriden çıkan kural tabanlı bulgular: belli bir günde tekrarlayan arıza, tek kişiye bağımlılık, geciken bakım.', { gun: gun(180) },
-      (a) => servis.bulgular({ gun: a.gun }, { kimCozuyor })],
+      (a) => hesap('bulgular', { gun: a.gun }, { kimCozuyor })],
   ].filter(Boolean);
 
   /** Her istek için yeni sunucu (stateless): istekler arasında durum tutulmaz. */
@@ -95,7 +98,7 @@ export function createMcpHandler({ servis, log = () => {}, sentetik = true, kimC
     for (const [name, description, inputSchema, calistir] of ARACLAR) {
       server.registerTool(name, { description, inputSchema: kati(inputSchema), annotations: OKUMA }, async (args) => {
         try {
-          const sonuc = yerlesikTanimlar ? servis.yerlesikIle(() => calistir(args)) : calistir(args);
+          const sonuc = await (yerlesikTanimlar ? servis.yerlesikIle(() => calistir(args)) : calistir(args));
           return { content: [{ type: 'text', text: JSON.stringify(sonuc, null, 2) }] };
         } catch (err) {
           if (err instanceof KuralHatasi) return { isError: true, content: [{ type: 'text', text: err.message }] };

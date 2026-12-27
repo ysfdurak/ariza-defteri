@@ -8,6 +8,7 @@ import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/c
 import { baslikAnahtari } from '../web/ice-aktarma.js';
 import { csv, hucre } from './csv.js';
 import { dosyaOku } from './dosya-oku.js';
+import { ADIM } from './sira.js';
 
 /** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (Türkiye saati); olmazsa null. */
 export function zamanMetni(m) {
@@ -188,7 +189,7 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
      * Kurumun üretim satırlarına planlı süre ve duruşu ekler: planlı süre verilmediyse vardiya takviminden (planlı bakım
      * düşülür); duruş o vardiyaya düşen kayıtlardan her okumada yeniden hesaplanır (kayıt sonradan düzeltilebilir).
      */
-    gercekUretimTamamla(satirlar) {
+    *gercekUretimTamamla(satirlar) {
       const g = satirlar.filter((s) => s.kaynak === 'gercek');
       if (!g.length) return satirlar;
       const bas = Math.min(...g.map((s) => vardiyaBasi(s.gun, s.vardiya)).filter(Number.isFinite));
@@ -205,8 +206,9 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       }
       for (const l of pencereler.values()) l.sort((a, b) => a.vb - b.vb);
       const say = dakikaSayaci({ bas, simdi: an });
-      let ekipman = null, l = [], ilk = 0;
+      let ekipman = null, l = [], ilk = 0, okunan = 0;
       for (const k of store.kayitAkisi({ bas, simdi: an, ekipmanlar: [...pencereler.keys()] })) {
+        if (!(++okunan % ADIM)) yield;
         if (k.ekipman !== ekipman) { ekipman = k.ekipman; l = pencereler.get(ekipman) ?? []; ilk = 0; }
         if (k.kayip === 'planli') { if (!bakimlar.has(ekipman)) bakimlar.set(ekipman, []); bakimlar.get(ekipman).push(k); continue; }
         const d = say(k);
@@ -222,6 +224,7 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       const tamam = new Set();
       for (const [kod, l2] of pencereler) {
         const e = liste.get(kod), araliklar = bakimAraliklari(bakimlar.get(kod) ?? [], an);
+        yield;
         if (!e || !TIPLER[e.tip]) continue;
         for (const { s, vb, vs, ms } of l2) {
           if (!(s.planli_dk >= 0)) s.planli_dk = Math.max(0, Math.round((tamVardiyaDk(e, s.gun, s.vardiya) || Math.round((vs - vb) / 60_000)) - bakimDakikasi(araliklar, vb, vs)));

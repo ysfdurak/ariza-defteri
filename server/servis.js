@@ -7,6 +7,7 @@ import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/c
 import { AZAMI_EKLENEN, AZAMI_EKLENEN_KURUM, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, bul as tanimBul, dogrula, liste as tanimListesi, takvimDogrula, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
 import { vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { csv } from './csv.js';
+import { ADIM, bitir, sirali } from './sira.js';
 import { topluIslemler } from './toplu.js';
 import { baslikAnahtari } from '../web/ice-aktarma.js';
 import { dosyaOku } from './dosya-oku.js';
@@ -128,7 +129,12 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   const kisiAcik = kimCozuyor === 'acik';
   const bugun = () => istanbulGunu(simdi());
   /** Kayıtları tek tek okuyup toplayıcıya verir (bellekte kayıt listesi tutulmaz). f: store.kayitAkisi süzgeci. */
-  const topla = (toplayici, f) => { for (const k of store.kayitAkisi({ simdi: simdi(), ...f })) toplayici.ekle(k); return toplayici.sonuc(); };
+  function* topla(toplayici, f) {
+    let n = 0;
+    for (const k of store.kayitAkisi({ simdi: simdi(), ...f })) { toplayici.ekle(k); if (!(++n % ADIM)) yield; }
+    yield;
+    return toplayici.sonuc();
+  }
   /** Son n günün (bugün dahil) başlangıcı (ms). */
   const gunBasi = (n) => anMs(gunEkle(bugun(), -(n - 1)));
   /** Örnek veri üreticisi çalışıyor mu (bugünü yazmış mı)? Kurumda (SENTETIK=false) yazmaz: demonun kullanımı, bakım
@@ -162,7 +168,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     return (e) => bakimGorunumu(e, an, { bitis, gercekBitis: gercek.get(e.kod) ?? null, suruyor: bakimda.has(e.kod), ornekVeri: ornek && yerlesikMi('ekipman', e.kod) }, senaryo);
   };
   /** Son n günün göstergeleri (ekipman özetleri, Pareto, kayıp dağılımı). */
-  const gunGostergesi = (n) => gostergeToplayici({ ozet: { gunSayisi: n, bugun: bugun(), simdi: simdi(), bakim: bakimBul(), ...planliBul() } });
+  const gunGostergesi = (n, bakim = bakimBul()) => gostergeToplayici({ ozet: { gunSayisi: n, bugun: bugun(), simdi: simdi(), bakim, ...planliBul() } });
 
   /**
    * Pano süzgeci (17 Aralık 2026): dönem, ekipman tipi, ekipman, vardiya. Dönem: 24s (kayan son 24 saat), 7g/30g/90g
@@ -203,9 +209,9 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
    * kayıt akışı birden çok döneme birlikte verilir. Planlı bakım vardiya süzgecine takılmaz: 1. vardiyada başlayan bakım
    * 2. vardiyanın planlı süresinden de düşülür.
    */
-  function donemToplayici(sec) {
+  function donemToplayici(sec, bakim = bakimBul()) {
     const uyar = suzgecte(sec), ekipmani = ekipmaniUyar(sec);
-    const t = gostergeToplayici({ ozet: { gunSayisi: sec.gunSayisi, bugun: sec.bugun, simdi: sec.simdi, bakim: bakimBul(), ...planliBul(), basMs: sec.basMs ?? sec.bas, vardiya: sec.vardiya } });
+    const t = gostergeToplayici({ ozet: { gunSayisi: sec.gunSayisi, bugun: sec.bugun, simdi: sec.simdi, bakim, ...planliBul(), basMs: sec.basMs ?? sec.bas, vardiya: sec.vardiya } });
     return {
       ekle(k) { if (k.baslangic < sec.simdi && donemeDeger(k, sec.bas) && ekipmani(k)) t.ekle(k, uyar(k)); },
       sonuc() {
@@ -224,12 +230,36 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   // Pano, dakikada bir kez hesaplanır (aynı dakikadaki ziyaretçiler aynı sonucu alır). Dil anahtardadır: bulgu
   // cümleleri istek dilinde kurulur; tek anahtar varken İngilizce ziyaretçinin cümleleri Türkçe ekrana da gidiyordu.
   const panoOnbellek = new Map(); // dil → { dakika, veri }
-  const toplu = topluIslemler({ store, simdi, Hata: KuralHatasi, ornekVeri, degisti: () => panoOnbellek.clear() });
+  const suren = new Map(); // aynı anda süren aynı hesap paylaşılır (hesap | dil | sorgu → söz)
+  let veriSurumu = 0;
+  /** Kayıt ya da tanım değişti: önbellek ve süren hesap yeni isteğe verilmez. */
+  const degisti = () => { veriSurumu++; panoOnbellek.clear(); suren.clear(); };
+  const toplu = topluIslemler({ store, simdi, Hata: KuralHatasi, ornekVeri, degisti });
   /** Bir listeye en çok kaç kayıt eklenebilir: 60 herkese açık demo içindir, kurumda geçmez. */
   const azamiEklenen = tanimDuzenleme === 'acik' ? AZAMI_EKLENEN : AZAMI_EKLENEN_KURUM;
 
   return {
     ...toplu,
+    // Uzun hesaplar üreteçtir (…Uret). Eşzamanlı adları sonuna kadar koşar; HTTP isteği `sirali` ile koşar ve sıra verir.
+    ozet(...a) { return bitir(this.ozetUret(...a)); },
+    disaOzet(...a) { return bitir(this.disaOzetUret(...a)); },
+    ekipmanDetayi(...a) { return bitir(this.ekipmanDetayiUret(...a)); },
+    cozenler(...a) { return bitir(this.cozenlerUret(...a)); },
+    bulgular(...a) { return bitir(this.bulgularUret(...a)); },
+    uretim(...a) { return bitir(this.uretimUret(...a)); },
+    pano(...a) { return bitir(this.panoUret(...a)); },
+    /** ad: yukarıdaki hesaplardan biri. Sonuç aynıdır, ama hesap sürerken öteki istekler yanıt alır. */
+    async sirali(ad, ...a) {
+      const anahtar = `${ad}|${globalThis.I18N_DIL()}|${Math.floor(simdi() / 60_000)}|${JSON.stringify(a)}`;
+      let s = suren.get(anahtar);
+      if (!s) {
+        s = sirali(this[`${ad}Uret`](...a));
+        suren.set(anahtar, s);
+        const sil = () => { if (suren.get(anahtar) === s) suren.delete(anahtar); };
+        s.then(sil, sil);
+      }
+      return s;
+    },
     /**
      * Kayıt listesi CSV'si: /v1/arizalar ile aynı süzgeç, kişi sütunları aynı yetkiyle. ÜST SINIR YOK (K2): eskiden
      * 100.000 satırda sessizce kesiliyor, en yeni kayıtlar dosyada olmuyordu. Süzgeç burada (ilk parçadan önce) denetlenir;
@@ -313,27 +343,27 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       return kisiGizle(kayitDis(k), kisiler);
     },
 
-    ozet(q = {}) {
+    *ozetUret(q = {}) {
       parametreler(q, 'gun', 'tip', 'ekipman', 'donem', 'bas', 'bit', 'vardiya');
       // Pano süzgeciyle (donem, tarih aralığı, vardiya): Excel'e aktarma ekrandaki dönemi verir
       if (q.donem || q.bas || q.bit || q.vardiya) {
         if (q.gun) throw new KuralHatasi(__('gun ile donem birlikte kullanılmaz.'));
         const sec = secimCoz(q);
         const { vardiya: _, ...ekipmani } = suzgecSql(sec);
-        const g = topla(donemToplayici(sec), { bas: sec.bas, ...ekipmani });
+        const g = yield* topla(donemToplayici(sec), { bas: sec.bas, ...ekipmani });
         return { donemGun: sec.gunSayisi, donem: sec.donem, ekipmanlar: g.ozetler, pareto: g.pareto, kayiplar: g.kayiplar };
       }
       const n = donem(q.gun, 30);
       if (q.tip && !Object.hasOwn(TIPLER, q.tip)) throw new KuralHatasi(__('Ekipman tipi tanınmıyor. Geçerli olanlar: {0}.', [Object.keys(TIPLER).join(', ')]));
       if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
       const uyar = (e) => (!q.tip || e?.tip === q.tip) && (!q.ekipman || e?.kod === q.ekipman);
-      const g = topla(gunGostergesi(n), { bas: gunBasi(n), ...suzgecSql(q) });
+      const g = yield* topla(gunGostergesi(n), { bas: gunBasi(n), ...suzgecSql(q) });
       return { donemGun: n, ekipmanlar: g.ozetler.filter(uyar), pareto: g.pareto, kayiplar: g.kayiplar };
     },
 
     /** Dışa aktarma (Excel'de açılan CSV): dönem özeti, ekipman başına. */
-    disaOzet(q = {}) {
-      const o = this.ozet(q);
+    *disaOzetUret(q = {}) {
+      const o = yield* this.ozetUret(q);
       const evetHayir = (x) => (x ? __('evet') : __('hayır'));
       const yuzde = (x) => (x == null ? null : Math.round(x * 1000) / 10);
       return {
@@ -344,13 +374,13 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       };
     },
 
-    ekipmanDetayi(kod, q = {}, { kisiler = kisiAcik } = {}) {
+    *ekipmanDetayiUret(kod, q = {}, { kisiler = kisiAcik } = {}) {
       const e = ekipmanBul(kod);
       if (!e) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'), { durum: 404, kod: 'yok' });
       parametreler(q, 'gun');
       const n = donem(q.gun, 30);
       const an = simdi(), bas = gunBasi(n), f = { ekipman: kod, simdi: an }, tasan = { ...f, bit: bas, bitisSonra: bas };
-      const g = topla(gunGostergesi(n), { bas, ...f });
+      const g = yield* topla(gunGostergesi(n), { bas, ...f });
       // En yeni 20: dönemde başlayanlar, yetmezse önceden başlayıp döneme taşanlar
       const son = store.kayitlar({ ...f, bas, limit: 20 });
       if (son.length < 20) son.push(...store.kayitlar({ ...tasan, limit: 20 - son.length }));
@@ -363,29 +393,29 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       };
     },
 
-    cozenler(q = {}) {
+    *cozenlerUret(q = {}) {
       parametreler(q, 'gun');
       const n = donem(q.gun, 180);
-      return { donemGun: n, tipler: topla(cozenToplayici(), { bas: gunBasi(n), tasan: false }) };
+      return { donemGun: n, tipler: yield* topla(cozenToplayici(), { bas: gunBasi(n), tasan: false }) };
     },
 
-    bulgular(q = {}, { kimCozuyor: kimGorur = kimCozuyor === 'acik' } = {}) {
+    *bulgularUret(q = {}, { kimCozuyor: kimGorur = kimCozuyor === 'acik' } = {}) {
       parametreler(q, 'gun');
       const n = donem(q.gun, 180); // gerçek sıklıkta desen görmek için 6 ay gerekir (surum 6)
-      return { donemGun: n, bulgular: kisisiz(topla(bulguToplayici(bugun(), { bakim: bakimBul() }), { bas: gunBasi(n), tasan: false }), kimGorur) };
+      return { donemGun: n, bulgular: kisisiz(yield* topla(bulguToplayici(bugun(), { bakim: bakimBul() }), { bas: gunBasi(n), tasan: false }), kimGorur) };
     },
 
     /**
      * Vardiya üretimi (OEE girdisi): yalnız bitmiş vardiyalar. Nabız OEE'yi bundan hesaplar.
      * Satır: planli_dk (planlı bakım düşülmüş vardiya süresi), durus_dk, uretilen, hatali; tipin ideal hızı ve birimi eklenir.
      */
-    uretim(q = {}) {
+    *uretimUret(q = {}) {
       parametreler(q, 'gun', 'ekipman');
       const n = donem(q.gun, 30);
       if (q.ekipman && !ekipmanBul(q.ekipman)) throw new KuralHatasi(__('Ekipman kodu tanınmıyor.'));
       const an = simdi();
       const bitti = (gun, v) => vardiyaSonu(gun, v) <= an;
-      const satirlar = toplu.gercekUretimTamamla(store.vardiyaUretimi({ bas: gunEkle(bugun(), -(n - 1)), bit: gunEkle(bugun(), 1), ekipman: q.ekipman || undefined }, bitti));
+      const satirlar = yield* toplu.gercekUretimTamamla(store.vardiyaUretimi({ bas: gunEkle(bugun(), -(n - 1)), bit: gunEkle(bugun(), 1), ekipman: q.ekipman || undefined }, bitti));
       return {
         donemGun: n,
         // Kurumda iş adedi girilmemişse boş döner; Nabız OEE yerine kullanılabilirlik gösterir (NB-05)
@@ -396,7 +426,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     },
 
     /** Web arayüzünün tek isteği. */
-    pano(q = {}, { kimCozuyor: kimGorur = kimCozuyor === 'acik' } = {}) {
+    *panoUret(q = {}, { kimCozuyor: kimGorur = kimCozuyor === 'acik' } = {}) {
       parametreler(q, 'donem', 'bas', 'bit', 'tip', 'ekipman', 'vardiya');
       const sec = secimCoz(q);
       const an = simdi();
@@ -406,35 +436,43 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const onbellek = panoOnbellek.get(anahtar);
       if (onbellek?.dakika === dakika) return onbellek.veri;
       if (panoOnbellek.size > 200) panoOnbellek.clear();
+      const surum = veriSurumu;
       // Bulgular ve çözen dağılımı 6 ayda anlamlı (gerçek sıklık, surum 6); seçilen dönem daha uzunsa o kadar okunur
       const geriBas = gunBasi(Math.max(180, Math.round((anMs(bugun()) - sec.bas) / GUN_MS) + 2));
       const bas180 = gunBasi(180), bas30 = gunBasi(30);
       const uyar = suzgecte(sec), bakim = bakimBul();
       // Bütün bölümler TEK okumadan beslenir; kayıt listesi bellekte tutulmaz (256 MB'lık kap, 27 Aralık 2026).
       // Süzgeçli dönem: kartlar, açık işler, kayıtlar, Pareto, kayıplar, ekipman tablosu aynı dönemi ve süzgeci kullanır
-      const donemT = donemToplayici(sec);
-      const otuzT = sec.donem === '30g' && !sec.vardiya ? null : donemToplayici({ ...sec, donem: '30g', bas: bas30, simdi: an, bugun: bugun(), gunSayisi: 30, basMs: null });
-      const ozet30T = gunGostergesi(30);
+      const donemT = donemToplayici(sec, bakim);
+      const otuzT = sec.donem === '30g' && !sec.vardiya ? null : donemToplayici({ ...sec, donem: '30g', bas: bas30, simdi: an, bugun: bugun(), gunSayisi: 30, basMs: null }, bakim);
+      const ozet30T = gunGostergesi(30, bakim);
       // 24 saat sakin geçince kartlar "0 / 0 / 0 dk" gösterir; yanında 7 günlük sayı bağlam verir (Aralık 2026 taraması).
       // ariza yalnız arızayı sayar (ekipman tablosuyla aynı tanım); duruş o süreye düşen dakikadır, süren arıza dahil.
       const son24T = gostergeToplayici({ bas: an - GUN_MS, simdi: an }), son7T = gostergeToplayici({ bas: an - 7 * GUN_MS, simdi: an });
       const cozenT = cozenToplayici(), cozen180T = cozenToplayici(), bulguT = bulguToplayici(bugun(), { bakim });
+      let okunan = 0;
       for (const k of store.kayitAkisi({ bas: geriBas, simdi: an })) {
+        if (!(++okunan % ADIM)) yield;
         donemT.ekle(k);
         otuzT?.ekle(k);
         if (donemeDeger(k, bas30)) ozet30T.ekle(k);
         if (donemeDeger(k, an - 7 * GUN_MS)) { son7T.ekle(k); if (donemeDeger(k, an - GUN_MS)) son24T.ekle(k); }
         if (k.baslangic >= bas180) { cozen180T.ekle(k); bulguT.ekle(k); if (uyar(k)) cozenT.ekle(k); }
       }
+      yield;
       const son = (t) => { const { kart: x } = t.sonuc(); return { adet: x.ariza + x.digerKayip, ariza: x.ariza, digerKayip: x.digerKayip, acik: x.acik, durusDk: x.durusDk }; };
       const { acik: _, ...son7 } = son(son7T);
-      const g = donemT.sonuc(), otuz = (otuzT?.sonuc() ?? g).kart.kullanilabilirlik, g30 = ozet30T.sonuc(), ozet30 = g30.ozetler, bulgu180 = bulguT.sonuc();
+      const g = donemT.sonuc(); yield;
+      const otuz = (otuzT?.sonuc() ?? g).kart.kullanilabilirlik; yield;
+      const g30 = ozet30T.sonuc(), ozet30 = g30.ozetler; yield;
+      const bulgu180 = bulguT.sonuc(); yield;
       const olculen = ozet30.filter((e) => e.kullanilabilirlik != null);
       // Listeler veritabanından, gösterilecek kadar okunur; sayılar COUNT ile
       const suz = { ...suzgecSql(sec), simdi: an }, donemSuz = { ...suz, bas: sec.bas, bit: sec.simdi };
-      const aciklar = store.kayitlar({ acik: true, simdi: an }); // başlangıcı ne kadar eski olursa olsun
-      const kayitSayisi = store.kayitSayisi(donemSuz);
+      const aciklar = store.kayitlar({ acik: true, simdi: an }); yield; // başlangıcı ne kadar eski olursa olsun
+      const kayitSayisi = store.kayitSayisi(donemSuz); yield;
       const sonKayit = kayitSayisi ? null : store.kayitlar({ ...suz, bas: geriBas, limit: 1 })[0] ?? store.kayitlar({ ...suz, bit: geriBas, bitisSonra: geriBas, limit: 1 })[0];
+      const durum = this.durum(); yield;
       // Kayıtların kişi alanları "kim çözüyor" ile aynı yetkiye bağlı: pano anahtarsız okunur (19 Aralık 2026)
       const dis = (x) => kisiGizle(kayitDis(x), kimGorur);
       const veri = {
@@ -454,7 +492,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         cozenler: kimGorur ? cozenT.sonuc().filter((c) => !sec.tip || c.tip === sec.tip) : null,
         bulgular: kisisiz(bulgu180, kimGorur).filter((b) => (!sec.tip || (b.tip ?? ekipmanBul(b.ekipman)?.tip) === sec.tip) && (!sec.ekipman || !b.ekipman || b.ekipman === sec.ekipman)),
         // Eski alanlar (API'yi okuyanlar için; arayüz yukarıdakileri kullanır)
-        durum: this.durum(),
+        durum,
         acik: cakisanlariBirlestir(aciklar).filter((k) => k.kayip !== 'planli').length,
         bakimda: aciklar.filter((k) => k.kayip === 'planli').length,
         son24: son(son24T),
@@ -467,7 +505,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         cozenler180: kimGorur ? cozen180T.sonuc() : null,
         bulgular180: kisisiz(bulgu180, kimGorur),
       };
-      panoOnbellek.set(anahtar, { dakika, veri });
+      if (surum === veriSurumu) panoOnbellek.set(anahtar, { dakika, veri }); // hesap sürerken yazılan kayıt varsa saklanmaz
       return veri;
     },
 
@@ -496,7 +534,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         gun, ekipman, tur: turKod, kayip: t.kayip, vardiya: vardiyaBul(baslangic).no, baslangic,
         bildiren: kisiKodu(g.bildiren, 'bildiren', false, gun), aciklama: metin(g.aciklama, 'aciklama'), onem: t.onem, yazan: uygulama,
       }, an);
-      panoOnbellek.clear();
+      degisti();
       const kayit = this.ariza(id, {}, { kisiler: true });
       if (!acikAyni.length) return kayit;
       return { ...kayit, uyari: { kod: 'acik_ariza_var', kayitlar: acikAyni, mesaj: __('Bu ekipmanda aynı türden açık arıza var: #{0}. Kayıt alındı; göstergeler ikisini tek arıza sayar.', [acikAyni.join(', #')]) } };
@@ -520,7 +558,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (bitis < mevcut.baslangic) throw new KuralHatasi(__('Bitiş, başlangıçtan önce olamaz.'));
       // İptal edilmiş kayıt da kapatılabilir (iptal kalır): Nabız kapatmayı gönderince 409 alıp kuyruğunu hataya düşürmesin
       store.gercekKapat(id, { bitis, cozen, islem, kapatan: uygulama }, an);
-      panoOnbellek.clear();
+      degisti();
       const kayit = this.ariza(id, {}, { kisiler: true });
       if (!kayit.rolUyusmuyor) return kayit;
       // Rol uyuşmuyor (19 Aralık 2026 kararı): reddedilmez (Nabız 4xx'i kalıcı hata sayar), uyarıyla kabul edilir
@@ -548,7 +586,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (m.bitis < an - 7 * GUN_MS) throw new KuralHatasi(__('Kayıt 7 günden önce kapanmış: yeni arıza olarak bildir.'), { durum: 409, kod: 'eski' });
       if (ekipmanBul(m.ekipman)?.pasif) throw new KuralHatasi(__('Bu ekipman pasif: kayıt yeniden açılmaz.'), { kod: 'pasif' });
       store.gercekYenidenAc(id, { uygulama, gerekce }, an);
-      panoOnbellek.clear();
+      degisti();
       return this.ariza(id, {}, { kisiler: true });
     },
 
@@ -589,7 +627,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         ...(g.aciklama !== undefined ? { aciklama: metin(g.aciklama, 'aciklama') } : {}),
       };
       if (!store.gercekDuzelt(id, degisen, { uygulama, gerekce }, an)) throw new KuralHatasi(__('Değişen alan yok.'), { kod: 'degisiklik_yok' });
-      panoOnbellek.clear();
+      degisti();
       return { ...this.ariza(id, {}, { kisiler: true }), iz: store.arizaIzi(id).map(izDis) };
     },
 
@@ -603,7 +641,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (!m) throw new KuralHatasi(__('Kayıt bulunamadı.'), { durum: 404, kod: 'yok' });
       if (m.iptal) throw new KuralHatasi(__('Kayıt zaten iptal edilmiş.'), { durum: 409, kod: 'iptal' });
       store.gercekIptal(id, { uygulama, gerekce }, an);
-      panoOnbellek.clear();
+      degisti();
       return { ...this.ariza(id, {}, { kisiler: true }), iz: store.arizaIzi(id).map(izDis) };
     },
 
@@ -666,7 +704,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (eklenen + satirlar.filter((x) => x.islem === 'ekle').length > azamiEklenen) throw new KuralHatasi(__('Bu listeye en çok {0} kayıt eklenebilir.', [azamiEklenen]));
       store.tanimYaz(satirlar, { kim, zaman: an });
       tanimlariYukle();
-      panoOnbellek.clear();
+      degisti();
       // "Eklendi" demeden önce listede olduğuna bak: kurumun FL-01'i yazılıp hiç görünmüyordu (AD-02)
       const eksik = satirlar.filter((x) => !tanimBul(tur, x.kod)).map((x) => x.kod);
       if (eksik.length) throw new KuralHatasi(__('Kayıt yazıldı ama listede görünmüyor: {0}. Bu bir hatadır, bildir.', [eksik.slice(0, 10).join(', ')]), { durum: 500, kod: 'gorunmuyor' });
@@ -680,7 +718,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       try { veri = takvimDogrula(g); } catch (err) { if (!(err instanceof TanimHatasi)) throw err; throw new KuralHatasi(err.message, { kod: err.alan ? `alan:${err.alan}` : 'kural' }); }
       store.tanimYaz([{ tur: 'takvim', kod: 'TAKVIM', veri, islem: 'duzelt' }], { kim, zaman: simdi() });
       tanimlariYukle();
-      panoOnbellek.clear();
+      degisti();
       return tanimListesi({ ornekVeri: false }).takvim;
     },
 
@@ -754,7 +792,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     /** Demonun gece temizliği: bugünden önce yazılmış tanımlar silinir, katalog yerleşik hâline döner. */
     tanimGeceTemizligi() {
       const silinen = store.tanimTemizle(anMs(bugun()));
-      if (silinen) { tanimlariYukle(); panoOnbellek.clear(); }
+      if (silinen) { tanimlariYukle(); degisti(); }
       return silinen;
     },
   };

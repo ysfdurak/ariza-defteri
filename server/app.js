@@ -166,23 +166,23 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       const kisiler = config.kimCozuyor === 'acik' || yetkili(req, okumaAnahtarlari);
       if (path === '/v1/arizalar') return json(res, 200, servis.arizalar(q, { kisiler }));
       if (path.startsWith('/v1/arizalar/') && !path.endsWith('/iz')) return json(res, 200, servis.ariza(path.slice('/v1/arizalar/'.length), q, { kisiler }));
-      if (path === '/v1/ozet') return json(res, 200, servis.ozet(q));
+      if (path === '/v1/ozet') return json(res, 200, await servis.sirali('ozet', q));
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/v1/disa/ozet.csv') {
-        const { donemGun, basliklar, satirlar } = servis.disaOzet(q);
+        const { donemGun, basliklar, satirlar } = await servis.sirali('disaOzet', q);
         return csvGonder(res, globalThis.I18N_DIL?.() === 'en' ? `failure-log-summary-${donemGun}d-${istanbulGunu()}.csv` : `ariza-defteri-ozet-${donemGun}gun-${istanbulGunu()}.csv`, csv(basliklar, satirlar));
       }
-      if (path.startsWith('/v1/ekipman/')) return json(res, 200, servis.ekipmanDetayi(path.slice('/v1/ekipman/'.length), q, { kisiler }));
+      if (path.startsWith('/v1/ekipman/')) return json(res, 200, await servis.sirali('ekipmanDetayi', path.slice('/v1/ekipman/'.length), q, { kisiler }));
       if (path === '/v1/cozenler') {
         if (config.kimCozuyor === 'kapali') return json(res, 404, { hata: __('"Kim çözüyor" bu kurulumda kapalı (KIM_COZUYOR=kapali).'), kod: 'kapali' });
         if (!kimCozuyorOkur(req)) return json(res, 401, { hata: __('"Kim çözüyor" kişi bazlı bir ölçüdür: okumak için okuma anahtarı gerekli (Authorization: Bearer ...).'), kod: 'anahtar' });
-        return json(res, 200, servis.cozenler(q));
+        return json(res, 200, await servis.sirali('cozenler', q));
       }
-      if (path === '/v1/bulgular') return json(res, 200, servis.bulgular(q, { kimCozuyor: kimCozuyorOkur(req) }));
+      if (path === '/v1/bulgular') return json(res, 200, await servis.sirali('bulgular', q, { kimCozuyor: kimCozuyorOkur(req) }));
       const iz = /^\/v1\/arizalar\/([^/]+)\/iz$/.exec(path);
       if (iz) return json(res, 200, servis.arizaIzi(iz[1], q, { kisiler }));
-      if (path === '/v1/pano') return json(res, 200, servis.pano(q, { kimCozuyor: config.kimCozuyor === 'acik' }));
-      if (path === '/v1/uretim') return json(res, 200, servis.uretim(q));
+      if (path === '/v1/pano') return json(res, 200, await servis.sirali('pano', q, { kimCozuyor: config.kimCozuyor === 'acik' }));
+      if (path === '/v1/uretim') return json(res, 200, await servis.sirali('uretim', q));
       const en = globalThis.I18N_DIL?.() === 'en';
       if (path === '/v1/disa/arizalar.csv') return csvAkisi(req, res, `${en ? 'failure-log-records' : 'ariza-defteri-kayitlar'}-${istanbulGunu()}.csv`, servis.disaArizalar(q, { kisiler }));
       if (path === '/v1/disa/uretim-sablonu.csv') return csvGonder(res, en ? 'failure-log-output-template.csv' : 'ariza-defteri-uretim-sablonu.csv', servis.uretimSablonu());

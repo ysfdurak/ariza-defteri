@@ -30,6 +30,9 @@ export function openStore(dosya) {
     CREATE INDEX IF NOT EXISTS ariza_baslangic ON ariza (baslangic);
     CREATE INDEX IF NOT EXISTS ariza_gun_kaynak ON ariza (gun, kaynak);
     CREATE INDEX IF NOT EXISTS ariza_ekipman ON ariza (ekipman, baslangic);
+    -- Açık kayıtlar ve son bakımlar her panoda bütün tabloyu tarıyordu (27 Aralık 2026)
+    CREATE INDEX IF NOT EXISTS ariza_bitis ON ariza (bitis);
+    CREATE INDEX IF NOT EXISTS ariza_bakim ON ariza (kaynak, ekipman, bitis) WHERE kayip = 'planli';
     CREATE TABLE IF NOT EXISTS uretim (gun TEXT PRIMARY KEY, zaman INTEGER NOT NULL, kayit INTEGER NOT NULL, surum TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS vardiya_uretim (
       gun TEXT NOT NULL, vardiya INTEGER NOT NULL, ekipman TEXT NOT NULL, kaynak TEXT NOT NULL,
@@ -89,7 +92,8 @@ export function openStore(dosya) {
     if (f.vardiya != null) { kosul.push('vardiya = ?'); deger.push(f.vardiya); }
     if (f.tur) { kosul.push('tur = ?'); deger.push(f.tur); }
     if (f.kaynak) { kosul.push('kaynak = ?'); deger.push(f.kaynak); }
-    if (f.acik) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(simdi); }
+    // Açıklar bitiş dizininden bulunur; planlayıcı OR ile bütün tabloyu tarıyordu
+    if (f.acik) { kosul.push('rowid IN (SELECT rowid FROM ariza INDEXED BY ariza_bitis WHERE bitis IS NULL UNION ALL SELECT rowid FROM ariza INDEXED BY ariza_bitis WHERE bitis > ?)'); deger.push(simdi); }
     if (f.bitisSonra != null) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(f.bitisSonra); }
     return { simdi, kosul: kosul.join(' AND '), deger };
   }
@@ -221,13 +225,13 @@ export function openStore(dosya) {
 
     /** Üreticinin biten planlı bakımları: "ekipman|gün" → bitiş (ms). */
     bakimBitisleri(bas, simdi) {
-      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
+      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza INDEXED BY ariza_bakim WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
         .all(bas, simdi).map((r) => [`${r.ekipman}|${r.gun}`, r.bitis]));
     },
 
     /** Ekipman → son biten GERÇEK planlı bakımın bitişi (ms), ne kadar eski olursa olsun. */
     gercekBakimlar(simdi) {
-      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND iptal = 0 AND bitis <= ? GROUP BY ekipman")
+      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza INDEXED BY ariza_bakim WHERE kayip = 'planli' AND kaynak = 'gercek' AND iptal = 0 AND bitis <= ? GROUP BY ekipman")
         .all(simdi).map((r) => [r.ekipman, r.bitis]));
     },
 
