@@ -560,5 +560,7 @@ window.I18N_EN = {
  "{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.": "In {0, plural, one {# row} other {# rows}} the file does not give the defective count or the planned time: the saved value is kept.",
  "Kayıtlı hatalı adet ({0}) yeni iş adedinden çok; hatalı adedi de yaz.": "The saved defective count ({0}) is higher than the new units done; add the defective count as well.",
  "{0} sütununda \"{1}\" okunamadı; evet ya da hayır yazılmalı.": "\"{1}\" in the {0} column was not understood; write yes or no.",
- "{0} satırın yazılmamış son hücreleri boş sayıldı.": "Missing trailing cells in {0, plural, one {# row} other {# rows}} were read as empty."
+ "{0} satırın yazılmamış son hücreleri boş sayıldı.": "Missing trailing cells in {0, plural, one {# row} other {# rows}} were read as empty.",
+ "{0} adı birden çok kayda uyuyor: {1} (kodunu yaz).": "{0} name matches more than one record: {1} (enter the code).",
+ "{0}. satır: {1} \"{2}\", kayıtlı \"{3}\" ({4}) sayıldı; değilse kodunu yaz.": "Row {0}: {1} \"{2}\" was taken as the registered \"{3}\" ({4}); if that is wrong, enter the code."
 };

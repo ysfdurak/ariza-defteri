@@ -5,6 +5,7 @@ import { bakimAraliklari, bakimDakikasi, dakikaSayaci } from '../src/cekirdek/an
 import { tamVardiyaDk } from '../src/cekirdek/uretici.js';
 import { VARDIYALAR, vardiyaBasi, vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
+import { adEsle } from '../src/cekirdek/ad-esle.js';
 import { baslikAnahtari } from '../web/ice-aktarma.js';
 import { csv, hucre } from './csv.js';
 import { dosyaOku } from './dosya-oku.js';
@@ -45,7 +46,7 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
   const coz = (satirlar, fn) => {
     const sonuc = [], hatalar = [];
     for (const { satir, kayit } of satirlar) {
-      try { sonuc.push(fn(kayit)); } catch (err) { if (!(err instanceof Hata)) throw err; hatalar.push(__('{0}. satır: {1}', [satir, err.message])); }
+      try { sonuc.push(fn(kayit, satir)); } catch (err) { if (!(err instanceof Hata)) throw err; hatalar.push(__('{0}. satır: {1}', [satir, err.message])); }
     }
     if (hatalar.length) {
       const fazla = hatalar.length - HATA_SINIRI;
@@ -88,23 +89,34 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       const { satirlar, bilgi } = oku(metin, GECMIS, [['ekipman', __('Ekipman')], ['tur', __('Arıza türü')], ['baslangic', __('Başlangıç')], ['bitis', __('Bitiş')]], { dene, onay });
       const an = simdi(), liste = ekipmanlar();
       const sade = baslikAnahtari;
-      const kisi = new Map(KISILER.flatMap((k) => [[k.kod, k.kod], [sade(k.ad), k.kod]]));
-      const turler = new Map(ARIZA_TURLERI.flatMap((t) => [[`${t.tip}|${t.kod}`, t], [`${t.tip}|${sade(t.ad)}`, t]]));
-      const kisiCoz = (v, ad) => {
+      const kisiKodu = new Map(KISILER.map((k) => [k.kod, k])), turKodu = new Map(ARIZA_TURLERI.map((t) => [`${t.tip}|${t.kod}`, t]));
+      // Kod birebir; ad K3 kuralıyla (ad-esle.js). Yalnız I/İ, Türkçe harf ya da noktalama farkıyla bulunan ad önizlemede söylenir
+      const bellek = new Map(), yakinAdlar = [];
+      const adla = (tip, yazilan, liste2, alan, satir) => {
+        const a = `${tip}|${yazilan}`;
+        let r = bellek.get(a);
+        if (!r) {
+          bellek.set(a, r = adEsle(liste2(), yazilan, (x) => [x.ad]));
+          if (r.kayit && r.yakin) yakinAdlar.push({ satir, alan, yazilan: yazilan.slice(0, 60), eslesen: r.kayit.ad, kod: r.kayit.kod });
+        }
+        if (r.belirsiz) throw new Hata(__('{0} adı birden çok kayda uyuyor: {1} (kodunu yaz).', [alan, yazilan.slice(0, 40)]));
+        return r.kayit;
+      };
+      const kisiCoz = (v, ad, satir) => {
         const t = String(v ?? '').trim();
         if (!t) return null;
-        const k = kisi.get(t) ?? kisi.get(sade(t));
+        const k = (kisiKodu.get(t) ?? adla('kisi', t, () => KISILER, ad, satir))?.kod;
         if (!k) throw new Hata(__('{0} tanınmıyor: {1} (kişiyi Tanımlar\'a ekle ya da hücreyi boş bırak).', [ad, t.slice(0, 40)]));
         return k;
       };
       // Satır sonu ve sekme korunur (API de kabul eder): dışa aktarılan çok satırlı not aynen geri gelir
       const kisa = (v, ad) => { const t = String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ').trim(); if (t.length > 300) throw new Hata(__('{0} en fazla {1} karakter olabilir.', [ad, 300])); return t || null; };
-      const kayitlar = coz(satirlar, (g) => {
+      const kayitlar = coz(satirlar, (g, satir) => {
         const e = liste.get(String(g.ekipman ?? '').trim());
         if (!e) throw new Hata(__('Ekipman kodu tanınmıyor: {0}', [String(g.ekipman ?? '').slice(0, 20) || '–']));
         const tm = String(g.tur ?? '').trim();
         const planli = tm === planliKod(e.tip) || ['planli_bakim', 'planned_maintenance'].includes(sade(tm));
-        const t = planli ? turBul(planliKod(e.tip)) : turler.get(`${e.tip}|${tm}`) ?? turler.get(`${e.tip}|${sade(tm)}`);
+        const t = planli ? turBul(planliKod(e.tip)) : turKodu.get(`${e.tip}|${tm}`) ?? adla(e.tip, tm, () => ARIZA_TURLERI.filter((x) => x.tip === e.tip), __('Arıza türü'), satir);
         if (!t) throw new Hata(__('Arıza türü bu ekipman tipinde yok: {0}', [tm.slice(0, 40) || '–']));
         const bas = zamanMetni(g.baslangic), bit = zamanMetni(g.bitis);
         if (bas == null) throw new Hata(__('Başlangıç "24.11.2026 14:05" ya da "2026-11-24 14:05" biçiminde olmalı.'));
@@ -115,12 +127,12 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
         const gun = istanbulGunu(bas);
         if (e.devreye && gun < e.devreye) throw new Hata(__('Kayıt, {0} devreye alınmadan ({1}) önce; tarihi Tanımlar\'da düzelt.', [e.kod, e.devreye]));
         return { gun, ekipman: e.kod, tur: planli ? planliKod(e.tip) : t.kod, kayip: t.kayip, onem: t.onem, vardiya: vardiyaBul(bas).no, baslangic: bas, bitis: bit, sure_dk: Math.max(1, Math.round((bit - bas) / 60_000)),
-          bildiren: kisiCoz(g.bildiren, __('Bildiren')), cozen: kisiCoz(g.cozen, __('Çözen')), islem: kisa(g.islem, __('Yapılan işlem')) ?? __('Geçmiş kayıt'), aciklama: kisa(g.aciklama, __('Açıklama')), yazan: uygulama, kapatan: uygulama };
+          bildiren: kisiCoz(g.bildiren, __('Bildiren'), satir), cozen: kisiCoz(g.cozen, __('Çözen'), satir), islem: kisa(g.islem, __('Yapılan işlem')) ?? __('Geçmiş kayıt'), aciklama: kisa(g.aciklama, __('Açıklama')), yazan: uygulama, kapatan: uygulama };
       });
       const var1 = store.gercekAnahtarlari();
       const yeni = kayitlar.filter((k) => { const a = `${k.ekipman}|${k.tur}|${k.baslangic}`; if (var1.has(a)) return false; var1.add(a); return true; });
       // okunan = dosyadaki veri satırı (dosyaSatiri); atlanan: daha önce alınmış (aynı ekipman, tür, başlangıç) kayıtlar
-      const ozet = { ...bilgi, okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
+      const ozet = { ...bilgi, ...(yakinAdlar.length ? { yakinAdlar, uyarilar: [...bilgi.uyarilar, ...yakinAdlar.map((x) => __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, x.alan, x.yazilan, x.eslesen, x.kod]))] } : {}), okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
         ilkGun: yeni.reduce((m, k) => (!m || k.gun < m ? k.gun : m), null), sonGun: yeni.reduce((m, k) => (!m || k.gun > m ? k.gun : m), null) };
       if (dene) return { dene: true, ...ozet };
       if (yeni.length) store.gecmisEkle(yeni, an);

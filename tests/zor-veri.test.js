@@ -522,3 +522,27 @@ test('tanım: dosyada olmayan sütun kaydı değiştirmez; Pasif hücresindeki t
     assert.equal((await kisi())[3], false);
   } finally { await kapat(); }
 });
+
+test('K3: "Ali SIK" ile "Ali SİK" ayrı kişidir; yalnız biri kayıtlıysa eşleşme önizlemede söylenir', async () => {
+  const { iste, store, kapat } = await kur();
+  try {
+    await temel(iste);
+    const kisi = (kod, ad) => iste('/v1/tanimlar/kisi', { kayit: { kod, ad, rol: 'teknisyen', vardiya: 1 } });
+    const tur = (kod, ad) => iste('/v1/tanimlar/tur', { kayit: { kod, ad, tip: 'forklift', kayip: 'ariza', uzmanlik: 'mekanik', onem: 'orta' } });
+    tamam(await kisi('K-S1', 'Ali SIK')); tamam(await kisi('K-S2', 'Ali SİK')); tamam(await kisi('K-T1', 'Naz TIR')); tamam(await tur('FL-KLI', 'KIL kopması')); tamam(await tur('FL-KLN', 'KİL kopması'));
+    const csv = (l) => 'Ekipman;Arıza türü;Başlangıç;Bitiş;Bildiren;Çözen\r\n' + l.map((x, i) => `FL-01;${x[0]};0${i + 1}.03.2025 10:00;0${i + 1}.03.2025 11:00;${x[1]};${x[2]}`).join('\r\n') + '\r\n';
+    const ice = (l, ek = {}) => iste('/v1/arizalar/ice', { csv: csv(l), ...ek }, YONETICI);
+    const ayri = [['KIL kopması', 'Ali SIK', 'Ali SİK'], ['KİL kopması', 'Ali SİK', 'Ali SIK'], ['kıl kopması', 'ali sık', 'ALİ SİK'], ['kil KOPMASI', 'ali sik', 'K-S1']];
+    const d = tamam(await ice(ayri, { dene: true }));
+    assert.deepEqual([d.uyarilar, d.yakinAdlar], [[], undefined], 'birebir ya da yalnız büyük küçük harf farkı sorulmaz');
+    tamam(await ice(ayri));
+    const l = store.kayitlar({ simdi: SIMDI, yeniEnUstte: false });
+    assert.deepEqual(l.map((k) => [k.tur, k.bildiren, k.cozen]), [['FL-KLI', 'K-S1', 'K-S2'], ['FL-KLN', 'K-S2', 'K-S1'], ['FL-KLI', 'K-S1', 'K-S2'], ['FL-KLN', 'K-S2', 'K-S1']]);
+    const tek = tamam(await ice([['FL-HID', 'Naz TİR', '']], { dene: true }));
+    assert.deepEqual(tek.yakinAdlar.map((x) => [x.satir, x.yazilan, x.eslesen, x.kod]), [[2, 'Naz TİR', 'Naz TIR', 'K-T1']]);
+    assert.equal(tek.uyarilar.length, 1);
+    tamam(await kisi('K-T2', 'Naz TIR'));
+    const cift = await ice([['FL-HID', 'Naz TIR', '']]);
+    assert.equal(cift.durum, 400); assert.match(cift.govde.hata, /^2\. satır.*birden çok/);
+  } finally { await kapat(); }
+});

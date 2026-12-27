@@ -267,6 +267,8 @@ async function dosyaUyarilari(o) {
   const { uyariMetni } = await import('./ice-aktarma.js');
   return [...(o.kisaSatir ? [el('p', { class: 'aciklama' }, __('{0} satırın yazılmamış son hücreleri boş sayıldı.', [o.kisaSatir]))] : []),
     ...(o.korunan ? [el('p', { class: 'aciklama' }, __('{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.', [o.korunan]))] : []),
+    ...(o.yakinAdlar ?? []).slice(0, 20).map((x) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, __d(x.alan), x.yazilan, x.eslesen, x.kod]))),
+    ...(o.yakinAdlar?.length > 20 ? [el('p', {}, __('… ve {0} satır daha.', [o.yakinAdlar.length - 20]))] : []),
     ...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
     ...(o.kuskulu?.length ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.')), await satirListesi(o.kuskulu)] : [])];
 }
