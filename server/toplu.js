@@ -8,7 +8,7 @@ import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/c
 import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
 import { csv } from './csv.js';
 
-/** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (Türkiye saati); olmazsa null. */
+/** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (kurulumun saati); olmazsa null. */
 export function zamanMetni(m) {
   const t = String(m ?? '').trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(t);

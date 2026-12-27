@@ -1,4 +1,5 @@
 // Ayarlar: hepsi ortam değişkeninden okunur (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
+import { saatDilimiKur } from '../src/cekirdek/saat-dilimi.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +17,7 @@ function anahtarlar(deger, ad, errors) {
 
 export function loadConfig(env = process.env) {
   const errors = [];
+  if (!saatDilimiKur(env.ARIZA_SAAT_DILIMI)) errors.push(`ARIZA_SAAT_DILIMI tanınmadı: ${env.ARIZA_SAAT_DILIMI}. Kıta/Şehir biçiminde yazın, ör. Europe/London.`);
   let appUrl = String(env.APP_URL || 'http://localhost:8080/').trim();
   if (!appUrl.endsWith('/')) appUrl += '/';
   try {
