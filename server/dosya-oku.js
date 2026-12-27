@@ -9,7 +9,7 @@
 //     olan sütun tek tük satırda yoksa (ortadan alan düşmüş olabilir) onay ister; dosyanın son satırı yarıda kesilmiş olabilirse yazar. Paketin "ortadan eksik görünüyor"
 //     (alan-eksik) dediği satır da böyle okunur: bu bir tahmindir ve sağlam kısa dosyaların dörtte birinde yanılıyordu (43'te 12);
 //     gerçekten kaymış satırı akışın kendi denetimi yakalar (ekipman, tür, tarih, kişi, adet satır numarasıyla reddedilir).
-import { IceAktarmaHatasi, kodMetni, tabloOku, uyariMetni, yazmaEngeli } from '../web/ice-aktarma.js';
+import { IceAktarmaHatasi, baslikAnahtari, kodMetni, tabloOku, uyariMetni, yazmaEngeli } from '../web/ice-aktarma.js';
 
 const KUSKULU = new Set(['satir-yutmus', 'kayma-supheli']);
 const TEK_TUK = 0.05, EN_AZ_TAM = 9, EN_AZ_SOYLE = 4;
@@ -70,6 +70,19 @@ function kisaDenetle(t, eksikler, satirSonuVar) {
   return { kuskulu, soylenen: soylenen.sort((a, b) => a - b) };
 }
 
+/** Aynı alana giden iki sütun, en az bir satırda çelişiyorsa başlıkları; yoksa null. GENEL adlar ("Tarih", "Adet") başka bilgi olabilir, sayılmaz. */
+function ciftSutun(t, alanlar) {
+  const duz = t.basliklar.map((b) => b.replace(/ \(\d+\)$/, '')), GENEL = new Set(['tarih', 'date', 'day', 'adet', 'type', 'note']);
+  for (const [alan, i] of Object.entries(t.eslesme)) {
+    const anahtarlar = new Set([alan, ...alanlar[alan]].map(baslikAnahtari).filter((x) => !GENEL.has(x)));
+    for (let j = 0; j < duz.length; j++) {
+      if (j === i || Object.values(t.eslesme).includes(j) || !(duz[j] === duz[i] || anahtarlar.has(baslikAnahtari(duz[j])))) continue;
+      if (t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j] && (duz[j] === duz[i] || (x.hucreler[i] && x.hucreler[j])))) return [duz[i], duz[j]];
+    }
+  }
+  return null;
+}
+
 /**
  * @param {string} metin
  * @param {object} alanlar  alan → başlık eşleri
@@ -86,11 +99,9 @@ export function dosyaOku(metin, alanlar, Hata, { dene = false, onay = false } = 
     const satir = err.ayrinti?.dosyaSatiri ?? err.ayrinti?.satir, sorun = satir ? [{ satir, neden: err.kod }] : [];
     throw new Hata(satir ? __('{0}. satır: {1}', [satir, kodMetni(err.kod, dil)]) : kodMetni(err.kod, dil), { kod: 'dosya', ek: { satirSorunlari: sorun } });
   }
-  // Aynı başlık iki kez ve içerikleri farklıysa hangisinin geçerli olduğu bilinmez: ilki sessizce seçilmez
-  for (const i of Object.values(t.eslesme)) {
-    const j = t.basliklar.findIndex((b, x) => x > i && b.replace(/ \(\d+\)$/, '') === t.basliklar[i]);
-    if (j > 0 && t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j])) throw new Hata(__('"{0}" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.', [t.basliklar[i]]));
-  }
+  // Aynı alan iki sütunda (başlık aynı ya da eş adıyla: "Çözen" ve "Fixed by") ve içerikleri çelişiyorsa ilki sessizce seçilmez
+  const cift = ciftSutun(t, alanlar);
+  if (cift) throw new Hata(__('"{0}" ve "{1}" sütunları aynı bilgiyi farklı veriyor; birini sil.', cift));
   const engel = yazmaEngeli(t)?.satirlar.filter((x) => !['dolduruldu', 'alan-eksik'].includes(x.neden)) ?? [];
   const eksikler = t.atlananlar.filter((a) => a.neden === 'alan-eksik'), genislik = t.basliklar.length;
   const k = kisaDenetle(t, eksikler, /[\r\n]$/.test(metin));
@@ -101,9 +112,9 @@ export function dosyaOku(metin, alanlar, Hata, { dene = false, onay = false } = 
   };
   if (alinmayan.length) dur(__('Okunamayan satır var, hiçbir şey yazılmadı:'), alinmayan, 'dosya');
   if (kuskulu.length && !dene && onay !== true) dur(__('Kuşkulu okunan satır var, hiçbir şey yazılmadı. Satırlar doğruysa onayla yeniden gönderilmeli (onay: true):'), kuskulu, 'onay');
-  const satirlar = !eksikler.length ? t.satirlar : [...t.satirlar, ...eksikler.map(({ satir, hucreler }) => ({ satir, kayit: Object.fromEntries(Object.entries(t.eslesme).map(([a, i]) => [a, hucreler[i] ?? ''])) }))].sort((a, b) => a.satir - b.satir);
+  const satirlar = !eksikler.length ? t.satirlar : [...t.satirlar, ...eksikler.map(({ satir, hucreler }) => ({ satir, hucreler, kayit: Object.fromEntries(Object.entries(t.eslesme).map(([a, i]) => [a, hucreler[i] ?? ''])) }))].sort((a, b) => a.satir - b.satir);
   // Onay soruları (onay-gerekir) tam liste akışı içindir; burada kısa satır yalnız kuşkuluysa söylenir
   const uyariKodlari = t.uyarilar.filter((u) => !['cok-satirli-hucre', 'kayma-supheli', 'alan-sayisi', 'alan-dolduruldu', 'onay-gerekir'].includes(u.kod));
   if (k.soylenen.length) uyariKodlari.push({ kod: 'alan-dolduruldu', sayi: k.soylenen.length, beklenen: genislik, ilk: k.soylenen[0] });
-  return { satirlar, eksik: t.eksik, bilgi: { dosyaSatiri: satirlar.length, kisaSatir: t.doldurulanlar.length + eksikler.length, uyarilar: uyariKodlari.map((u) => uyariMetni(u, dil)), uyariKodlari, kuskulu } };
+  return { satirlar, basliklar: t.basliklar, eksik: t.eksik, bilgi: { dosyaSatiri: satirlar.length, kisaSatir: t.doldurulanlar.length + eksikler.length, uyarilar: uyariKodlari.map((u) => uyariMetni(u, dil)), uyariKodlari, kuskulu } };
 }

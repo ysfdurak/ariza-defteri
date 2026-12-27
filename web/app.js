@@ -52,12 +52,12 @@ const GUN_EN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short'
 const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${GUN_EN.format(new Date(`${g.slice(0, 10)}T12:00:00Z`))}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
 // Denetim 2026-12-02: akış günlere yayılır; yalnız saat yazınca sıra karışık görünüyordu ("09:18, 00:23, 10:29…")
-const gunTR = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+const gunTR = (ms) => OrtakSaat.kurulumGunu(ms);
 const akisZamani = (iso, simdi) => {
   if (!iso) return '';
   const g = iso.slice(0, 10), s = saat(iso);
   if (g === gunTR(simdi)) return __('Bugün {0}', [s]);
-  if (g === gunTR(simdi - 864e5)) return __('Dün {0}', [s]);
+  if (g === OrtakZaman.gunEkle(gunTR(simdi), -1)) return __('Dün {0}', [s]);
   return `${gunYaz(g)} ${s}`;
 };
 const gunSaat = (iso) => (iso ? `${gunYaz(iso)} ${iso.slice(11, 16)}` : '');
@@ -124,7 +124,7 @@ function suzgecFormu(s) {
   $('s-donem').value = s.donem || SON?.secim.varsayilan || '24s';
   const ozel = $('s-donem').value === 'ozel';
   document.querySelectorAll('.ozel-tarih').forEach((x) => { x.hidden = !ozel; });
-  const bugun = OrtakZaman.trGunu();
+  const bugun = OrtakSaat.kurulumGunu();
   $('s-bas').value = s.bas || ''; $('s-bit').value = s.bit || bugun; $('s-bas').max = bugun; $('s-bit').max = bugun;
   if (ANA) {
     $('s-tip').replaceChildren(el('option', { value: '' }, __('Bütün tipler')), ...Object.entries(ANA.tipler).map(([k, t]) => el('option', { value: k }, t.ad)));

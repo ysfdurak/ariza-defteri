@@ -1,6 +1,7 @@
 // HTTP katmanı: okuma API'si (/v1, herkese açık), yazma API'si (/v1, anahtarla), MCP kapısı (/mcp, anahtarla) ve arayüz.
 // Kural içermez: isteği servise iletir, hatayı HTTP'ye çevirir, güvenlik başlıklarını ve sınırları uygular.
 import { setImmediate as siraVer } from 'node:timers/promises';
+import { VARSAYILAN, saatDilimi } from '../src/cekirdek/saat-dilimi.js';
 import { dilleCalistir } from './i18n.js';
 import { adCevirici, adlariSar } from './adlar-en.mjs';
 import evrenAdlari from '../src/evren/evren.json' with { type: 'json' };
@@ -52,6 +53,8 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
   // Kurum geri bildirimi (ysfdurak.com/sablonlar/geri-bildirim): index.html'deki <meta name="geri-bildirim"> etiketine
   // ARIZA_GERI_BILDIRIM_ADRES (data-adres: GitHub ve geliştirici adresi gizlenir) ya da ARIZA_GERI_BILDIRIM=kapali (data-kapali)
   // yazılır. Kurum hazır imajı kullandığı için ayar dosyadan değil ortamdan gelir.
+  // Kurulumun saat dilimi her sayfanın <html> etiketine yazılır; tarayıcı tarih ve saati ona göre gösterir (web/saat-dilimi.js).
+  if (saatDilimi() !== VARSAYILAN) for (const [yol, x] of dosyalar) if (yol.endsWith('.html')) x.icerik = Buffer.from(x.icerik.toString('utf8').replace('<html ', `<html data-saat-dilimi="${saatDilimi().replace(/[^A-Za-z0-9_+/-]/g, '')}" `));
   const anaSayfa = dosyalar.get('/index.html');
   if (anaSayfa) {
     let html = geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim);

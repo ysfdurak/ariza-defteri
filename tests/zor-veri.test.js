@@ -560,7 +560,11 @@ test('eşadlı iki kişiden biri kayıttan önce ayrılmışsa kayıt çalışan
       const satirlar = ['12.06.2025 10:00;12.06.2025 11:00;ali demir', '10.06.2025 10:00;10.06.2025 11:00;Ali Demir', '10.06.2025 23:30;11.06.2025 00:30;Ali Demir', '13.06.2025 10:00;13.06.2025 11:00;Can Uz', '01.07.2025 08:00;01.07.2025 09:00;Ali Demir'];
       const csv = 'Ekipman;Arıza türü;Başlangıç;Bitiş;Çözen\r\n' + satirlar.map((x) => `FL-01;FL-HID;${x}`).join('\r\n') + '\r\n';
       const d = tamam(await iste('/v1/arizalar/ice', { csv, dene: true }, YONETICI));
-      assert.deepEqual(d.esadli.map((x) => [x.ad, x.kod, x.sayi]).sort(), [['Ali Demir', 'K-YEN', 3], ['Can Uz', 'K-AKT', 1]]);
+      assert.deepEqual(d.esadli.map((x) => [x.ad, x.kod, x.sayi]).sort(), [['Ali Demir', 'K-YEN', 3], ['Can Uz', 'K-AKT', 1]], 'çalışan seçilir');
+      // Gerekçe bilinenle sınırlı: Can Uz'un pasif adaşının ayrılış tarihi yazılmamış
+      assert.deepEqual(d.uyarilar.slice(0, 2).sort(), ['1 kayıt Can Uz (K-AKT) adına yazılacak: aynı adlı pasif kişinin ayrılış tarihi yazılı değil; çalışan kişi seçildi.', '3 kayıt Ali Demir (K-YEN) adına yazılacak: aynı adlı öteki kişi o tarihte ayrılmıştı.']);
+      // Yazılmayan satır dosyadaki hâliyle döner (ekrandan indirilir)
+      assert.deepEqual(d.yazilmayan, { basliklar: ['Ekipman', 'Arıza türü', 'Başlangıç', 'Bitiş', 'Çözen'], satirlar: [{ satir: 3, hucreler: ['FL-01', 'FL-HID', '10.06.2025 10:00', '10.06.2025 11:00', 'Ali Demir'] }] });
       assert.deepEqual([d.okunan, d.adsiz, d.belirsizAdlar.map((x) => x.satir)], [4, 1, [3]]);
       assert.equal(tamam(await iste('/v1/arizalar/ice', { csv }, YONETICI)).yazilan, 4);
       assert.deepEqual(store.kayitlar({ simdi: SIMDI, yeniEnUstte: false }).map((k) => k.cozen), ['K-YEN', 'K-YEN', 'K-AKT', 'K-YEN']);
@@ -579,6 +583,11 @@ test('üretim: boş Hatalı ve Planlı hücresi de kayıtlı değeri korur; yaz�
     tamam(await ice('1100;0;'));
     assert.deepEqual(await oku(), [1100, 0, 400]);
     const cift = await iste('/v1/uretim/ice', { csv: 'Gün;Vardiya;Ekipman;İş adedi;Hatalı;Hatalı\r\n2026-11-02;1;FL-01;900;1;2\r\n' }, NABIZ);
-    assert.equal(cift.durum, 400); assert.match(cift.govde.hata, /"Hatalı" sütunu dosyada iki kez/);
+    assert.equal(cift.durum, 400); assert.match(cift.govde.hata, /"Hatalı" ve "Hatalı" sütunları/);
+    // Eş adla: "Çözen" ve "Fixed by" çelişiyorsa biri sessizce seçilmez; aynıysa ya da biri boşsa sorulmaz
+    const g = (a, b) => iste('/v1/arizalar/ice', { csv: `Ekipman;Arıza türü;Başlangıç;Bitiş;Yapılan işlem;Action taken\r\nFL-01;FL-HID;01.03.2025 10:00;01.03.2025 11:00;${a};${b}\r\n`, dene: true }, YONETICI);
+    const c = await g('conta', 'hortum');
+    assert.equal(c.durum, 400); assert.match(c.govde.hata, /"Yapılan işlem" ve "Action taken" sütunları/);
+    for (const [a, b] of [['conta', 'conta'], ['conta', '']]) assert.equal((await g(a, b)).durum, 200);
   } finally { await kapat(); }
 });

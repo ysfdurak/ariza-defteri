@@ -562,9 +562,18 @@ window.I18N_EN = {
  "{0} sütununda \"{1}\" okunamadı; evet ya da hayır yazılmalı.": "\"{1}\" in the {0} column was not understood; write yes or no.",
  "{0} satırın yazılmamış son hücreleri boş sayıldı.": "Missing trailing cells in {0, plural, one {# row} other {# rows}} were read as empty.",
  "{0}. satır: {1} \"{2}\", kayıtlı \"{3}\" ({4}) sayıldı; değilse kodunu yaz.": "Row {0}: {1} \"{2}\" was taken as the registered \"{3}\" ({4}); if that is wrong, enter the code.",
- "{0} kayıt {1} ({2}, çalışan) adına yazılacak: aynı adlı öteki kişi o tarihte çalışmıyor.": "{0, plural, one {# record} other {# records}} will be written for {1} ({2}, current employee): the other person with the same name was not working on that date.",
  "{0}. satır yazılmadı: {1} \"{2}\" birden çok kayda uyuyor ({3}); kodunu yaz.": "Row {0} was not written: {1} \"{2}\" matches more than one record ({3}); enter the code.",
  "{0} satır yazılmayacak: ad birden çok kayda uyuyor, kodunu yaz.": "{0, plural, one {# row} other {# rows}} will not be written: the name matches more than one record; enter the code.",
  "{0}. satır: {1} \"{2}\" ({3})": "Row {0}: {1} \"{2}\" ({3})",
- "\"{0}\" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.": "The \"{0}\" column appears twice in the file with different contents; delete one of them."
+ "\"{0}\" ve \"{1}\" sütunları aynı bilgiyi farklı veriyor; birini sil.": "The \"{0}\" and \"{1}\" columns give the same information differently; delete one of them.",
+ "{0}. satır ve {5} satır daha: {1} \"{2}\", kayıtlı \"{3}\" ({4}) sayıldı; değilse kodunu yaz.": "Row {0} and {5} more: {1} \"{2}\" was taken as the registered \"{3}\" ({4}); if that is wrong, enter the code.",
+ "{0} kayıt {1} ({2}) adına yazılacak: aynı adlı pasif kişinin ayrılış tarihi yazılı değil; çalışan kişi seçildi.": "{0, plural, one {# record} other {# records}} will be written for {1} ({2}): the inactive person with the same name has no leaving date; the current employee was chosen.",
+ "{0} kayıt {1} ({2}) adına yazılacak: aynı adlı öteki kişi o tarihte ayrılmıştı.": "{0, plural, one {# record} other {# records}} will be written for {1} ({2}): the other person with the same name had already left on that date.",
+ "Dosyada {0} satır var. ": "The file has {0, plural, one {# row} other {# rows}}. ",
+ "{0} kayıt yazıldı, {1} satır yazılmadı:": "{0, plural, one {# record} other {# records}} written, {1, plural, one {# row was} other {# rows were}} not written:",
+ "Yazılmayan satırları indir (CSV)": "Download the rows not written (CSV)",
+ "yazilmayan-satirlar.csv": "rows-not-written.csv",
+ "Dosya satırı": "File row",
+ "Yazılmama nedeni": "Reason not written",
+ "Yazılabilecek satır yok.": "There is no row that can be written."
 };

@@ -177,7 +177,7 @@ function form(tur, x) {
     const bolgeler = [...new Set(V.ekipmanlar.map((e) => __d(e.bolge ?? '')).filter(Boolean))];
     metin('bolge', __('Bölge'), x ? __d(x.bolge ?? '') : '', { list: 'bolgeler', disabled: kilit, required: true });
     alanlar.push(el('datalist', { id: 'bolgeler' }, ...bolgeler.map((b) => el('option', { value: b }))));
-    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: OrtakZaman.trGunu() }));
+    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: OrtakSaat.kurulumGunu() }));
   } else if (tur === 'tur') {
     sec('tip', __('Tip'), x?.tip, tipler, { disabled: !yeni });
     sec('kayip', __('Kayıp'), x?.kayip, V.secenekler.kayiplar.map((k) => [k.kod, __d(k.ad)]), { disabled: !yeni });
@@ -262,16 +262,26 @@ async function dosyaHataKutusu(err) {
   if (!err.satirSorunlari?.length) return [el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), ...String(err.message).split('\n').map((x) => el('p', {}, __d(x)))];
   return [el('p', {}, __('Okunamayan satır var, hiçbir şey yazılmadı:')), await satirListesi(err.satirSorunlari)];
 }
+const belirsizListesi = (o) => el('ul', {}, ...o.belirsizAdlar.slice(0, 20).map((x) => el('li', {}, __('{0}. satır: {1} "{2}" ({3})', [x.satir, __d(x.alan), x.yazilan, x.kodlar.join(', ')]))), o.belirsizAdlar.length > 20 ? el('li', {}, __('… ve {0} satır daha.', [o.belirsizAdlar.length - 20])) : null);
+/** Yazıldıktan sonra: yazılmayan satırlar ekranda kalır ve dosyadaki hâliyle indirilir (düzeltilip yeniden alınabilir). */
+async function yazildiKutusu(r) {
+  if (!r.adsiz) return el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, __('{0} kayıt yazıldı.', [r.yazilan])));
+  const { csvHucre } = await import('./ice-aktarma.js');
+  const ayrac = window.DIL === 'en' ? ',' : ';', neden = new Map(r.belirsizAdlar.map((x) => [x.satir, `${__d(x.alan)}: ${x.yazilan} (${x.kodlar.join(' / ')})`]));
+  const metin = '\uFEFF' + [[...r.yazilmayan.basliklar, __('Dosya satırı'), __('Yazılmama nedeni')], ...r.yazilmayan.satirlar.map((x) => [...x.hucreler, x.satir, neden.get(x.satir)])].map((l) => l.map((h) => csvHucre(h, { ayrac, dil: window.DIL === 'en' ? 'en' : 'tr' })).join(ayrac)).join('\r\n') + '\r\n';
+  return el('div', { class: 'durum-kutu', role: 'status', id: 'yazilmayanlar' }, el('p', {}, __('{0} kayıt yazıldı, {1} satır yazılmadı:', [r.yazilan, r.adsiz])), belirsizListesi(r),
+    el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: URL.createObjectURL(new Blob([metin], { type: 'text/csv;charset=utf-8' })), download: __('yazilmayan-satirlar.csv') }, __('Yazılmayan satırları indir (CSV)'))));
+}
 /** Önizlemedeki uyarılar; kuşkulu satır varsa "Uygula" onlar görülerek basılır. */
 async function dosyaUyarilari(o) {
   const { uyariMetni } = await import('./ice-aktarma.js');
   return [...(o.kisaSatir ? [el('p', { class: 'aciklama' }, __('{0} satırın yazılmamış son hücreleri boş sayıldı.', [o.kisaSatir]))] : []),
     ...(o.korunan ? [el('p', { class: 'aciklama' }, __('{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.', [o.korunan]))] : []),
-    ...(o.yakinAdlar ?? []).slice(0, 20).map((x) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, __d(x.alan), x.yazilan, x.eslesen, x.kod]))),
+    ...(o.yakinAdlar ?? []).slice(0, 20).map((x) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', x.sayi > 1 ? __('{0}. satır ve {5} satır daha: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, __d(x.alan), x.yazilan, x.eslesen, x.kod, x.sayi - 1]) : __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, __d(x.alan), x.yazilan, x.eslesen, x.kod]))),
     ...(o.yakinAdlar?.length > 20 ? [el('p', {}, __('… ve {0} satır daha.', [o.yakinAdlar.length - 20]))] : []),
-    ...(o.esadli ?? []).map((x) => el('p', { class: 'aciklama' }, __('{0} kayıt {1} ({2}, çalışan) adına yazılacak: aynı adlı öteki kişi o tarihte çalışmıyor.', [x.sayi, x.ad, x.kod]))),
+    ...(o.esadli ?? []).map((x) => (x.tarihsiz ? el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0} kayıt {1} ({2}) adına yazılacak: aynı adlı pasif kişinin ayrılış tarihi yazılı değil; çalışan kişi seçildi.', [x.sayi, x.ad, x.kod])) : el('p', { class: 'aciklama' }, __('{0} kayıt {1} ({2}) adına yazılacak: aynı adlı öteki kişi o tarihte ayrılmıştı.', [x.sayi, x.ad, x.kod])))),
     ...(o.adsiz ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0} satır yazılmayacak: ad birden çok kayda uyuyor, kodunu yaz.', [o.adsiz])),
-      el('ul', {}, ...o.belirsizAdlar.slice(0, 20).map((x) => el('li', {}, __('{0}. satır: {1} "{2}" ({3})', [x.satir, __d(x.alan), x.yazilan, x.kodlar.join(', ')]))), o.belirsizAdlar.length > 20 ? el('li', {}, __('… ve {0} satır daha.', [o.belirsizAdlar.length - 20])) : null)] : []),
+      belirsizListesi(o)] : []),
     ...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
     ...(o.kuskulu?.length ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.')), await satirListesi(o.kuskulu)] : [])];
 }
@@ -370,10 +380,10 @@ function topluCiz(kart) {
       try { const { metinCoz } = await import('./ice-aktarma.js'); csv = metinCoz(new Uint8Array(await d.arrayBuffer())).metin; } catch (err) { return yaz('hata', dosyaHatasi(err)); }
       try {
         const o = await topluGonder(yol, { csv, dene: true });
-        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), ...await dosyaUyarilari(o), el('div', { class: 'dugmeler' },
-          el('button', { type: 'button', class: 'dugme birincil', onclick: async (e2) => {
+        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, o.adsiz ? __('Dosyada {0} satır var. ', [o.dosyaSatiri]) : '', ozet(o)), o.adsiz && !o.okunan ? el('p', {}, __('Yazılabilecek satır yok.')) : null, ...await dosyaUyarilari(o), el('div', { class: 'dugmeler' },
+          el('button', { type: 'button', class: 'dugme birincil', disabled: !!o.adsiz && !o.okunan, onclick: async (e2) => {
             e2.target.disabled = true;
-            try { const r = await topluGonder(yol, { csv, onay: !!o.kuskulu?.length }); yaz('durum-kutu', __('{0} kayıt yazıldı.', [r.yazilan])); } catch (err) { yaz('hata', err.message); }
+            try { const r = await topluGonder(yol, { csv, onay: !!o.kuskulu?.length }); sonuc.replaceChildren(await yazildiKutusu(r)); } catch (err) { yaz('hata', err.message); }
           } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => sonuc.replaceChildren() }, __('Vazgeç')))));
       } catch (err) { sonuc.replaceChildren(el('div', { class: 'hata', role: 'alert' }, ...await dosyaHataKutusu(err))); }
     } });

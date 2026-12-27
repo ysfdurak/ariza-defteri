@@ -11,7 +11,7 @@ import { csv, hucre } from './csv.js';
 import { dosyaOku } from './dosya-oku.js';
 import { ADIM } from './sira.js';
 
-/** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (Türkiye saati); olmazsa null. */
+/** "2026-11-24 14:05", "24.11.2026 14:05(:00)", "24/11/2026 14:05", ISO (…T14:05+03:00) → ms (kurulumun saati); olmazsa null. */
 export function zamanMetni(m) {
   const t = String(m ?? '').trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(t);
@@ -32,15 +32,19 @@ const gunMetni = (m) => {
 const adet = (v) => (v == null || v === '' ? null : /^\d{1,9}$/.test(String(v).trim()) ? Number(v) : NaN);
 
 const HATA_SINIRI = 20;
+const yakinMetni = (x) => (x.sayi > 1 ? __('{0}. satır ve {5} satır daha: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, x.alan, x.yazilan, x.eslesen, x.kod, x.sayi - 1])
+  : __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, x.alan, x.yazilan, x.eslesen, x.kod]));
+const esadliMetni = (x) => (x.tarihsiz ? __('{0} kayıt {1} ({2}) adına yazılacak: aynı adlı pasif kişinin ayrılış tarihi yazılı değil; çalışan kişi seçildi.', [x.sayi, x.ad, x.kod])
+  : __('{0} kayıt {1} ({2}) adına yazılacak: aynı adlı öteki kişi o tarihte ayrılmıştı.', [x.sayi, x.ad, x.kod]));
 
 /** @param {{ store: object, simdi: () => number, Hata: new (m: string, o?: object) => Error, ornekVeri: () => boolean, degisti: () => void }} o */
 export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
   const oku = (metin, alanlar, zorunlu, o) => {
-    const { satirlar, eksik, bilgi } = dosyaOku(metin, alanlar, Hata, o);
+    const { satirlar, basliklar, eksik, bilgi } = dosyaOku(metin, alanlar, Hata, o);
     const yok = zorunlu.filter(([a]) => eksik.includes(a)).map(([, ad]) => ad);
     if (yok.length) throw new Hata(__('Başlıkta şu sütunlar eksik: {0}.', [yok.join(', ')]));
     if (!satirlar.length) throw new Hata(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
-    return { satirlar, bilgi };
+    return { satirlar, basliklar, bilgi };
   };
   /** Satırları tek tek çözer; hatalılar satır numarasıyla toplanır, varsa hiçbir şey yazılmaz. */
   const coz = (satirlar, fn) => {
@@ -86,7 +90,7 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
      */
     gecmisCsvIce(metin, { dene = false, onay = false, uygulama = 'yonetici' } = {}) {
       if (ornekVeri()) throw new Hata(__('Örnek veri açıkken geçmiş kayıt alınmaz: gerçek kayıtlar örnek kayıtlarla karışırdı.'), { kod: 'ornek' });
-      const { satirlar, bilgi } = oku(metin, GECMIS, [['ekipman', __('Ekipman')], ['tur', __('Arıza türü')], ['baslangic', __('Başlangıç')], ['bitis', __('Bitiş')]], { dene, onay });
+      const { satirlar, basliklar, bilgi } = oku(metin, GECMIS, [['ekipman', __('Ekipman')], ['tur', __('Arıza türü')], ['baslangic', __('Başlangıç')], ['bitis', __('Bitiş')]], { dene, onay });
       const an = simdi(), liste = ekipmanlar();
       const sade = baslikAnahtari;
       const kisiKodu = new Map(KISILER.map((k) => [k.kod, k])), turKodu = new Map(ARIZA_TURLERI.map((t) => [`${t.tip}|${t.kod}`, t]));
@@ -100,13 +104,15 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
         let r = bellek.get(a);
         if (!r) {
           bellek.set(a, r = adEsle(liste2(), yazilan, (x) => [x.ad]));
-          if (r.kayit && r.yakin) yakinAdlar.push({ satir, alan, yazilan: yazilan.slice(0, 60), eslesen: r.kayit.ad, kod: r.kayit.kod });
+          if (r.kayit && r.yakin) yakinAdlar.push(r.not = { satir, alan, yazilan: yazilan.slice(0, 60), eslesen: r.kayit.ad, kod: r.kayit.kod, sayi: 0 });
         }
+        if (r.not) r.not.sayi++;
         if (!r.belirsiz) return r.kayit;
         const uygun = r.adaylar.filter((x) => (x.ayrilis ? gun <= x.ayrilis : !x.pasif));
         if (uygun.length !== 1) { belirsizAdlar.push({ satir, alan, yazilan: yazilan.slice(0, 60), kodlar: r.adaylar.map((x) => x.kod) }); return BELIRSIZ; }
-        const k = uygun[0], e = esadlar.get(k.kod);
-        if (e) e.satirlar.add(satir); else esadlar.set(k.kod, { ad: k.ad, kod: k.kod, satirlar: new Set([satir]) });
+        // Gerekçe bilinenle sınırlıdır: ayrılış tarihi yazılmamış pasif kişi o gün çalışıyor olabilir, seçim varsayımdır
+        const k = uygun[0], tarihsiz = r.adaylar.some((x) => x !== k && !x.ayrilis), a2 = `${k.kod}|${tarihsiz}`, e = esadlar.get(a2);
+        if (e) e.satirlar.add(satir); else esadlar.set(a2, { ad: k.ad, kod: k.kod, tarihsiz, satirlar: new Set([satir]) });
         return k;
       };
       const kisiCoz = (v, ad, satir, gun) => {
@@ -142,13 +148,14 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
           bildiren, cozen, islem: kisa(g.islem, __('Yapılan işlem')) ?? __('Geçmiş kayıt'), aciklama: kisa(g.aciklama, __('Açıklama')), yazan: uygulama, kapatan: uygulama };
       }).filter(Boolean);
       const adsiz = satirlar.length - kayitlar.length, esadli = [...esadlar.values()].map(({ satirlar: x, ...k }) => ({ ...k, sayi: x.size }));
-      const adUyarilari = [...yakinAdlar.map((x) => __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, x.alan, x.yazilan, x.eslesen, x.kod])),
-        ...esadli.map((x) => __('{0} kayıt {1} ({2}, çalışan) adına yazılacak: aynı adlı öteki kişi o tarihte çalışmıyor.', [x.sayi, x.ad, x.kod])),
+      const adUyarilari = [...yakinAdlar.map(yakinMetni), ...esadli.map(esadliMetni),
         ...belirsizAdlar.map((x) => __('{0}. satır yazılmadı: {1} "{2}" birden çok kayda uyuyor ({3}); kodunu yaz.', [x.satir, x.alan, x.yazilan, x.kodlar.join(', ')]))];
+      // Yazılmayan satırlar dosyadaki hâliyle döner: düzeltilip yeniden alınabilir (ekrandaki "indir")
+      const no = new Map(belirsizAdlar.map((x) => [x.satir, x])), yazilmayan = { basliklar, satirlar: satirlar.filter((x) => no.has(x.satir)).map((x) => ({ satir: x.satir, hucreler: x.hucreler })) };
       const var1 = store.gercekAnahtarlari();
       const yeni = kayitlar.filter((k) => { const a = `${k.ekipman}|${k.tur}|${k.baslangic}`; if (var1.has(a)) return false; var1.add(a); return true; });
       // okunan + adsiz (adı belirsiz, yazılmayan) = dosyadaki veri satırı (dosyaSatiri); atlanan: daha önce alınmış (aynı ekipman, tür, başlangıç) kayıtlar
-      const ozet = { ...bilgi, ...(yakinAdlar.length ? { yakinAdlar } : {}), ...(esadli.length ? { esadli } : {}), ...(adsiz ? { adsiz, belirsizAdlar } : {}), uyarilar: [...bilgi.uyarilar, ...adUyarilari], okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
+      const ozet = { ...bilgi, ...(yakinAdlar.length ? { yakinAdlar } : {}), ...(esadli.length ? { esadli } : {}), ...(adsiz ? { adsiz, belirsizAdlar, yazilmayan } : {}), uyarilar: [...bilgi.uyarilar, ...adUyarilari], okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
         ilkGun: yeni.reduce((m, k) => (!m || k.gun < m ? k.gun : m), null), sonGun: yeni.reduce((m, k) => (!m || k.gun > m ? k.gun : m), null) };
       if (dene) return { dene: true, ...ozet };
       if (yeni.length) store.gecmisEkle(yeni, an);

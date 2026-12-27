@@ -40,6 +40,7 @@ curl -s http://127.0.0.1:8080/healthz
 | Ayar | Ne yazılır |
 |---|---|
 | `APP_URL` | HTTPS adres |
+| `ARIZA_SAAT_DILIMI` | Kurumun saat dilimi, ör. `Europe/London` (boşsa Türkiye). Gün, vardiya, gecikme ve raporlar buna göredir; yaz saati kendiliğinden işler / Time zone of the organisation (default Turkey) |
 | `ISTEMCI_ANAHTARLARI` | Kayıt yazacak her uygulamaya ayrı anahtar, adıyla: `nabiz:<anahtar>,elle:<anahtar>` (`openssl rand -hex 32`). Kayda "yazan uygulama" olarak ad girer |
 | `YONETICI_ANAHTARLARI` | Yanlış kaydı düzelten ve iptal eden yönetici anahtarı (eski değer kaydın geçmişinde kalır; silme yok) |
 | `KIM_COZUYOR` | "Kim çözüyor" (kişi başına onarım payı): varsayılan `kapali`; açmak için `anahtar` ve `OKUMA_ANAHTARLARI` (yalnız yönetici ve ekip liderine verin) |

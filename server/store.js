@@ -99,7 +99,7 @@ export function openStore(dosya) {
   }
 
   // İç içe çağrı (tekrarIleYaz içinde gercekEkle) dıştaki işleme katılır: SQLite iç içe BEGIN kabul etmez.
-  let derinlik = 0;
+  let derinlik = 0, uretimBul = null;
   function islem(fn) {
     if (derinlik) return fn();
     derinlik++;
@@ -275,7 +275,8 @@ export function openStore(dosya) {
       });
     },
 
-    gercekUretimBul: ({ gun, vardiya, ekipman }) => db.prepare("SELECT planli_dk, hatali FROM vardiya_uretim WHERE gun = ? AND vardiya = ? AND ekipman = ? AND kaynak = 'gercek'").get(gun, vardiya, ekipman),
+    /** Kayıtlı satır; 20.000 satırlık dosyada satır başına çağrılır: sorgu bir kez hazırlanır. */
+    gercekUretimBul: ({ gun, vardiya, ekipman }) => (uretimBul ??= db.prepare("SELECT planli_dk, hatali FROM vardiya_uretim WHERE gun = ? AND vardiya = ? AND ekipman = ? AND kaynak = 'gercek'")).get(gun, vardiya, ekipman),
 
     /** Açık gerçek kaydı kapatır. Sentetik kayıtlar kapatılamaz. Döner: güncellenen satır sayısı. */
     gercekKapat(id, { bitis, cozen, islem: yapilan, kapatan = null }, zaman = Date.now()) {
