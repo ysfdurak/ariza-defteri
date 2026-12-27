@@ -28,7 +28,7 @@ services:
       SENTETIK: "true"
       # Node yığın tavanı kap sınırının ~%65'i: geri kalanı SQLite, tamponlar ve kodun kendisi kullanır.
       # Tavan yazılmazsa Node sınırı sunucu belleğine göre seçer, belleği geç toplar ve kap sınıra vurur (10 Aralık 2026).
-      NODE_OPTIONS: --max-old-space-size=166
+      NODE_OPTIONS: --max-old-space-size=166 --max-semi-space-size=8  # genç kuşak 8 MB: çok kayıtlı panoda tepe 132 → 117 MB (27 Aralık 2026)
     mem_limit: 256m
     pids_limit: 128
     logging:

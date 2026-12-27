@@ -1,5 +1,6 @@
 // HTTP katmanı: okuma API'si (/v1, herkese açık), yazma API'si (/v1, anahtarla), MCP kapısı (/mcp, anahtarla) ve arayüz.
 // Kural içermez: isteği servise iletir, hatayı HTTP'ye çevirir, güvenlik başlıklarını ve sınırları uygular.
+import { setImmediate as siraVer } from 'node:timers/promises';
 import { dilleCalistir } from './i18n.js';
 import { adCevirici, adlariSar } from './adlar-en.mjs';
 import evrenAdlari from '../src/evren/evren.json' with { type: 'json' };
@@ -133,6 +134,10 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
    * İstemci yavaşsa beklenir (drain); istemci koparsa okuma durur. Yazarken hata olursa bağlantı KOPARILIR: yanıt düzgün
    * bitirilseydi yarım dosya tam sanılırdı. Süzgeç hataları üreteç dönmeden önce fırlar (400 olarak gider).
    */
+  const bosalsin = (res) => new Promise((coz) => {
+    const bitti = () => { res.off('drain', bitti); res.off('close', bitti); coz(); };
+    res.once('drain', bitti); res.once('close', bitti);
+  });
   async function csvAkisi(req, res, dosyaAdi, parcalar) {
     const ad = String(dosyaAdi).replace(/[^A-Za-z0-9._-]/g, '-');
     // İngilizce demoda adlar çevrilir (adlar-en.mjs res.end'i sarar; akışta parça parça burada). Parçalar satır sonunda biter.
@@ -142,7 +147,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     try {
       for (const parca of parcalar) {
         if (res.destroyed) return;
-        if (!res.write(cevir(parca))) await new Promise((coz) => { res.once('drain', coz); res.once('close', coz); });
+        if (!res.write(cevir(parca))) await bosalsin(res); else await siraVer();
       }
       res.end('');
     } catch (err) {
@@ -202,7 +207,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       const g = await readJson(req, demo ? 128 * 1024 : TOPLU_SINIRI);
       const ayar = { kim: demo ? ziyaretci(req) : 'anahtar', gunlukSinir: demo ? 100 : null };
       if (tm[1] === 'takvim') return tm[2] ? json(res, 404, { hata: __('Bulunamadı.') }) : json(res, 200, { takvim: servis.takvimKaydet(g, { kim: ayar.kim }) });
-      if (tm[2]) return json(res, 200, servis.tanimCsvIce(tm[1], g.csv, { ...ayar, dene: g.dene === true }));
+      if (tm[2]) return json(res, 200, servis.tanimCsvIce(tm[1], g.csv, { ...ayar, dene: g.dene === true, onay: g.onay === true }));
       const kayitlar = Array.isArray(g.kayitlar) ? g.kayitlar : g.kayit ? [g.kayit] : [];
       return json(res, 200, servis.tanimKaydet(tm[1], kayitlar, { ...ayar, yalnizEkle: g.yeni === true }));
     }
@@ -212,9 +217,9 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     if (path === '/v1/arizalar/ice' || path === '/v1/uretim' || path === '/v1/uretim/ice') {
       if (path === '/v1/arizalar/ice' && !kim.yonetici) return json(res, 403, { hata: __('Geçmiş kayıtları almak için yönetici anahtarı gerekli (YONETICI_ANAHTARLARI).'), kod: 'yonetici' });
       const g = await readJson(req, TOPLU_SINIRI);
-      const dene = g.dene === true;
-      if (path === '/v1/arizalar/ice') return json(res, 200, servis.gecmisCsvIce(g.csv, { dene, uygulama: kim.ad }));
-      return json(res, 200, path === '/v1/uretim' ? servis.uretimYaz(g.satirlar, { dene }) : servis.uretimCsvIce(g.csv, { dene }));
+      const dene = g.dene === true, onay = g.onay === true; // onay: kuşkulu okunan satırlar görülüp onaylandı
+      if (path === '/v1/arizalar/ice') return json(res, 200, servis.gecmisCsvIce(g.csv, { dene, onay, uygulama: kim.ad }));
+      return json(res, 200, path === '/v1/uretim' ? servis.uretimYaz(g.satirlar, { dene }) : servis.uretimCsvIce(g.csv, { dene, onay }));
     }
     const govde = await readJson(req);
     const m = /^\/v1\/arizalar\/([^/]+)\/(kapat|yeniden-ac|duzelt|iptal)$/.exec(path);
@@ -288,7 +293,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
       return statikGonder(req, res, path === '/' ? '/index.html' : path, dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
-      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod });
+      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...err.ek });
       log(__('Beklenmeyen hata: {0}', [err?.stack || err]));
       return json(res, 500, { hata: __('İstek işlenemedi.') });
     }

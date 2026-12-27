@@ -67,7 +67,7 @@ async function api(yol, govde) {
     body: JSON.stringify(govde),
   });
   const g = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(g.hata || __('İstek tamamlanamadı ({0}).', [r.status])); e.kod = g.kod; throw e; }
+  if (!r.ok) { const e = new Error(g.hata || __('İstek tamamlanamadı ({0}).', [r.status])); e.kod = g.kod; e.satirSorunlari = g.satirSorunlari; throw e; }
   return g;
 }
 
@@ -253,6 +253,22 @@ const dosyaHatasi = (err) => ({
   'metin-degil': __('Dosya CSV değil ya da bozuk.'), kodlama: __('Dosya CSV değil ya da bozuk.'),
 }[err.kod] ?? err.message);
 
+/** Okunamayan ya da kuşkulu satırlar: satır numarası ve cümle, arayüz dilinde (sunucu yazma isteğine Türkçe yanıt verir). */
+async function satirListesi(l) {
+  const { kodMetni } = await import('./ice-aktarma.js');
+  return el('ul', {}, ...l.slice(0, 20).map((x) => el('li', {}, __('{0}. satır: {1}', [x.satir, kodMetni(x.neden, window.DIL)]))), l.length > 20 ? el('li', {}, __('… ve {0} satır daha.', [l.length - 20])) : null);
+}
+async function dosyaHataKutusu(err) {
+  if (!err.satirSorunlari?.length) return [el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), ...String(err.message).split('\n').map((x) => el('p', {}, __d(x)))];
+  return [el('p', {}, __('Okunamayan satır var, hiçbir şey yazılmadı:')), await satirListesi(err.satirSorunlari)];
+}
+/** Önizlemedeki uyarılar; kuşkulu satır varsa "Uygula" onlar görülerek basılır. */
+async function dosyaUyarilari(o) {
+  const { uyariMetni } = await import('./ice-aktarma.js');
+  return [...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
+    ...(o.kuskulu?.length ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.')), await satirListesi(o.kuskulu)] : [])];
+}
+
 async function iceAl(tur, girdi) {
   const dosya = girdi.files?.[0];
   girdi.value = '';
@@ -269,15 +285,15 @@ async function iceAl(tur, girdi) {
   try {
     const d = await api(`/v1/tanimlar/${tur}/ice`, { csv, dene: true });
     sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' },
-      el('p', {}, __('{0}: {1} kayıt okundu · {2} yeni · {3} düzeltme. Uygularsan bu kayıtlar yazılır; dosyada olmayanlar değişmez.', [dosya.name, d.kayit, d.ekle, d.duzelt])),
+      el('p', {}, __('{0}: {1} kayıt okundu · {2} yeni · {3} düzeltme. Uygularsan bu kayıtlar yazılır; dosyada olmayanlar değişmez.', [dosya.name, d.kayit, d.ekle, d.duzelt])), ...await dosyaUyarilari(d),
       el('div', { class: 'dugmeler' },
         el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
-          try { const r = await api(`/v1/tanimlar/${tur}/ice`, { csv }); sonuc.replaceChildren(el('p', { role: 'status' }, __('{0} kayıt yazıldı.', [r.yazilan]))); await yukle(); }
+          try { const r = await api(`/v1/tanimlar/${tur}/ice`, { csv, onay: !!d.kuskulu?.length }); sonuc.replaceChildren(el('p', { role: 'status' }, __('{0} kayıt yazıldı.', [r.yazilan]))); await yukle(); }
           catch (err) { sonuc.replaceChildren(el('p', { class: 'hata', role: 'alert' }, __d(err.message))); }
         } }, __('Uygula')),
         el('button', { type: 'button', class: 'dugme', onclick: () => sonuc.replaceChildren() }, __('Vazgeç')))));
   } catch (err) {
-    sonuc.replaceChildren(el('div', { class: 'hata', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, __d(err.message))));
+    sonuc.replaceChildren(el('div', { class: 'hata', role: 'alert' }, ...await dosyaHataKutusu(err)));
   }
 }
 
@@ -323,7 +339,7 @@ const yoneticiAnahtari = () => { try { return sessionStorage.getItem('yonetici-a
 async function topluGonder(yol, govde) {
   const r = await fetch(yol, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${yoneticiAnahtari()}` }, body: JSON.stringify(govde) });
   const g = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 401 ? __('Anahtar tanınmadı. Kurulumdaki YONETICI_ANAHTARLARI değerini gir.') : g.hata || __('İstek tamamlanamadı ({0}).', [r.status]));
+  if (!r.ok) throw Object.assign(new Error(r.status === 401 ? __('Anahtar tanınmadı. Kurulumdaki YONETICI_ANAHTARLARI değerini gir.') : g.hata || __('İstek tamamlanamadı ({0}).', [r.status])), { satirSorunlari: g.satirSorunlari });
   return g;
 }
 function topluCiz(kart) {
@@ -347,12 +363,12 @@ function topluCiz(kart) {
       try { const { metinCoz } = await import('./ice-aktarma.js'); csv = metinCoz(new Uint8Array(await d.arrayBuffer())).metin; } catch (err) { return yaz('hata', dosyaHatasi(err)); }
       try {
         const o = await topluGonder(yol, { csv, dene: true });
-        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), ...(o.uyarilar ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', u)), el('div', { class: 'dugmeler' },
+        sonuc.replaceChildren(el('div', { class: 'durum-kutu', role: 'status' }, el('p', {}, ozet(o)), ...await dosyaUyarilari(o), el('div', { class: 'dugmeler' },
           el('button', { type: 'button', class: 'dugme birincil', onclick: async (e2) => {
             e2.target.disabled = true;
-            try { const r = await topluGonder(yol, { csv }); yaz('durum-kutu', __('{0} kayıt yazıldı.', [r.yazilan])); } catch (err) { yaz('hata', err.message); }
+            try { const r = await topluGonder(yol, { csv, onay: !!o.kuskulu?.length }); yaz('durum-kutu', __('{0} kayıt yazıldı.', [r.yazilan])); } catch (err) { yaz('hata', err.message); }
           } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => sonuc.replaceChildren() }, __('Vazgeç')))));
-      } catch (err) { yaz('hata', __('Dosyada hata var, hiçbir şey değişmedi:') + '\n' + err.message); }
+      } catch (err) { sonuc.replaceChildren(el('div', { class: 'hata', role: 'alert' }, ...await dosyaHataKutusu(err))); }
     } });
     return el('div', { class: 'toplu-blok' }, el('h3', {}, baslik), el('p', { class: 'aciklama' }, aciklama),
       el('div', { class: 'dugmeler' }, ...dugmeler, el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya), sonuc);

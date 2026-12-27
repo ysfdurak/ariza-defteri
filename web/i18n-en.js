@@ -553,11 +553,8 @@ window.I18N_EN = {
  "Yeniden açıldı": "Reopened",
  "Arıza türü adı": "Failure type name",
  "Çözen adı": "Fixed by (name)",
- "Dosyada {0} veri satırı var ama {1} satır okunabildi; dosyayı denetle.": "The file has {0} data rows but only {1} could be read; check the file.",
  "Uyarı:": "Warning:",
- "{0}. satırda açılan tırnak (\") dosyanın sonuna kadar kapanmıyor; sonraki satırlar tek hücre olarak okunurdu. Tırnağı kapat ya da sil.": "The quote (\") opened on row {0} is never closed; the following rows would be read as one cell. Close or delete the quote.",
- "{0}. satırda açılan tırnak (\") {1}. satırda kapanıyor: aradaki {2} satır tek hücre olarak okunurdu. Tırnak fazlaysa sil; hücrede satır sonu varsa kaldır.": "The quote (\") opened on row {0} closes on row {1}: the {2} rows in between would be read as one cell. Delete the quote if it is stray; remove line breaks inside the cell.",
- "{0}. satır: \"{1}\" sütunundaki hücre çok uzun (en çok 32.767 karakter); satır okunamadı.": "Row {0}: the cell in column \"{1}\" is too long (32,767 characters at most); the row could not be read.",
- "{0} satırın alan sayısı başlıktan fazla (başlıkta {1} sütun var); ilk örnek: {2}. satır. Hücrede ayraç ({3}) varsa hücreyi tırnak içine al.": "{0} rows have more fields than the header (the header has {1} columns); first example: row {2}. If a cell contains the separator ({3}), put the cell in quotes.",
- "{0} satırın alan sayısı başlıktan az; eksik hücreler boş sayıldı; ilk örnek: {1}. satır.": "{0} rows have fewer fields than the header; missing cells were read as empty; first example: row {1}."
+ "Okunamayan satır var, hiçbir şey yazılmadı:": "Some rows could not be read, nothing was saved:",
+ "Kuşkulu okunan satır var, hiçbir şey yazılmadı. Satırlar doğruysa onayla yeniden gönderilmeli (onay: true):": "Some rows were read doubtfully, nothing was saved. If the rows are correct, send again with confirmation (onay: true):",
+ "Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.": "Some rows were read doubtfully. Apply if they are correct; otherwise fix the file."
 };

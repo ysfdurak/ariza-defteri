@@ -13,7 +13,7 @@
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from './katalog.js';
-import { TAKVIM, oncekiGundenBaslar, vardiyaBul } from './vardiya.js';
+import { TAKVIM, oncekiGundenBaslar } from './vardiya.js';
 import { bakimGorunumu, kullanimDk } from './uretici.js';
 import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
@@ -30,7 +30,7 @@ export const oranYuvarla = (x, kayipVar) => (x == null ? null : Math.min(kayipVa
  * çift saymaz: aynı RT-HID iki kez bildirilince arıza sayısı 2, MTBF yarı oluyordu. Kural: önceki kayıt (ya da küme)
  * kapanmadan başlayan aynı ekipman + aynı tür kaydı ona katılır; küme ilk başlangıçtan son bitişe kadar sürer, biri
  * açıksa küme açıktır, çözen ve işlem en son biten kayıttan gelir. Planlı bakım birleştirilmez.
- * Birleşmeyen kayıt aynı nesne olarak döner (kayipDakikalari'nın Map anahtarları bozulmaz); sıra korunur. İdempotenttir.
+ * Birleşmeyen kayıt aynı nesne olarak döner (açık iş listesi için; dönem hesapları aynı kuralı kumeAkisi ile akıştan uygular); sıra korunur. İdempotenttir.
  * @returns {object[]} birleşen kümenin temsilcisinde birlesen: [katılan kimlikler]
  */
 export function cakisanlariBirlestir(kayitlar) {
@@ -70,40 +70,96 @@ export function cakisanlariBirlestir(kayitlar) {
 export const donemeDeger = (k, bas) => k.baslangic >= bas || !kapali(k) || k.bitis > bas;
 
 /**
- * Her kaydın döneme düşen dakikası: [bas, simdi] ile kesişen kısım. Süren kayıt simdi'ye kadar sayılır. Aynı ekipmanda
- * çakışan duruşlar bir kez sayılır: ortak dakika önce başlayana yazılır. Ekipman tablosu, Pareto, kayıp dağılımı ve
- * 24 saatlik kart aynı dağıtımı kullanır; bu yüzden toplamları birbirini tutar.
- * Hız ve kalite kayıpları duruş değildir: süreleri kesişir ama duruşla çakışması düşülmez.
- * @returns {Map<object, { dk: number, bas: number, bit: number, durus: boolean }>} planlı bakım girmez
+ * Akış hesabı (27 Aralık 2026, ikinci tur): göstergeler kayıt dizisinden değil, (ekipman, başlangıç, kayıt no) sırasıyla TEK TEK
+ * gelen satırlardan çıkar. Bütün satırları diziye alan hesap 256 MB'lık kapta 100.000 kayıtta süreci düşürüyordu; burada yalnız
+ * sayaçlar ve o anda süren arızalar bellekte durur. Veritabanı satırları bu sırayla verir (store.js kayitAkisi); dizi alan eski
+ * işlevler (ekipmanOzeti, pareto …) aynı toplayıcıları `besle` ile kullanır: iki ayrı hesap yoktur.
+ *
+ * Çakışan kayıtların birleştirilmesi (cakisanlariBirlestir ile aynı kural): biten küme, kendisinden sonra ya da bittiği anda
+ * başlayan ilk satırla kesinleşir; süren küme hemen kesindir (açık kalır). cikti(küme) çağrıları başlangıç sırasındadır.
  */
-export function kayipDakikalari(kayitlar, { bas = -Infinity, simdi }) {
-  const sonuc = new Map();
-  const doluluk = new Map(); // ekipman → şimdiye kadar sayılan duruşun bitişi
-  const sirali = kayitlar.filter(kayipMi).sort((a, b) => a.baslangic - b.baslangic || String(a.id).localeCompare(String(b.id)));
-  for (const k of sirali) {
-    const durus = DURUS_KAYIPLARI.has(k.kayip);
-    const b = Math.max(k.baslangic, bas, durus ? doluluk.get(k.ekipman) ?? -Infinity : -Infinity);
-    const s = Math.min(k.bitis ?? simdi, simdi);
-    const tam = kapali(k) && b === k.baslangic && s === k.bitis;
-    sonuc.set(k, { dk: tam ? k.sure_dk : Math.max(0, Math.round((s - b) / 60_000)), bas: b, bit: s, durus });
-    if (durus && s > b) doluluk.set(k.ekipman, s);
-  }
-  return sonuc;
+function kumeAkisi(cikti) {
+  let ekipman = null, sira = [], bas = 0;
+  let son = new Map(); // tür → küme
+  const birak = (hepsi, an) => {
+    while (bas < sira.length && (hepsi || sira[bas].bitis == null || sira[bas].bitis <= an)) {
+      const c = sira[bas]; sira[bas++] = undefined;
+      if (c.uye) c.sure_dk = c.bitis == null ? null : Math.max(1, Math.round((c.bitis - c.baslangic) / 60_000));
+      cikti(c);
+    }
+    if (bas === sira.length) { sira.length = 0; bas = 0; } else if (bas > 1000) { sira = sira.slice(bas); bas = 0; }
+  };
+  return {
+    /** Planlı bakım verilmez. Tek başına kalan kayıt aynı nesne olarak çıkar (kopyalanmaz), satır değiştirilmez. */
+    ekle(k) {
+      if (k.ekipman !== ekipman) { birak(true); ekipman = k.ekipman; son = new Map(); }
+      let c = son.get(k.tur);
+      if (c && (c.bitis == null || k.baslangic < c.bitis)) {
+        // Süren küme çoktan çıktı ve açık kalır; bitmiş küme henüz sıradadır (bitişi k'nin başlangıcından sonra)
+        if (c.bitis != null) {
+          if (!c.uye) { const y = { ...c, uye: 1 }; sira[sira.indexOf(c, bas)] = y; son.set(k.tur, y); c = y; }
+          c.uye++;
+          if (k.bitis == null) { c.bitis = null; c.cozen = null; } else if (k.bitis > c.bitis) { c.bitis = k.bitis; c.cozen = k.cozen; }
+        }
+      } else { son.set(k.tur, k); sira.push(k); }
+      birak(false, k.baslangic);
+    },
+    bitir() { birak(true); },
+  };
 }
 
 /**
- * Planlı bakımların [vb, vs) vardiyasına düşen dakikası. Bakım, başladığı vardiyaya bütün süresiyle yazılmaz: her
- * vardiyadan o vardiyayla kesişen kısmı düşülür (12:00-22:00 bakım 08-16 vardiyasından 240, 16-24 vardiyasından 360 dk).
- * Süren bakım simdi'ye kadar sayılır. Özet (planliSure) ve /v1/uretim (toplu.js gercekUretimTamamla) AYNI işlevi
- * kullanır: eskiden özet bakımı başladığı vardiyaya yazıp sıfırda kesiyor, taşan kısım kayboluyordu (27 Aralık 2026).
+ * Sırayla gelen kaydın döneme düşen dakikası: [bas, simdi] ile kesişen kısım. Süren kayıt simdi'ye kadar sayılır. Aynı
+ * ekipmanda çakışan duruşlar bir kez sayılır: ortak dakika önce başlayana yazılır. Ekipman tablosu, Pareto, kayıp dağılımı ve
+ * 24 saatlik kart aynı dağıtımı kullanır; bu yüzden toplamları birbirini tutar. Hız ve kalite kayıpları duruş değildir:
+ * süreleri kesişir ama duruşla çakışması düşülmez. Planlı bakım verilmez.
+ * @returns {(k: object) => { dk: number, bas: number, bit: number, durus: boolean }}
+ */
+export function dakikaSayaci({ bas = -Infinity, simdi }) {
+  let ekipman = null, doluluk = -Infinity; // şimdiye kadar sayılan duruşun bitişi
+  return (k) => {
+    if (k.ekipman !== ekipman) { ekipman = k.ekipman; doluluk = -Infinity; }
+    const durus = DURUS_KAYIPLARI.has(k.kayip);
+    const b = Math.max(k.baslangic, bas, durus ? doluluk : -Infinity);
+    const s = Math.min(k.bitis ?? simdi, simdi);
+    const tam = kapali(k) && b === k.baslangic && s === k.bitis;
+    if (durus && s > b) doluluk = s;
+    return { dk: tam ? k.sure_dk : Math.max(0, Math.round((s - b) / 60_000)), bas: b, bit: s, durus };
+  };
+}
+
+/** Dizi → akış: satırlar (ekipman, başlangıç, kayıt no) sırasına konup toplayıcıya verilir. */
+export function besle(toplayici, kayitlar) {
+  const sirali = [...kayitlar].sort((a, b) => (a.ekipman < b.ekipman ? -1 : a.ekipman > b.ekipman ? 1 : a.baslangic - b.baslangic || String(a.id).localeCompare(String(b.id))));
+  for (const k of sirali) toplayici.ekle(k);
+  return toplayici.sonuc();
+}
+/** a, b'den daha yeni mi (listelerdeki sıra: en yeni üstte)? Eşit sayılı satırların sırası buna göredir. */
+const dahaYeni = (a, b) => !b || a.baslangic > b.baslangic || (a.baslangic === b.baslangic && String(a.id) > String(b.id));
+const yeniUstte = (a, b) => (dahaYeni(a.yeni, b.yeni) ? -1 : 1);
+
+/**
+ * Planlı bakım kayıtları → birleştirilmiş, sıralı [bas, bit) aralıkları. Aynı ekipmanda çakışan iki bakım bir kez sayılır
+ * (10-12 ve 11-13 bakımları 180 dk'dır, 240 değil). Süren bakım simdi'ye kadardır.
  * @param {{ baslangic: number, bitis: number | null }[]} bakimlar tek ekipmanın planlı bakım kayıtları
  */
-export function bakimDakikasi(bakimlar, vb, vs, simdi) {
-  let ms = 0;
-  for (const k of bakimlar) {
-    const ortak = Math.min(vs, k.bitis ?? simdi, simdi) - Math.max(vb, k.baslangic);
-    if (ortak > 0) ms += ortak;
+export function bakimAraliklari(bakimlar, simdi) {
+  const l = bakimlar.map((k) => [k.baslangic, Math.min(k.bitis ?? simdi, simdi)]).filter(([b, s]) => s > b).sort((a, b) => a[0] - b[0]);
+  const sonuc = [];
+  for (const a of l) {
+    const son = sonuc.at(-1);
+    if (son && a[0] <= son[1]) son[1] = Math.max(son[1], a[1]); else sonuc.push(a);
   }
+  return sonuc;
+}
+/**
+ * Bakım aralıklarının [vb, vs) vardiyasına düşen dakikası. Bakım, başladığı vardiyaya bütün süresiyle yazılmaz: her vardiyadan
+ * o vardiyayla kesişen kısmı düşülür (12:00-22:00 bakım 08-16 vardiyasından 240, 16-24 vardiyasından 360 dk). Özet ve
+ * /v1/uretim (toplu.js gercekUretimTamamla) AYNI işlevi kullanır (27 Aralık 2026).
+ */
+export function bakimDakikasi(araliklar, vb, vs) {
+  let ms = 0;
+  for (const [b, s] of araliklar) { if (b >= vs) break; const ortak = Math.min(vs, s) - Math.max(vb, b); if (ortak > 0) ms += ortak; }
   return ms / 60_000;
 }
 
@@ -111,40 +167,45 @@ export function bakimDakikasi(bakimlar, vb, vs, simdi) {
  * Ekipmanın dönemdeki planlı süresi ve bu sürenin duruşta geçen kısmı (dk). Planlı süre /v1/uretim'deki planli_dk ile
  * aynıdır: ekipmanın vardiyada kullanıldığı süre, planlı bakım düşülmüş. Süren vardiya yalnız geçen kısmı kadar sayılır.
  * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
+ * Duruşlar tek tek verilir (durusEkle), bellekte yalnız vardiya toplamları durur.
  */
-function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar, { basMs = null, vardiya = null } = {}) {
+function planliSayaci(ekipman, gunSayisi, bugun, simdi, planli, { basMs = null, vardiya = null } = {}) {
   const ilk = anMs(gunEkle(bugun, -(gunSayisi - 1)));
   // basMs: gün başı olmayan dönem (son 24 saat); vardiya: yalnız o vardiya (pano süzgeci)
   const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
   const sinir = (i, v) => [ilk + i * GUN_MS + Math.round(v.basSaat * 3600e3), ilk + i * GUN_MS + Math.round(v.bitSaat * 3600e3)];
-  const durusDk = new Map();
-  for (const d of duruslar) {
-    for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < d.bit; i++) {
-      for (const v of vardiyalar) {
-        const [vb, vs] = sinir(i, v);
-        const ortak = Math.min(vs, d.bit) - Math.max(vb, d.bas);
-        if (ortak > 0) durusDk.set(`${i}|${v.no}`, (durusDk.get(`${i}|${v.no}`) || 0) + ortak / 60_000);
+  const durusMs = new Float64Array((gunSayisi + 3) * 4); // gün sırası × 4 + vardiya no → ms
+  return {
+    durusEkle(d) {
+      for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < d.bit && i < gunSayisi + 3; i++) {
+        for (const v of vardiyalar) {
+          const [vb, vs] = sinir(i, v);
+          const ortak = Math.min(vs, d.bit) - Math.max(vb, d.bas);
+          if (ortak > 0) durusMs[i * 4 + v.no] += ortak;
+        }
       }
-    }
-  }
-  let planliDk = 0, durus = 0;
-  // 23:00'te başlayıp ertesi güne yazılan vardiya sürerken bugünün planlı süresine girsin
-  for (let i = 0; i < gunSayisi + (oncekiGundenBaslar() ? 1 : 0); i++) {
-    const gun = istanbulGunu(ilk + i * GUN_MS);
-    for (const v of vardiyalar) {
-      const [vb, vs] = sinir(i, v);
-      if (vb >= simdi || (basMs != null && vs <= basMs)) continue;
-      // Dönem vardiyanın ortasında başlıyorsa (son 24 saat) planlı süre ve bakım, vardiyanın döneme düşen payı kadar sayılır
-      const kesik = basMs != null && vb < basMs;
-      const bakim = bakimDakikasi(bakimlar, vb, vs, simdi);
-      const net = kesik
-        ? Math.max(0, (planli(ekipman, gun, v.no) - bakim) * Math.max(0, Math.min(simdi, vs) - basMs) / (vs - vb))
-        : Math.max(0, planli(ekipman, gun, v.no) * Math.min(1, (simdi - vb) / (vs - vb)) - bakim);
-      planliDk += net;
-      durus += Math.min(net, durusDk.get(`${i}|${v.no}`) || 0);
-    }
-  }
-  return { planliDk, durus };
+    },
+    /** bakimlar: döneme değen planlı bakımlar; dönemden önce başlayıp dönemde bitenler DAHİL. */
+    sonuc(bakimlar) {
+      const araliklar = bakimAraliklari(bakimlar, simdi);
+      let planliDk = 0, durus = 0;
+      // 23:00'te başlayıp ertesi güne yazılan vardiya sürerken bugünün planlı süresine girsin
+      for (let i = 0; i < gunSayisi + (oncekiGundenBaslar() ? 1 : 0); i++) {
+        const gun = istanbulGunu(ilk + i * GUN_MS);
+        for (const v of vardiyalar) {
+          const [vb, vs] = sinir(i, v);
+          if (vb >= simdi || (basMs != null && vs <= basMs)) continue;
+          // Dönem vardiyanın ortasında başlıyorsa (son 24 saat) planlı süre vardiyanın döneme düşen payı kadar sayılır; bakımın da
+          // yalnız döneme düşen dakikası düşülür (08:15-13:15 bakım, dönem 10:15'te başlıyorsa 180 dk)
+          const bas = basMs != null && vb < basMs ? basMs : vb;
+          const net = Math.max(0, planli(ekipman, gun, v.no) * Math.max(0, Math.min(simdi, vs) - bas) / (vs - vb) - bakimDakikasi(araliklar, bas, vs));
+          planliDk += net;
+          durus += Math.min(net, durusMs[i * 4 + v.no] / 60_000);
+        }
+      }
+      return { planliDk, durus };
+    },
+  };
 }
 
 /** Bir kaydın dışarıya verilen biçimi: kodların yanında adlar, saatler okunur biçimde. */
@@ -187,41 +248,113 @@ export function kayitGorunumu(k) {
  * @param {'uretim'|'varsayim'} [o.planliKaynak] planlı sürenin dayanağı (yanıta yazılır)
  * @param {(e: object) => object} [o.bakim] ekipmanın bakım durumu
  */
-export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 24), planli = kullanimDk, planliKaynak = 'uretim', bakim = (e) => bakimGorunumu(e, simdi - 1), basMs = null, vardiya = null } = {}) {
-  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
-  const bas = basMs ?? anMs(gunEkle(bugun, -(gunSayisi - 1)));
-  const dakikalar = kayipDakikalari(kayitlar, { bas, simdi });
-  // Pasif ekipman, dönemde kaydı yoksa listelenmez (Tanımlar ekranı; geçmişi olan pasif ekipman görünmeye devam eder)
-  return EKIPMANLAR.filter((e) => !e.pasif || kayitlar.some((k) => k.ekipman === e.kod)).map((e) => {
-    const hepsi = kayitlar.filter((k) => k.ekipman === e.kod);
-    const kendi = hepsi.filter((k) => k.baslangic >= bas);
-    const arizalar = kendi.filter((k) => k.kayip === 'ariza');
-    const bitenAriza = arizalar.filter(kapali);
-    const duruslar = hepsi.map((k) => dakikalar.get(k)).filter((d) => d?.durus && d.bit > d.bas);
-    const durusDk = duruslar.reduce((t, d) => t + d.dk, 0);
-    const arizaDk = bitenAriza.reduce((t, k) => t + k.sure_dk, 0);
-    const p = planliSure(e, gunSayisi, bugun, simdi, planli, kendi.filter((k) => !kayipMi(k)), duruslar, { basMs, vardiya });
-    const turler = {};
-    for (const k of kendi.filter(kayipMi)) turler[k.tur] = (turler[k.tur] || 0) + 1;
-    const [enSik, ikinci] = Object.entries(turler).sort((a, b) => b[1] - a[1]);
-    const b = bakim(e);
-    return {
-      kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge, ...(e.pasif ? { pasif: true } : {}),
-      arizaSayisi: arizalar.length,
-      digerKayipSayisi: kendi.filter((k) => kayipMi(k) && k.kayip !== 'ariza').length,
-      acik: hepsi.filter((k) => kayipMi(k) && !kapali(k)).length,
-      bakimda: hepsi.some((k) => !kayipMi(k) && !kapali(k)),
-      durusDk,
-      planliDk: Math.round(p.planliDk),
-      planliKaynak,
-      planliSuredeDurusDk: Math.round(p.durus),
-      mttrDk: bitenAriza.length ? yuvarla(arizaDk / bitenAriza.length) : null,
-      mtbfSaat: arizalar.length ? yuvarla((p.planliDk - p.durus) / 60 / arizalar.length) : null,
-      kullanilabilirlik: p.planliDk > 0 ? oranYuvarla(1 - p.durus / p.planliDk, p.durus > 0) : null,
-      enSikTur: enSik ? { kod: enSik[0], ad: turBul(enSik[0])?.ad, adet: enSik[1], esit: ikinci?.[1] === enSik[1] } : null,
-      bakim: { sonBakim: b.sonBakim, sonrakiPlan: b.sonrakiPlan, gecikmede: b.gecikmede, gecikmeGun: b.gecikmeGun, bakimdanBeriSaat: b.bakimdanBeriSaat, periyotSaat: b.periyotSaat },
-    };
+export const ekipmanOzeti = (kayitlar, gunSayisi, bugun, o) => besle(gostergeToplayici({ ozet: { gunSayisi, bugun, ...o } }), kayitlar).ozetler;
+
+/**
+ * Bir dönemin göstergeleri tek geçişte: ekipman özetleri (ozet verilirse), Pareto, kayıp dağılımı ve kart sayıları.
+ * Satırlar (ekipman, başlangıç, kayıt no) sırasıyla ekle()'ye verilir; döneme değen bütün kayıtlar (önceden başlayanlar dahil).
+ * @param {object} o
+ * @param {number} [o.bas] dönem başı (ozet verilirse ondan)
+ * @param {number} [o.simdi]
+ * @param {object} [o.ozet] ekipmanOzeti seçenekleri ve { gunSayisi, bugun }
+ */
+export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = Date.now(), ozet = null } = {}) {
+  const { gunSayisi, bugun, planli = kullanimDk, planliKaynak = 'uretim', basMs = null, vardiya = null } = ozet ?? {};
+  const simdi = ozet ? ozet.simdi ?? anMs(bugun, 24) : simdiVer;
+  const bakim = ozet?.bakim ?? ((e) => bakimGorunumu(e, simdi - 1));
+  const bas = ozet ? basMs ?? anMs(gunEkle(bugun, -(gunSayisi - 1))) : basVer;
+  const ekipmanlar = new Map(); // kod → sayaçlar
+  const turler = new Map();     // Pareto: tür → { adet, durusDk, durus, ilk }
+  const kayiplar = new Map();   // kayıp → { adet, durusDk }
+  const kart = { ariza: 0, digerKayip: 0, acik: 0, durusDk: 0 };
+  const say = dakikaSayaci({ bas, simdi });
+  const ek = (kod) => {
+    let x = ekipmanlar.get(kod);
+    if (!x) {
+      const e = ozet ? ekipmanBul(kod) : null;
+      ekipmanlar.set(kod, x = { kayit: false, ariza: 0, diger: 0, acik: 0, bakimda: false, durusDk: 0, biten: 0, arizaDk: 0, turler: new Map(), bakimlar: [], sure: e ? planliSayaci(e, gunSayisi, bugun, simdi, planli, { basMs, vardiya }) : null });
+    }
+    return x;
+  };
+  const akis = kumeAkisi((k) => {
+    const d = say(k), icinde = k.baslangic >= bas, ariza = k.kayip === 'ariza';
+    // Pareto ve kayıp dağılımı: dönemden önce başlayıp dönemde süren kayıt da vardır
+    let t = turler.get(k.tur);
+    if (!t) turler.set(k.tur, t = { kod: k.tur, adet: 0, durusDk: 0, durus: d.durus, ilk: k });
+    else if (k.baslangic < t.ilk.baslangic || (k.baslangic === t.ilk.baslangic && k.id < t.ilk.id)) { t.ilk = k; t.durus = d.durus; }
+    t.adet++; t.durusDk += d.dk;
+    let kg = kayiplar.get(k.kayip);
+    if (!kg) kayiplar.set(k.kayip, kg = { adet: 0, durusDk: 0 });
+    kg.adet++; kg.durusDk += d.dk;
+    if (icinde) { if (ariza) kart.ariza++; else kart.digerKayip++; if (!kapali(k)) kart.acik++; }
+    if (d.durus) kart.durusDk += d.dk;
+    if (!ozet) return;
+    const x = ek(k.ekipman);
+    if (!kapali(k)) x.acik++;
+    if (d.durus && d.bit > d.bas) { x.durusDk += d.dk; x.sure?.durusEkle(d); }
+    if (!icinde) return;
+    if (ariza) { x.ariza++; if (kapali(k)) { x.biten++; x.arizaDk += k.sure_dk; } } else x.diger++;
+    const g = x.turler.get(k.tur);
+    if (!g) x.turler.set(k.tur, { kod: k.tur, adet: 1, yeni: k }); else { g.adet++; if (dahaYeni(k, g.yeni)) g.yeni = k; }
   });
+  return {
+    /** suzgecte false: kayıt vardiya süzgecinin dışında başlamış. Planlı bakımı yine süreden düşülür, başka sayıya girmez. */
+    ekle(k, suzgecte = true) {
+      if (!kayipMi(k)) {
+        if (!ozet) return;
+        const x = ek(k.ekipman);
+        x.bakimlar.push({ baslangic: k.baslangic, bitis: k.bitis });
+        if (suzgecte) { x.kayit = true; if (!kapali(k)) x.bakimda = true; }
+        return;
+      }
+      if (!suzgecte) return;
+      if (ozet) ek(k.ekipman).kayit = true;
+      akis.ekle(k);
+    },
+    sonuc() {
+      akis.bitir();
+      return { ozetler: ozet ? ozetler() : null, pareto: paretoSatirlari(), kayiplar: kayipSatirlari(), kart };
+    },
+  };
+
+  function ozetler() {
+    // Pasif ekipman, dönemde kaydı yoksa listelenmez (Tanımlar ekranı; geçmişi olan pasif ekipman görünmeye devam eder)
+    return EKIPMANLAR.filter((e) => !e.pasif || ekipmanlar.get(e.kod)?.kayit).map((e) => {
+      const x = ek(e.kod);
+      const p = x.sure.sonuc(x.bakimlar);
+      const [enSik, ikinci] = [...x.turler.values()].sort((a, b) => b.adet - a.adet || yeniUstte(a, b));
+      const b = bakim(e);
+      return {
+        kod: e.kod, ad: e.ad, tip: e.tip, tipAd: TIPLER[e.tip].ad, bolge: e.bolge, ...(e.pasif ? { pasif: true } : {}),
+        arizaSayisi: x.ariza,
+        digerKayipSayisi: x.diger,
+        acik: x.acik,
+        bakimda: x.bakimda,
+        durusDk: x.durusDk,
+        planliDk: Math.round(p.planliDk),
+        planliKaynak,
+        planliSuredeDurusDk: Math.round(p.durus),
+        mttrDk: x.biten ? yuvarla(x.arizaDk / x.biten) : null,
+        mtbfSaat: x.ariza ? yuvarla((p.planliDk - p.durus) / 60 / x.ariza) : null,
+        kullanilabilirlik: p.planliDk > 0 ? oranYuvarla(1 - p.durus / p.planliDk, p.durus > 0) : null,
+        enSikTur: enSik ? { kod: enSik.kod, ad: turBul(enSik.kod)?.ad, adet: enSik.adet, esit: ikinci?.adet === enSik.adet } : null,
+        bakim: { sonBakim: b.sonBakim, sonrakiPlan: b.sonrakiPlan, gecikmede: b.gecikmede, gecikmeGun: b.gecikmeGun, bakimdanBeriSaat: b.bakimdanBeriSaat, periyotSaat: b.periyotSaat },
+      };
+    });
+  }
+  function paretoSatirlari() {
+    const satirlar = [...turler.values()].sort((a, b) => b.durusDk - a.durusDk || b.adet - a.adet || a.ilk.baslangic - b.ilk.baslangic || (a.ilk.id < b.ilk.id ? -1 : 1));
+    const toplam = satirlar.reduce((t, x) => t + x.durusDk, 0);
+    let kum = 0;
+    return satirlar.map(({ ilk: _, ...x }) => {
+      kum += x.durusDk;
+      const t = turBul(x.kod);
+      return { ...x, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(x.durusDk / (toplam || 1), 3), kumulatif: yuvarla(kum / (toplam || 1), 3) };
+    });
+  }
+  function kayipSatirlari() {
+    return Object.keys(KAYIPLAR).filter((k) => k !== 'planli').map((k) => ({ kod: k, ad: KAYIPLAR[k], adet: 0, durusDk: 0, ...kayiplar.get(k) })).sort((a, b) => b.durusDk - a.durusDk);
+  }
 }
 
 /**
@@ -229,67 +362,57 @@ export function ekipmanOzeti(kayitlar, gunSayisi, bugun, { simdi = anMs(bugun, 2
  * Süren kayıt simdi'ye kadar sayılır. durus: false olan satır (hız, kalite) ekipmanın duruş toplamına girmez;
  * durus: true satırların toplamı ekipman tablosunun duruş toplamına eşittir.
  */
-export function pareto(kayitlar, { tip, ekipman, bas, simdi = Date.now() } = {}) {
-  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
-  const gruplar = new Map();
-  for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) {
-    if (ekipman && k.ekipman !== ekipman) continue;
-    if (tip && ekipmanBul(k.ekipman)?.tip !== tip) continue;
-    const g = gruplar.get(k.tur) || { kod: k.tur, adet: 0, durusDk: 0, durus: d.durus };
-    g.adet++;
-    g.durusDk += d.dk;
-    gruplar.set(k.tur, g);
-  }
-  const satirlar = [...gruplar.values()].sort((a, b) => b.durusDk - a.durusDk || b.adet - a.adet);
-  const toplam = satirlar.reduce((t, s) => t + s.durusDk, 0);
-  let kum = 0;
-  return satirlar.map((s) => {
-    kum += s.durusDk;
-    const t = turBul(s.kod);
-    return { ...s, ad: t?.ad, kayip: t?.kayip, pay: yuvarla(s.durusDk / (toplam || 1), 3), kumulatif: yuvarla(kum / (toplam || 1), 3) };
-  });
-}
+export const pareto = (kayitlar, { tip, ekipman, bas, simdi } = {}) => besle(gostergeToplayici({ bas, simdi }),
+  kayitlar.filter((k) => (!ekipman || k.ekipman === ekipman) && (!tip || ekipmanBul(k.ekipman)?.tip === tip))).pareto;
 
 /** 6 büyük kayba göre kayıp süresi (duruş kayıpları + hız + kalite); dakikalar Pareto ile aynı dağıtımdan. */
-export function kayipDagilimi(kayitlar, { bas, simdi = Date.now() } = {}) {
-  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
-  const t = Object.fromEntries(Object.keys(KAYIPLAR).filter((k) => k !== 'planli').map((k) => [k, { kod: k, ad: KAYIPLAR[k], adet: 0, durusDk: 0 }]));
-  for (const [k, d] of kayipDakikalari(kayitlar, { bas, simdi })) if (t[k.kayip]) { t[k.kayip].adet++; t[k.kayip].durusDk += d.dk; }
-  return Object.values(t).sort((a, b) => b.durusDk - a.durusDk);
-}
+export const kayipDagilimi = (kayitlar, { bas, simdi } = {}) => besle(gostergeToplayici({ bas, simdi }), kayitlar).kayiplar;
 
 /**
  * Kim çözüyor: ekipman tipi başına teknisyen dağılımı (operatörün kendi giderdiği basit duruşlar hariç).
  * Tek kişinin payı yüksekse o kişi ayrılınca/izne çıkınca o ekipman tipinde onarım uzar: Emanet'in risk sinyali.
  */
-export function cozenDagilimi(kayitlar) {
-  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
-  const tipler = {};
-  const grup = (tip) => (tipler[tip] ||= { tip, tipAd: TIPLER[tip].ad, toplam: 0, rolUyusmuyor: 0, kisiler: {} });
-  for (const k of kayitlar) {
-    if (!kayipMi(k) || !kapali(k) || !k.cozen) continue;
-    const kisi = kisiBul(k.cozen);
-    const tip = ekipmanBul(k.ekipman)?.tip;
-    // Rolü uymayan çözen (operatör, operatörün gideremeyeceği arıza) teknisyen payına girmez, ayrı sayılır (19 Aralık 2026)
-    if (tip && rolUyusmuyorMu(k)) { grup(tip).rolUyusmuyor++; continue; }
-    if (kisi && kisi.rol !== 'teknisyen') continue;
-    if (!tip) continue;
-    const g = grup(tip);
-    g.toplam++;
-    const kk = (g.kisiler[k.cozen] ||= { kod: k.cozen, ad: kisi?.ad ?? k.cozen, adet: 0, sureDk: 0 });
-    kk.adet++;
-    kk.sureDk += k.sure_dk;
-  }
-  return Object.values(tipler).map((g) => {
-    const kisiler = Object.values(g.kisiler)
-      .map((k) => ({ kod: k.kod, ad: k.ad, adet: k.adet, pay: yuvarla(k.adet / g.toplam, 3), ortSureDk: yuvarla(k.sureDk / k.adet) }))
-      .sort((a, b) => b.adet - a.adet);
-    const enBuyukPay = kisiler[0]?.pay ?? 0;
-    // Düzenli çözen: onarımların en az %15'ini ve en az 3 onarımı yapan kişi. 1 ise o tip tek kişiye bağlıdır
-    // (%89'a %11 dağılımda ikinci kişi yedek sayılmaz: "tek kişiye bağımlılık" bulgusuyla aynı sonucu vermeli).
-    const cozebilen = kisiler.filter((k) => k.adet >= 3 && k.pay >= 0.15).length;
-    return { tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, rolUyusmuyor: g.rolUyusmuyor, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, cozebilen, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
-  }).sort((a, b) => b.enBuyukPay - a.enBuyukPay);
+export const cozenDagilimi = (kayitlar) => besle(cozenToplayici(), kayitlar);
+
+/** Kümelenmiş arızalardan çözen sayaçları (cozenToplayici ve bulguToplayici ortak kullanır). */
+function cozenSayaci() {
+  const tipler = new Map();
+  const yenile = (g, k) => { if (dahaYeni(k, g.yeni)) g.yeni = k; return g; };
+  const grup = (tip, k) => {
+    if (!tipler.has(tip)) tipler.set(tip, { tip, tipAd: TIPLER[tip].ad, toplam: 0, rolUyusmuyor: 0, kisiler: new Map(), yeni: k });
+    return yenile(tipler.get(tip), k);
+  };
+  return {
+    ekle(k) {
+      if (!kapali(k) || !k.cozen) return;
+      const kisi = kisiBul(k.cozen);
+      const tip = ekipmanBul(k.ekipman)?.tip;
+      // Rolü uymayan çözen (operatör, operatörün gideremeyeceği arıza) teknisyen payına girmez, ayrı sayılır (19 Aralık 2026)
+      if (tip && rolUyusmuyorMu(k)) { grup(tip, k).rolUyusmuyor++; return; }
+      if (kisi && kisi.rol !== 'teknisyen') return;
+      if (!tip) return;
+      const g = grup(tip, k);
+      g.toplam++;
+      if (!g.kisiler.has(k.cozen)) g.kisiler.set(k.cozen, { kod: k.cozen, ad: kisi?.ad ?? k.cozen, adet: 0, sureDk: 0, yeni: k });
+      const kk = yenile(g.kisiler.get(k.cozen), k);
+      kk.adet++;
+      kk.sureDk += k.sure_dk;
+    },
+    sonuc: () => [...tipler.values()].map((g) => {
+      const kisiler = [...g.kisiler.values()].sort((a, b) => b.adet - a.adet || yeniUstte(a, b))
+        .map((k) => ({ kod: k.kod, ad: k.ad, adet: k.adet, pay: yuvarla(k.adet / g.toplam, 3), ortSureDk: yuvarla(k.sureDk / k.adet) }));
+      const enBuyukPay = kisiler[0]?.pay ?? 0;
+      // Düzenli çözen: onarımların en az %15'ini ve en az 3 onarımı yapan kişi. 1 ise o tip tek kişiye bağlıdır
+      // (%89'a %11 dağılımda ikinci kişi yedek sayılmaz: "tek kişiye bağımlılık" bulgusuyla aynı sonucu vermeli).
+      const cozebilen = kisiler.filter((k) => k.adet >= 3 && k.pay >= 0.15).length;
+      return { yeni: g.yeni, tip: g.tip, tipAd: g.tipAd, toplam: g.toplam, rolUyusmuyor: g.rolUyusmuyor, veriAz: g.toplam < AZ_ONARIM, kisiler, enBuyukPay, cozebilen, risk: enBuyukPay >= 0.7 ? 'yuksek' : enBuyukPay >= 0.5 ? 'orta' : 'dusuk' };
+    }).sort((a, b) => b.enBuyukPay - a.enBuyukPay || yeniUstte(a, b)).map(({ yeni: _, ...g }) => g),
+  };
+}
+/** Çözen dağılımı, akıştan (satır sırası: ekipman, başlangıç, kayıt no). */
+export function cozenToplayici() {
+  const s = cozenSayaci(), akis = kumeAkisi((k) => s.ekle(k));
+  return { ekle(k) { if (kayipMi(k)) akis.ekle(k); }, sonuc() { akis.bitir(); return s.sonuc(); } };
 }
 
 /** Bundan az onarımda pay bir şey söylemez (tek onarım = %100): ekranda risk etiketi yerine "veri az" yazılır. */
@@ -319,24 +442,33 @@ export function binomKuyruk(k, n, p) {
  *    180 günlük sıklığıyla "7 gün içinde yeniden görülme" olasılığı hesaplanır, gözlenen tekrar bundan anlamlı fazlaysa
  *    (binom, p < 0,01) ve en az 2 tekrar varsa bulgu olur. Operatörün kendi giderdiği basit duruşlar girmez.
  */
-export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1), gunSayisi = 180 } = {}) {
-  kayitlar = cakisanlariBirlestir(kayitlar); // aynı arızanın ikinci açık kaydı çift sayılmaz
-  const sonuc = [];
+export const bulgular = (kayitlar, bugun, o) => besle(bulguToplayici(bugun, o), kayitlar);
+
+/** Bulgular, akıştan (satır sırası: ekipman, başlangıç, kayıt no; en az son 180 gün). */
+export function bulguToplayici(bugun, { bakim = (e) => bakimGorunumu(e, anMs(bugun, 24) - 1), gunSayisi = 180 } = {}) {
   const ciftler = new Map();
   const genel = [0, 0, 0, 0, 0, 0, 0];
+  const cozen = cozenSayaci(), tekrar = tekrarSayaci(bugun, gunSayisi);
   let genelToplam = 0;
-  for (const k of kayitlar) {
-    if (!kayipMi(k)) continue;
+  const akis = kumeAkisi((k) => {
     const hg = haftaGunu(k.gun);
     genel[hg]++;
     genelToplam++;
     const a = `${k.ekipman}|${k.tur}`;
-    const g = ciftler.get(a) || { ekipman: k.ekipman, tur: k.tur, toplam: 0, gunler: [0, 0, 0, 0, 0, 0, 0] };
+    const g = ciftler.get(a) || { ekipman: k.ekipman, tur: k.tur, toplam: 0, gunler: [0, 0, 0, 0, 0, 0, 0], yeni: k };
     g.toplam++;
     g.gunler[hg]++;
+    if (dahaYeni(k, g.yeni)) g.yeni = k;
     ciftler.set(a, g);
-  }
-  const denenen = [...ciftler.values()].filter((g) => g.toplam >= 8);
+    cozen.ekle(k);
+    tekrar.ekle(k);
+  });
+  return { ekle(k) { if (kayipMi(k)) akis.ekle(k); }, sonuc() { akis.bitir(); return bulguCumleleri({ ciftler, genel, genelToplam, cozenler: cozen.sonuc(), tekrarlar: tekrar.sonuc(), bakim }); } };
+}
+
+function bulguCumleleri({ ciftler, genel, genelToplam, cozenler, tekrarlar, bakim }) {
+  const sonuc = [];
+  const denenen = [...ciftler.values()].filter((g) => g.toplam >= 8).sort(yeniUstte);
   for (const g of denenen) {
     let enIyi = null;
     for (let gun = 0; gun < 7; gun++) {
@@ -352,7 +484,7 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
       });
     }
   }
-  for (const c of cozenDagilimi(kayitlar)) {
+  for (const c of cozenler) {
     if (c.risk === 'yuksek' && c.toplam >= 10) {
       const k = c.kisiler[0];
       sonuc.push({
@@ -366,7 +498,7 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
     const b = bakim(e);
     if (b.gecikmede) sonuc.push({ tur: 'geciken_bakim', onem: 'orta', ekipman: e.kod, plan: b.sonrakiPlan, metin: __('{0}: planlı bakım {1} gündür gecikmede (plan: {2}).', [e.ad, b.gecikmeGun, gunTr(b.sonrakiPlan)]) });
   }
-  sonuc.push(...tekrarlayanArizalar(kayitlar, bugun, gunSayisi));
+  sonuc.push(...tekrarlar);
   const sira = { tekrarlayan_ariza: 0, tekrarlayan_gun: 1, tek_kisi: 2, geciken_bakim: 3 };
   // id: aynı bulgu her gün aynı kimlikle gelir (ekranda "gördüm" işareti buna bağlanır)
   return sonuc.map((b) => ({ ...b, id: [b.tur, b.ekipman, b.arizaTuru, b.tip, b.kisi, b.haftaGunu, b.tur === 'geciken_bakim' ? b.plan : null].filter((x) => x != null).join('|') }))
@@ -374,46 +506,55 @@ export function bulgular(kayitlar, bugun, { bakim = (e) => bakimGorunumu(e, anMs
 }
 
 /** Tekrarlayan arıza (bkz. bulgular). kayitlar: en az son 180 gün. */
-export function tekrarlayanArizalar(kayitlar, bugun, gunSayisi = 180, { pencereGun = 30, araGun = 7 } = {}) {
+export function tekrarlayanArizalar(kayitlar, bugun, gunSayisi = 180, o) {
+  const t = tekrarSayaci(bugun, gunSayisi, o);
+  const sirali = kayitlar.slice().sort((a, b) => a.baslangic - b.baslangic);
+  for (const k of sirali) t.ekle(k);
+  return t.sonuc();
+}
+/** Çift (ekipman + tür) başına başlangıç sırasıyla gelen arızalardan tekrar sayaçları; ardışık iki arızanın arası yeter. */
+function tekrarSayaci(bugun, gunSayisi = 180, { pencereGun = 30, araGun = 7 } = {}) {
   const sinir = anMs(gunEkle(bugun, -(pencereGun - 1)));
   const tekrarEder = (k) => ['ariza', 'ayar'].includes(k.kayip) && !turBul(k.tur)?.operator;
   // Türün tip başına günlük sıklığı (180 gün, aynı tipteki ekipman sayısına bölünür)
   const turSayisi = new Map();
-  for (const k of kayitlar) if (tekrarEder(k)) turSayisi.set(k.tur, (turSayisi.get(k.tur) || 0) + 1);
-  const gruplar = new Map();
-  for (const k of kayitlar) {
-    if (!tekrarEder(k) || k.baslangic < sinir) continue;
-    const a = `${k.ekipman}|${k.tur}`;
-    if (!gruplar.has(a)) gruplar.set(a, []);
-    gruplar.get(a).push(k);
-  }
+  const gruplar = new Map(); // ekipman|tür → { adet, onceki bitiş, 7 gün içinde gelenler, en kısa ara, yeni }
+  const ekle = (k) => {
+    if (!tekrarEder(k)) return;
+    turSayisi.set(k.tur, (turSayisi.get(k.tur) || 0) + 1);
+    if (k.baslangic < sinir) return;
+    const a = `${k.ekipman}|${k.tur}`, son = k.bitis ?? k.baslangic;
+    const g = gruplar.get(a);
+    if (!g) { gruplar.set(a, { ekipman: k.ekipman, tur: k.tur, adet: 1, son, kisa: 0, enKisa: Infinity, yeni: k }); return; }
+    const ara = Math.max(0, (k.baslangic - g.son) / GUN_MS);
+    g.adet++; g.son = son; g.yeni = k;
+    if (ara <= araGun) { g.kisa++; g.enKisa = Math.min(g.enKisa, ara); }
+  };
+  return { ekle, sonuc: () => tekrarCumleleri([...gruplar.values()].sort(yeniUstte), { turSayisi, gunSayisi, pencereGun, araGun }) };
+}
+function tekrarCumleleri(gruplar, { turSayisi, gunSayisi, pencereGun, araGun }) {
   const sonuc = [];
-  for (const l of gruplar.values()) {
-    if (l.length < 2) continue;
-    l.sort((a, b) => a.baslangic - b.baslangic);
-    const e = ekipmanBul(l[0].ekipman);
+  for (const g of gruplar) {
+    if (!g.kisa) continue;
+    const e = ekipmanBul(g.ekipman);
     const tipEkipman = EKIPMANLAR.filter((x) => x.tip === e?.tip).length || 1;
-    const gunluk = Math.max((turSayisi.get(l[0].tur) || 0) / (tipEkipman * gunSayisi), 1e-6);
-    const aralar = [];
-    for (let i = 1; i < l.length; i++) aralar.push(Math.max(0, (l[i].baslangic - (l[i - 1].bitis ?? l[i - 1].baslangic)) / GUN_MS));
-    const kisa = aralar.filter((a) => a <= araGun);
-    if (!kisa.length) continue;
-    const enKisa = Math.min(...kisa);
+    const gunluk = Math.max((turSayisi.get(g.tur) || 0) / (tipEkipman * gunSayisi), 1e-6);
+    const { enKisa } = g, araSayisi = g.adet - 1;
     // İki yol: (1) tek bir tekrar bile bu türün sıklığıyla beklenmeyecek kadar kısa arayla geldiyse (onarımdan saatler sonra);
     // (2) 7 gün içinde tekrar sayısı, türün sıklığıyla beklenenden anlamlı fazlaysa
     const p0 = 1 - Math.exp(-araGun * gunluk);
     const hizli = 1 - Math.exp(-enKisa * gunluk) < 0.01;
-    const sik = kisa.length >= 2 && binomKuyruk(kisa.length, aralar.length, Math.min(0.999, p0)) < 0.01;
+    const sik = g.kisa >= 2 && binomKuyruk(g.kisa, araSayisi, Math.min(0.999, p0)) < 0.01;
     if (!hizli && !sik) continue;
-    const ad = [e?.ad ?? l[0].ekipman, turBul(l[0].tur)?.ad ?? l[0].tur];
+    const ad = [e?.ad ?? g.ekipman, turBul(g.tur)?.ad ?? g.tur];
     const saat = Math.round(enKisa * 24);
     sonuc.push({
-      tur: 'tekrarlayan_ariza', onem: kisa.length >= 2 || enKisa < 1 ? 'yuksek' : 'orta', ekipman: l[0].ekipman, arizaTuru: l[0].tur, tekrar: kisa.length, adet: l.length,
+      tur: 'tekrarlayan_ariza', onem: g.kisa >= 2 || enKisa < 1 ? 'yuksek' : 'orta', ekipman: g.ekipman, arizaTuru: g.tur, tekrar: g.kisa, adet: g.adet,
       metin: hizli && !sik
         ? __('{0}: "{1}" onarımdan {2} sonra yeniden geldi (son {3} günde {4} kez). Bu tür için bu kadar kısa arayla tekrar beklenmez: onarım kalıcı olmamış olabilir, kök neden (A3) aranmalı.',
-          [...ad, saat < 48 ? __('{0} saat', [saat]) : __('{0} gün', [Math.round(enKisa)]), pencereGun, l.length])
+          [...ad, saat < 48 ? __('{0} saat', [saat]) : __('{0} gün', [Math.round(enKisa)]), pencereGun, g.adet])
         : __('{0}: "{1}" son {2} günde {3} kez görüldü; {4} kez öncekinin onarımından sonraki {5} gün içinde yeniden geldi (bu tür için beklenen yaklaşık {6}). Onarım kalıcı olmamış olabilir: kök neden (A3) aranmalı.',
-          [...ad, pencereGun, l.length, kisa.length, araGun, String(Math.round(p0 * aralar.length * 10) / 10).replace('.', ',')]),
+          [...ad, pencereGun, g.adet, g.kisa, araGun, String(Math.round(p0 * araSayisi * 10) / 10).replace('.', ',')]),
     });
   }
   return sonuc.sort((a, b) => b.tekrar - a.tekrar);

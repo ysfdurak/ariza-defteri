@@ -3,10 +3,13 @@
 //   02 arizalar.csv 100.000 satırda sessizce kesiliyordu (en yeni kayıtlar dosyada yoktu)
 //   03 geçmiş kayıt dosyasında kapanmayan tırnak aradaki satırları yutuyor, "okunan" eksik çıkıyor, uyarı verilmiyordu
 //   04 vardiya sınırını aşan planlı bakımda özetin planlı süresi /v1/uretim ile tutmuyordu
+//   İkinci tur: dosyanın sonundaki bölüm
 // Ortak kurallar: K2 (sessiz üst sınır yok), K4 (bozuk dosya sessizce okunmaz).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,17 +22,17 @@ import { takvimKur } from '../src/cekirdek/vardiya.js';
 const NABIZ = 'n'.repeat(40), YONETICI = 'v'.repeat(40), TANIM = 't'.repeat(40);
 const SIMDI = anMs('2026-12-24', 14, 30);
 
-async function kur() {
+async function kur(simdi = SIMDI) {
   const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'ariza-zor-')), APP_URL: 'https://ariza.ornek.test/', SENTETIK: 'false', ORNEK_TANIMLAR: 'false', TANIM_ANAHTARLARI: TANIM, YONETICI_ANAHTARLARI: YONETICI, ISTEMCI_ANAHTARLARI: `nabiz:${NABIZ}`, DAKIKALIK_ISTEK: '1000' });
   assert.deepEqual(config.errors, []);
   const store = openStore(config.dbFile);
-  const app = createApp({ config, store, simdi: () => SIMDI });
+  const app = createApp({ config, store, simdi: () => simdi });
   const server = createServer(app.handle);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const kok = `http://127.0.0.1:${server.address().port}`;
   const iste = (yol, govde, anahtar = TANIM) => fetch(kok + yol, govde === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${anahtar}` }, body: JSON.stringify(govde) })
     .then(async (r) => ({ durum: r.status, govde: r.headers.get('content-type').includes('json') ? await r.json() : await r.text() }));
-  return { iste, store, kapat: async () => { await new Promise((r) => server.close(r)); store.close(); takvimKur(); } };
+  return { iste, store, dbFile: config.dbFile, kapat: async () => { await new Promise((r) => server.close(r)); store.close(); takvimKur(); } };
 }
 const tamam = (r) => { assert.equal(r.durum, 200, JSON.stringify(r.govde)); return r.govde; };
 async function temel(iste) {
@@ -118,8 +121,7 @@ test('03 (K4): kapanmayan tırnak satır numarasıyla reddedilir (3.000 satırı
       const r = await iste('/v1/arizalar/ice', { csv, ...(dene ? { dene } : {}) }, YONETICI);
       assert.equal(r.durum, 400, JSON.stringify(r.govde));
       assert.match(r.govde.hata, /1002\. satır/, 'tırnağın açıldığı satır (başlık 1. satır)');
-      assert.match(r.govde.hata, /2002\. satır/, 'kapandığı satır');
-      assert.match(r.govde.hata, /1\.?000 satır/, 'kaç satırın yutulduğu');
+      assert.deepEqual(r.govde.satirSorunlari.map((x) => x.satir), [1002], 'satır, ekranın kendi dilinde yazması için ayrıca döner');
     }
     assert.equal(tamam(await iste('/v1/arizalar?gun=1000')).toplam, 0);
 
@@ -142,8 +144,8 @@ test('03 (K4): alan sayısı başlıktan fazla olan satır sütun kaydırmaz, sa
     // Açıklamada tırnaksız noktalı virgül: 8 alan (başlık 7)
     const r = await iste('/v1/arizalar/ice', { csv: dosya(10, { 4: satir(3, 'hortum; vana'), 7: satir(6, 'a;b;c') }), dene: true }, YONETICI);
     assert.equal(r.durum, 400, JSON.stringify(r.govde));
-    assert.match(r.govde.hata, /2 satırın alan sayısı başlıktan fazla/);
-    assert.match(r.govde.hata, /ilk örnek: 5\. satır/);
+    assert.deepEqual(r.govde.satirSorunlari, [{ satir: 5, neden: 'alan-fazla' }, { satir: 8, neden: 'alan-fazla' }], 'iki satır, dosyadaki numarasıyla');
+    assert.match(r.govde.hata, /5\. satır: Satırda başlıktakinden fazla alan var/);
   } finally { await kapat(); }
 });
 
@@ -155,8 +157,9 @@ test('03 (K4): alan sayısı başlıktan az olan satır uyarıyla okunur; sayıl
     const d = tamam(await iste('/v1/arizalar/ice', { csv: dosya(10, { 3: 'FL-01;FL-HID;05.03.2025 02:02;05.03.2025 02:59', 9: 'FL-02;FL-HID;06.03.2025 02:02;06.03.2025 02:59;;' }), dene: true }, YONETICI));
     assert.deepEqual([d.dosyaSatiri, d.okunan], [10, 10]);
     assert.equal(d.uyarilar.length, 1);
-    assert.match(d.uyarilar[0], /2 satırın alan sayısı başlıktan az/);
-    assert.match(d.uyarilar[0], /ilk örnek: 4\. satır/);
+    assert.match(d.uyarilar[0], /2 satırın sonunda alan eksikti, boş hücre sayıldı/);
+    assert.match(d.uyarilar[0], /ilk örnek: satır 4/);
+    assert.deepEqual(d.kuskulu, [], 'Excel\'in yazmadığı son hücreler onay istemez');
   } finally { await kapat(); }
 });
 
@@ -202,4 +205,189 @@ test('04: vardiya sınırını aşan planlı bakım her vardiyadan o vardiyaya d
       assert.equal(gun.ekipmanlar.find((e) => e.kod === kod).planliDk, vardiyalar(kod).reduce((a, b) => a + b, 0), `${kod}: özet = /v1/uretim toplamı`);
     }
   } finally { await kapat(); }
+});
+
+// ================================================================================================================
+// İkinci tur (27 Aralık 2026): düzeltmenin getirdiği ya da yarım bıraktığı hatalar. Beklenenler elle hesaplandı.
+// ================================================================================================================
+test('gidiş dönüş: dışa aktarılan dosya (çok satırlı not, tırnak, ayraç, formül başlangıcı) boş kuruma aynen geri alınır', async () => {
+  const METINLER = ['iki satır:\nhortum değişti\nvana sıkıldı', 'inç: 12" boru; "yedek" yok', 'a;b,c\td', '=2+2', '-kaçak sürüyor', '+90 arandı', '@bakım', 'Windows\r\nsatır sonu', 'ĞÜŞİÖÇ ığüşöç 🙂', '"', 'son satır;\n"tırnaklı"\n;'];
+  const oku = (x) => tamam(x).kayitlar.map((k) => [k.ekipman.kod, k.baslangic, k.sure_dk, k.aciklama, k.islem]).sort((x1, y1) => (x1.join('|') < y1.join('|') ? -1 : 1));
+  const dosyalar = [];
+  let once;
+  const a = await kur();   // iki kurulum sırayla açılır: katalog süreçte ortaktır
+  try {
+    await temel(a.iste);
+    for (const [i, m] of METINLER.entries()) {
+      const bas = `2026-12-2${i % 3}T0${i % 8}:1${i % 6}:00+03:00`, ekipman = `FL-0${(i % 4) + 1}`;
+      const k = await a.iste('/v1/arizalar', { ekipman, tur: 'FL-HID', baslangic: bas, aciklama: m }, NABIZ);
+      assert.equal(k.durum, 201, JSON.stringify(k.govde));
+      a.store.gercekKapat(k.govde.id, { bitis: Date.parse(bas) + 30 * 60_000, cozen: null, islem: m }, SIMDI);
+    }
+    once = oku(await a.iste('/v1/arizalar?gun=30'));
+    assert.deepEqual(once.map((x) => x[3]).sort(), [...METINLER].sort());
+    for (const dil of ['&lang=en', '']) dosyalar.push((await a.iste(`/v1/disa/arizalar.csv?gun=30${dil}`)).govde);
+  } finally { await a.kapat(); }
+  const b = await kur();
+  try {
+    await temel(b.iste);
+    for (const csv of dosyalar) {
+      const d = tamam(await b.iste('/v1/arizalar/ice', { csv, dene: true }, YONETICI));
+      assert.deepEqual([d.okunan, d.uyarilar, d.kuskulu], [METINLER.length, [], []], 'kendi dosyamız uyarısız okunur');
+    }
+    tamam(await b.iste('/v1/arizalar/ice', { csv: dosyalar[1] }, YONETICI));
+    assert.deepEqual(oku(await b.iste('/v1/arizalar?gun=30')), once, 'metinler satır sonuna kadar aynı');
+  } finally { await b.kapat(); }
+});
+
+test('sağlam ama kısa satırlı dosya (Excel boş son hücreleri yazmamış) reddedilmez; gerçekten kaymış satırı akışın denetimi söyler', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    // 60 satır; altı sondan dördü başlıktaki 7 alandan kısa: 40 kısa satır
+    const son = [';;', ';;Kayış gerildi', '', ';;Hortum değişti;3 kez denendi', ';;-', ';;;Parça beklendi'];
+    const satirlar = Array.from({ length: 60 }, (_, i) => satir(i).split(';').slice(0, 4).join(';') + son[i % 6]);
+    const d = tamam(await iste('/v1/arizalar/ice', { csv: [BASLIK, ...satirlar].join('\r\n'), dene: true }, YONETICI));
+    assert.deepEqual([d.okunan, d.kuskulu.length, d.uyarilar.length], [60, 0, 1]);
+    assert.match(d.uyarilar[0], /^40 satırın sonunda alan eksikti/);
+    // Bitiş alanı düşmüş satır: "onarıldı" bitiş sütununa kayar
+    const kaymis = satirlar.with(9, 'FL-02;FL-HID;10.03.2025 09:09;onarıldı');
+    const r = await iste('/v1/arizalar/ice', { csv: [BASLIK, ...kaymis].join('\r\n') }, YONETICI);
+    assert.equal(r.durum, 400);
+    assert.match(r.govde.hata, /11\. satır: Bitiş/);
+    assert.equal(tamam(await iste('/v1/arizalar?gun=1000')).toplam, 0);
+  } finally { await kapat(); }
+});
+
+test('5-01: üretim dosyasında fazla alanlı satır sessizce düşmez; hiçbir satır yazılmaz, onay da yetmez', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const csv = 'Gün;Vardiya;Ekipman;İş adedi\r\n2026-12-15;1;FL-01;100\r\n2026-12-15;1;FL-02;;200\r\n2026-12-15;1;FL-03;300\r\n2026-12-15;2;FL-03;300';
+    for (const ek of [{ dene: true }, {}, { onay: true }]) {
+      const r = await iste('/v1/uretim/ice', { csv, ...ek }, NABIZ);
+      assert.equal(r.durum, 400, JSON.stringify(r.govde));
+      assert.deepEqual(r.govde.satirSorunlari, [{ satir: 3, neden: 'alan-fazla' }]);
+    }
+    assert.equal(tamam(await iste('/v1/uretim?gun=30')).satirlar.length, 0);
+    assert.equal(tamam(await iste('/v1/uretim/ice', { csv: csv.replace(';;200', ';200') }, NABIZ)).yazilan, 4);
+  } finally { await kapat(); }
+});
+
+test('satır yutmuş olabilecek tırnak: denemede satırıyla söylenir, onaysız yazılmaz; anahtarsız onay geçmez', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    // 3. satırın notunda açılan tırnak 4. satırın sonunda kapanıyor: 4. satırın kaydı nota karışır (5 kayıt 4 görünür)
+    const csv = dosya(5, { 2: satir(1, '"hortum'), 3: satir(2, 'vana"') });
+    const d = tamam(await iste('/v1/arizalar/ice', { csv, dene: true }, YONETICI));
+    assert.deepEqual([d.okunan, d.kuskulu], [4, [{ satir: 3, neden: 'satir-yutmus' }]]);
+    const r = await iste('/v1/arizalar/ice', { csv }, YONETICI);
+    assert.deepEqual([r.durum, r.govde.kod], [400, 'onay']);
+    assert.equal((await iste('/v1/arizalar/ice', { csv, onay: true }, NABIZ)).durum, 403, 'uygulama anahtarı onay veremez');
+    assert.equal((await iste('/v1/arizalar/ice', { csv, onay: true }, 'yanlis')).durum, 401);
+    assert.equal(tamam(await iste('/v1/arizalar?gun=1000')).toplam, 0);
+    assert.equal(tamam(await iste('/v1/arizalar/ice', { csv, onay: true }, YONETICI)).yazilan, 4);
+  } finally { await kapat(); }
+});
+
+test('tanım dosyasında olmayan ekipman kapanmaz (ekler ve günceller)', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    tamam(await iste('/v1/tanimlar/ekipman/ice', { csv: 'Kod;Ad;Tip;Bölge\r\nFL-01;Forklift bir;forklift;Sevkiyat' }));
+    assert.deepEqual(tamam(await iste('/v1/ana-veriler')).ekipmanlar.filter((e) => !e.pasif).map((e) => e.kod).sort(), ['FL-01', 'FL-02', 'FL-03', 'FL-04']);
+  } finally { await kapat(); }
+});
+
+test('04: dönem başından önce başlayan, çakışan ve başka vardiyada başlayan bakım', async () => {
+  const { iste, kapat } = await kur(anMs('2026-12-24', 10, 15));
+  try {
+    await temel(iste);
+    const csv = ['Ekipman;Arıza türü;Başlangıç;Bitiş',
+      'FL-01;Planlı bakım;16.11.2026 22:00;17.11.2026 05:30',  // 17 Kasım'a düşen: 330 dk
+      'FL-02;Planlı bakım;10.12.2026 09:00;10.12.2026 11:30',  // çakışan iki bakım: birleşim 09:00-12:00 = 180 dk
+      'FL-02;Planlı bakım;10.12.2026 10:15;10.12.2026 12:00',
+      'FL-03;Planlı bakım;23.12.2026 08:15;23.12.2026 13:15',  // son 24 saat 10:15'te başlıyor: 180 dk
+      'FL-04;Planlı bakım;12.12.2026 12:00;12.12.2026 22:00',  // 2. vardiyada (16-24) 360 dk
+    ].join('\r\n');
+    assert.equal(tamam(await iste('/v1/arizalar/ice', { csv }, YONETICI)).yazilan, 5);
+    const planli = async (sorgu, kod) => {
+      const o = tamam(await iste(`/v1/ozet?${sorgu}`)), p = tamam(await iste(`/v1/pano?${sorgu}`));
+      const [x, y] = [o, p].map((g) => g.ekipmanlar.find((e) => e.kod === kod).planliDk);
+      assert.equal(x, y, 'özet = pano');
+      return x;
+    };
+    const gun = (a, b = a) => `bas=${a}&bit=${b}`;
+    assert.equal(await planli(gun('2026-11-17'), 'FL-01'), 1440 - 330);
+    assert.equal(await planli(gun('2026-11-16'), 'FL-01'), 1440 - 120);
+    assert.equal(await planli(gun('2026-11-16', '2026-11-17'), 'FL-01'), 2880 - 450, 'iki günün toplamı = aralık');
+    assert.equal(await planli(gun('2026-12-10'), 'FL-02'), 1440 - 180);
+    assert.equal(await planli('donem=24s', 'FL-03'), 1440 - 180);
+    assert.equal(await planli(`${gun('2026-12-12')}&vardiya=2`, 'FL-04'), 480 - 360, 'bakım 1. vardiyada başladı, 2. vardiyadan da düşülür');
+    // /v1/uretim aynı sayıları verir
+    tamam(await iste('/v1/uretim', { satirlar: [['2026-12-10', 'FL-02'], ['2026-12-12', 'FL-04']].flatMap(([g, ekipman]) => [1, 2, 3].map((vardiya) => ({ gun: g, vardiya, ekipman, uretilen: 10 }))) }, NABIZ));
+    const u = tamam(await iste('/v1/uretim?gun=30')).satirlar, topla = (kod) => u.filter((s) => s.ekipman === kod).reduce((t, s) => t + s.planli_dk, 0);
+    assert.deepEqual([topla('FL-02'), topla('FL-04')], [1440 - 180, 1440 - 600]);
+  } finally { await kapat(); }
+});
+
+test('04: rastgele bakımlarda planlı süre, dakika dakika sayımla aynıdır (60 dönem, 4 ekipman)', async () => {
+  const { iste, store, kapat } = await kur();
+  try {
+    await temel(iste);
+    let t = 7;
+    const rnd = (n) => { t = (t * 48271) % 2147483647; return t % n; };
+    const G0 = anMs('2026-12-01'), DK = 60_000, dolu = new Map(), kayitlar = [];
+    for (const ekipman of ['FL-01', 'FL-02', 'FL-03', 'FL-04']) {
+      const m = new Uint8Array(24 * 1440); // 1 Aralık 00:00'dan başlayarak bakımda geçen dakikalar: bağımsız hesap
+      dolu.set(ekipman, m);
+      for (let i = 0; i < 12; i++) {
+        const b = rnd(22 * 1440), s = b + 1 + rnd(1600);
+        m.fill(1, b, s);
+        kayitlar.push({ gun: new Date(G0 + b * DK + 3 * 3600e3).toISOString().slice(0, 10), ekipman, tur: '', kayip: 'planli', onem: 'orta', vardiya: 1, baslangic: G0 + b * DK, bitis: G0 + s * DK, sure_dk: s - b, islem: 'bakım' });
+      }
+    }
+    const planTuru = tamam(await iste('/v1/ana-veriler')).tipler.forklift.onek;
+    store.gecmisEkle(kayitlar.map((k) => ({ ...k, tur: `${planTuru}-PLN` })), SIMDI);
+    store.gecmisEkle([{ gun: '2026-11-01', ekipman: 'FL-01', tur: 'FL-HID', kayip: 'ariza', onem: 'orta', vardiya: 1, baslangic: anMs('2026-11-01', 9), bitis: anMs('2026-11-01', 9, 5), sure_dk: 5, islem: 'x' }], SIMDI); // veri başlangıcı
+    for (let i = 0; i < 60; i++) {
+      const a = rnd(20), b = a + rnd(22 - a), gun = (n) => new Date(G0 + n * 864e5 + 3 * 3600e3).toISOString().slice(0, 10);
+      const o = tamam(await iste(`/v1/ozet?bas=${gun(a)}&bit=${gun(b)}`));
+      for (const e of o.ekipmanlar) {
+        const bos = dolu.get(e.kod).subarray(a * 1440, (b + 1) * 1440).reduce((n, x) => n + (x ? 0 : 1), 0);
+        assert.equal(e.planliDk, bos, `${e.kod} ${gun(a)}..${gun(b)}`);
+      }
+    }
+  } finally { await kapat(); }
+});
+
+test('100.000 kayıtta özet, pano ve üretim 64 MB yığınla hesaplanır (kayıt listesi belleğe alınmaz)', async () => {
+  const { iste, store, dbFile, kapat } = await kur();
+  try {
+    await temel(iste);
+    const N = 100_000;
+    store.gecmisEkle(Array.from({ length: N }, (_, i) => { const bas = SIMDI - (N - i) * 60_000; return { gun: new Date(bas + 3 * 3600e3).toISOString().slice(0, 10), ekipman: `FL-0${(i % 4) + 1}`, tur: 'FL-HID', kayip: 'ariza', onem: 'orta', vardiya: 1, baslangic: bas, bitis: bas + 60_000, sure_dk: 1, islem: 'Hortum değişti, sızdırmazlık denendi', aciklama: 'Zeminde yağ izi görüldü' }; }), SIMDI);
+    store.gercekUretimYaz([{ gun: '2026-12-20', vardiya: 1, ekipman: 'FL-01', uretilen: 5, hatali: 0 }]);
+    const kod = `await import('./server/i18n.js'); const { openStore } = await import('./server/store.js'), { servisOlustur } = await import('./server/servis.js');
+      const s = servisOlustur({ store: openStore(process.env.DB), simdi: () => ${SIMDI}, ornekTanimlar: false });
+      console.log(JSON.stringify([s.pano({ donem: '90g' }).kartlar.ariza, s.ozet({ gun: 90 }).ekipmanlar.reduce((t, e) => t + e.arizaSayisi, 0), s.uretim({ gun: 90 }).satirlar[0].durus_dk]));`;
+    const cikti = execFileSync(process.execPath, ['--max-old-space-size=64', '--disable-warning=ExperimentalWarning', '--input-type=module', '-e', kod], { cwd: join(import.meta.dirname, '..'), env: { ...process.env, DB: dbFile, NODE_OPTIONS: '' }, encoding: 'utf8' });
+    // FL-01'in 20 Aralık 1. vardiyasında 480 dakikanın dörtte biri: 120 dk
+    assert.deepEqual(JSON.parse(cikti), [N, N, 120]);
+  } finally { await kapat(); }
+});
+
+test('K1: gece 00:00-03:00 arasında özel dönemin etiketi Türkiye gününü yazar', async () => {
+  for (const [an, bas, bit] of [[anMs('2026-12-24', 1, 30), '2026-12-20', '2026-12-24'], [anMs('2027-01-01', 0, 1), '2026-12-28', '2027-01-01'], [anMs('2026-12-24'), '2026-12-24', '2026-12-24'], [anMs('2026-12-24', 13), '2026-12-20', '2026-12-22']]) {
+    const { iste, kapat } = await kur(an);
+    try {
+      const { secim } = tamam(await iste(`/v1/pano?donem=ozel&bas=${bas}&bit=${bit}`));
+      assert.deepEqual([secim.basGun, secim.bitGun], [bas, bit], 'istenen aralık');
+    } finally { await kapat(); }
+  }
+  // Ekran etiketi günü kendisi hesaplamaz (UTC günü bir gün geri gösteriyordu), sunucunun verdiği günü yazar
+  const kaynak = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+  assert.match(kaynak, /tarihTr\(sec\.basGun\)\} – \$\{tarihTr\(sec\.bitGun\)\}/);
+  assert.doesNotMatch(kaynak, /toISOString\(\)\.slice\(0, 10\)/);
 });
