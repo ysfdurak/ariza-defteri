@@ -466,6 +466,24 @@ test('tırnağın yuttuğu satır, içinde yutulduğu satır kısa kalsa da onay
   } finally { await kapat(); }
 });
 
+test('"Yapılan işlem" alanı düşmüş satırda açıklama işlem diye onaysız yazılmaz; serbest yazılan yeni işlem sorulmaz', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const ISLEM = ['rot ayarlandı', 'pompa değişti', 'yağ eklendi'], NOT = ['', 'titreme var', '', 'ses geliyor'];
+    // Sonu boş satırın ayracı yazılmamış (12 satırda not var, 12'sinde yok)
+    const l = Array.from({ length: 24 }, (_, i) => `${satir(i).split(';').slice(0, 5).join(';')};${ISLEM[i % 3]}${NOT[i % 4] ? `;${NOT[i % 4]}` : ''}`);
+    const dene = async (satirlar) => tamam(await iste('/v1/arizalar/ice', { csv: [BASLIK, ...satirlar].join('\r\n') + '\r\n', dene: true }, YONETICI)).kuskulu;
+    const degis = (i, yeni) => l.with(i, `${satir(i).split(';').slice(0, 5).join(';')};${yeni}`);
+    assert.deepEqual(await dene(l), []);
+    assert.deepEqual(await dene(degis(9, 'titreme var')), [{ satir: 11, neden: 'dolduruldu' }], 'söz açıklama sütununda var, işlem sütununda yok');
+    assert.deepEqual(await dene(degis(9, 'uğultu')), [{ satir: 11, neden: 'dolduruldu' }], 'işlem sütunu yinelenen üç söz');
+    // İşlem serbest yazılıyorsa (bir söz bir kez geçiyor) yeni söz olağandır
+    const serbest = l.with(1, l[1].replace('pompa değişti', 'filtre temizlendi, conta takıldı'));
+    assert.deepEqual(await dene(serbest.with(8, `${satir(8).split(';').slice(0, 5).join(';')};hortum kelepçesi sıkıldı`)), []);
+  } finally { await kapat(); }
+});
+
 test('üretim: dosyada olmayan Hatalı ve Planlı süre sütunu kayıtlı değeri silmez', async () => {
   const { iste, kapat } = await kur();
   try {

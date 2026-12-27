@@ -24,6 +24,9 @@ const TEK_TUK = 0.05, EN_AZ_TAM = 9, EN_AZ_SOYLE = 4;
  *   Az satırlı dosyada (tam satır 9'dan az) bu kanıt zayıftır: onay istemez, yalnız söyler; 4'ten azsa kanıt sayılmaz.
  * - Satırın son dolu hücresindeki sayı kendi sütununda hiç görülmeyen, bir sonraki sütunun aralığında bir sayıysa (hatalı 2-40 iken
  *   417; planlı süre 300-480) alan düşmüştür; öteki satırlarda boşluk olsa da onay ister.
+ *   Bir sonraki sütun bununla karşılaştırılamayacak kadar boşsa kendi sütununun en büyüğünün beş katını aşması yeter.
+ * - Son dolu hücredeki metin kendi sütununda hiç yok ama bir sonraki sütunda varsa ya da kendi sütunu hep yinelenen birkaç sözden
+ *   oluşuyorsa (seçme listesi) alan düşmüştür: "İşlem" düşünce açıklama işlem diye yazılıyordu. Serbest yazılan sütunda anlaşılamaz.
  * - Dosya satır sonuyla bitmiyorsa son satır yarıda kesilmiş olabilir.
  */
 function kisaDenetle(t, eksikler, satirSonuVar) {
@@ -32,23 +35,32 @@ function kisaDenetle(t, eksikler, satirSonuVar) {
   if (!kisa.length) return { kuskulu, soylenen };
   const hepDolu = Array.from({ length: G }, (_, i) => tam.length > 0 && tam.every((x) => x.hucreler[i] !== ''));
   const son = Math.max(...kisa.map((x) => x.satir), ...tam.map((x) => x.satir));
-  const aralik = Array.from({ length: G }, () => undefined);
-  const sayiAraligi = (i) => (aralik[i] ??= (() => {
-    const l = tam.map((x) => x.hucreler[i]).filter((h) => h !== '');
-    return l.length > EN_AZ_SOYLE && l.every((h) => /^\d{1,9}$/.test(h)) ? [l.reduce((m, h) => Math.min(m, +h), Infinity), l.reduce((m, h) => Math.max(m, +h), 0)] : false;
-  })());
-  const kaymisSayi = (h) => {
+  // Sütunun değerleri bütün satırlardan okunur (kısa satırlar da çoğunlukla sağlamdır); bakılan satırın kendi değeri düşülür
+  const hepsi = [...kisa, ...tam], sayilar = [], sozluk = [];
+  const sade = (x) => x.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
+  const sutun = (i) => hepsi.map((x) => x.hucreler[i]).filter(Boolean);
+  const sayiSutunu = (i) => (sayilar[i] ??= (() => { const l = sutun(i); return l.every((h) => /^\d{1,9}$/.test(h)) ? l.map(Number).sort((a, b) => a - b) : []; })());
+  /** [en küçük, en büyük], v değeri bir kez düşülerek; 5'ten az değer kanıt sayılmaz. */
+  const aralik = (i, v) => { const l = sayiSutunu(i), n = l.length; return n - (v == null ? 0 : 1) > EN_AZ_SOYLE ? [l[0] === v ? l[1] : l[0], l[n - 1] === v ? l[n - 2] : l[n - 1]] : null; };
+  const sozler = (i) => (sozluk[i] ??= sutun(i).reduce((m, x) => m.set(sade(x), (m.get(sade(x)) || 0) + 1), new Map()));
+  const kaymisMetin = (c, v) => {
+    const kendi = sozler(c), adet = [...kendi.values()].reduce((n, x) => n + x, 0) - 1;
+    if (adet <= EN_AZ_SOYLE || kendi.get(v) > 1 || /^[\p{L}\d]+-[\p{L}\d-]+$/u.test(v)) return false; // kod (kişi, tür): yeni kişi olabilir
+    return sozler(c + 1).has(v) || (adet >= EN_AZ_TAM && [...kendi].every(([x, n]) => x === v || n > 1));
+  };
+  const kaymisHucre = (h) => {
     let c = G - 1; while (c >= 0 && !h[c]) c--;
-    if (c < 0 || c === G - 1 || !/^\d{1,9}$/.test(h[c])) return false;
-    const kendi = sayiAraligi(c), sonraki = sayiAraligi(c + 1), v = +h[c];
-    return !!kendi && !!sonraki && (v < kendi[0] || v > kendi[1]) && v >= sonraki[0] && v <= sonraki[1];
+    if (c < 0 || c === G - 1) return false;
+    if (!/^\d{1,9}$/.test(h[c])) return kaymisMetin(c, sade(h[c]));
+    const v = +h[c], kendi = aralik(c, v), sonraki = aralik(c + 1);
+    return !!kendi && (v < kendi[0] || v > kendi[1]) && ((!!sonraki && v >= sonraki[0] && v <= sonraki[1]) || v > 5 * Math.max(kendi[1], 10));
   };
   const yuttu = (h) => /[\r\n]/.test(h) && h.split(t.ayrac).length - 1 >= Math.max(2, G / 2);
   // Excel ayracı ilk 16 satırda yazar, sonra keser ve bir daha başlamaz; sonrasında görülüyorsa yazan program Excel düzeninde değildir
   const ayracli = Math.max(0, ...tam.filter((x) => x.hucreler[G - 1] === '').map((x) => x.satir)), dusen = [];
   for (const { satir, hucreler } of kisa) {
     if (hucreler.some(yuttu)) { kuskulu.push({ satir, neden: 'satir-yutmus' }); continue; }
-    if (kaymisSayi(hucreler)) { kuskulu.push({ satir, neden: 'dolduruldu' }); continue; }
+    if (kaymisHucre(hucreler)) { kuskulu.push({ satir, neden: 'dolduruldu' }); continue; }
     if (hepDolu.some((d, i) => d && !hucreler[i]) || ayracli > Math.max(0, Math.min(satir, t.baslikSatiri + 17))) dusen.push(satir);
     else if (satir === son && !satirSonuVar) soylenen.push(satir);
   }
