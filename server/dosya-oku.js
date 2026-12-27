@@ -12,14 +12,18 @@
 import { IceAktarmaHatasi, kodMetni, tabloOku, uyariMetni, yazmaEngeli } from '../web/ice-aktarma.js';
 
 const KUSKULU = new Set(['satir-yutmus', 'kayma-supheli']);
-const TEK_TUK = 0.05, EN_AZ_TAM = 9;
+const TEK_TUK = 0.05, EN_AZ_TAM = 9, EN_AZ_SOYLE = 4;
 
 /**
  * Sonu eksik satırlardan hangisi söylenir? → { kuskulu: [{ satir, neden }] (onay ister), soylenen: [satir] (yalnız yazılır) }.
  * - Çok satırlı hücresinde bir satırlık ayraç varsa tırnak sonraki satırı yutmuştur (kayıt kaybolur).
  * - Tam satırların HEPSİNDE dolu olan bir sütun yalnız tek tük satırda (en çok %5 ya da 1) yoksa alan ortadan düşmüş olabilir:
  *   "Hatalı" düşünce planlı süre hatalı adet diye yazılıyordu. Boş bırakılabilen sütunda öteki satırlarda da boşluk bulunur.
- *   Az satırlı dosyada (tam satır 9'dan az) bu kanıt zayıftır: onay istemez, yalnız söyler.
+ * - Program boş son hücrenin ayracını yazıyorsa (kısa satırdan sonra ya da Excel'in her zaman yazdığı ilk 16 satırın ötesinde, sonu
+ *   boş ama ayraçlı satır var) kısa satır o programın çıktısı değildir: aynı kuşku.
+ *   Az satırlı dosyada (tam satır 9'dan az) bu kanıt zayıftır: onay istemez, yalnız söyler; 4'ten azsa kanıt sayılmaz.
+ * - Satırın son dolu hücresindeki sayı kendi sütununda hiç görülmeyen, bir sonraki sütunun aralığında bir sayıysa (hatalı 2-40 iken
+ *   417; planlı süre 300-480) alan düşmüştür; öteki satırlarda boşluk olsa da onay ister.
  * - Dosya satır sonuyla bitmiyorsa son satır yarıda kesilmiş olabilir.
  */
 function kisaDenetle(t, eksikler, satirSonuVar) {
@@ -28,16 +32,29 @@ function kisaDenetle(t, eksikler, satirSonuVar) {
   if (!kisa.length) return { kuskulu, soylenen };
   const hepDolu = Array.from({ length: G }, (_, i) => tam.length > 0 && tam.every((x) => x.hucreler[i] !== ''));
   const son = Math.max(...kisa.map((x) => x.satir), ...tam.map((x) => x.satir));
+  const aralik = Array.from({ length: G }, () => undefined);
+  const sayiAraligi = (i) => (aralik[i] ??= (() => {
+    const l = tam.map((x) => x.hucreler[i]).filter((h) => h !== '');
+    return l.length > EN_AZ_SOYLE && l.every((h) => /^\d{1,9}$/.test(h)) ? [l.reduce((m, h) => Math.min(m, +h), Infinity), l.reduce((m, h) => Math.max(m, +h), 0)] : false;
+  })());
+  const kaymisSayi = (h) => {
+    let c = G - 1; while (c >= 0 && !h[c]) c--;
+    if (c < 0 || c === G - 1 || !/^\d{1,9}$/.test(h[c])) return false;
+    const kendi = sayiAraligi(c), sonraki = sayiAraligi(c + 1), v = +h[c];
+    return !!kendi && !!sonraki && (v < kendi[0] || v > kendi[1]) && v >= sonraki[0] && v <= sonraki[1];
+  };
   const yuttu = (h) => /[\r\n]/.test(h) && h.split(t.ayrac).length - 1 >= Math.max(2, G / 2);
-  const dusen = [];
+  // Excel ayracı ilk 16 satırda yazar, sonra keser ve bir daha başlamaz; sonrasında görülüyorsa yazan program Excel düzeninde değildir
+  const ayracli = Math.max(0, ...tam.filter((x) => x.hucreler[G - 1] === '').map((x) => x.satir)), dusen = [];
   for (const { satir, hucreler } of kisa) {
     if (hucreler.some(yuttu)) { kuskulu.push({ satir, neden: 'satir-yutmus' }); continue; }
-    if (hepDolu.some((d, i) => d && !hucreler[i])) dusen.push(satir);
+    if (kaymisSayi(hucreler)) { kuskulu.push({ satir, neden: 'dolduruldu' }); continue; }
+    if (hepDolu.some((d, i) => d && !hucreler[i]) || ayracli > Math.max(0, Math.min(satir, t.baslikSatiri + 17))) dusen.push(satir);
     else if (satir === son && !satirSonuVar) soylenen.push(satir);
   }
   if (dusen.length <= Math.max(1, Math.floor(tam.length * TEK_TUK))) {
-    if (tam.length >= EN_AZ_TAM) kuskulu.push(...dusen.map((satir) => ({ satir, neden: 'dolduruldu' }))); else soylenen.push(...dusen);
-  }
+    if (tam.length >= EN_AZ_TAM) kuskulu.push(...dusen.map((satir) => ({ satir, neden: 'dolduruldu' }))); else if (tam.length >= EN_AZ_SOYLE) soylenen.push(...dusen);
+  } else if (ayracli) soylenen.push(...dusen.filter((n) => ayracli > Math.min(n, t.baslikSatiri + 17)));
   return { kuskulu, soylenen: soylenen.sort((a, b) => a - b) };
 }
 

@@ -265,7 +265,9 @@ async function dosyaHataKutusu(err) {
 /** Önizlemedeki uyarılar; kuşkulu satır varsa "Uygula" onlar görülerek basılır. */
 async function dosyaUyarilari(o) {
   const { uyariMetni } = await import('./ice-aktarma.js');
-  return [...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
+  return [...(o.kisaSatir ? [el('p', { class: 'aciklama' }, __('{0} satırın yazılmamış son hücreleri boş sayıldı.', [o.kisaSatir]))] : []),
+    ...(o.korunan ? [el('p', { class: 'aciklama' }, __('{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.', [o.korunan]))] : []),
+    ...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
     ...(o.kuskulu?.length ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.')), await satirListesi(o.kuskulu)] : [])];
 }
 

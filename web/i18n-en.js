@@ -559,5 +559,6 @@ window.I18N_EN = {
  "Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.": "Some rows were read doubtfully. Apply if they are correct; otherwise fix the file.",
  "{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.": "In {0, plural, one {# row} other {# rows}} the file does not give the defective count or the planned time: the saved value is kept.",
  "Kayıtlı hatalı adet ({0}) yeni iş adedinden çok; hatalı adedi de yaz.": "The saved defective count ({0}) is higher than the new units done; add the defective count as well.",
- "{0} sütununda \"{1}\" okunamadı; evet ya da hayır yazılmalı.": "\"{1}\" in the {0} column was not understood; write yes or no."
+ "{0} sütununda \"{1}\" okunamadı; evet ya da hayır yazılmalı.": "\"{1}\" in the {0} column was not understood; write yes or no.",
+ "{0} satırın yazılmamış son hücreleri boş sayıldı.": "Missing trailing cells in {0, plural, one {# row} other {# rows}} were read as empty."
 };

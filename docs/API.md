@@ -98,7 +98,7 @@ POST /v1/arizalar/ice                             (yalnız yönetici anahtarı; 
 
 POST /v1/uretim                                   (her yazma anahtarı; WMS için ayrı istemci adı verin)
 { "satirlar": [{ "gun": "2026-12-23", "vardiya": 1, "ekipman": "FL-01", "uretilen": 160, "hatali": 3 }] }
-→ 200. Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. planli_dk isteğe bağlıdır; verilmezse vardiya takviminden hesaplanır. Duruş kayıtlardan gelir. CSV'si: POST /v1/uretim/ice
+→ 200. Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. hatali ve planli_dk isteğe bağlıdır; gönderilmezse kayıtlı değer korunur, kayıt yeniyse hatali 0 sayılır ve planli_dk vardiya takviminden hesaplanır (planli_dk: null takvime döndürür). Duruş kayıtlardan gelir. CSV'si: POST /v1/uretim/ice
 ```
 
 **Aynı arıza iki kez:** aynı ekipmanda aynı türden açık kayıt varken yeni kayıt **reddedilmez** (Nabız 4xx'i kalıcı hata sayar), `201` ile birlikte `uyari: { kod: "acik_ariza_var", kayitlar: [...], mesaj }` döner; göstergeler ikisini tek arıza sayar.

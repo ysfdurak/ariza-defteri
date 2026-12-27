@@ -442,6 +442,12 @@ test('alanı ortadan düşmüş tek satır onaysız yazılmaz: planlı süre "ha
     // Az satırlı dosyada kanıt zayıf: yalnız söylenir. Planlı süresi başka satırda da boş olan dosyada hiç söylenmez.
     const az = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(5, { 3: '2026-11-04;1;FL-01;903;3' }), dene: true }, NABIZ));
     assert.deepEqual([az.kuskulu, az.uyariKodlari.map((u) => [u.kod, u.sayi, u.ilk])], [[], [['alan-dolduruldu', 1, 5]]]);
+    // Boş son hücrenin ayracını yazan programda kısa satır kuşkuludur (ayraçlı boş satır, kısa satırdan sonra)
+    const sonra = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 9: '2026-11-10;1;FL-01;909;429', 14: '2026-11-15;1;FL-01;914;4;' }), dene: true }, NABIZ));
+    assert.deepEqual(sonra.kuskulu, [{ satir: 11, neden: 'dolduruldu' }]);
+    // Birkaç satırın son hücresi yazılmamış; birinin "hatalı"sı (427) kendi sütununda hiç görülmeyen, planlı süre aralığında bir sayı
+    const sayi = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 3: '2026-11-04;1;FL-01;903;3', 5: '2026-11-06;1;FL-01;905;0', 11: '2026-11-12;1;FL-01;911;427', 16: '2026-11-17;1;FL-01;916;1' }), dene: true }, NABIZ));
+    assert.deepEqual(sayi.kuskulu, [{ satir: 13, neden: 'dolduruldu' }]);
     const bos = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 2: '2026-11-03;1;FL-01;902;2;', 9: '2026-11-10;1;FL-01;909;3' }), dene: true }, NABIZ));
     assert.deepEqual([bos.kuskulu, bos.uyarilar], [[], []]);
   } finally { await kapat(); }
