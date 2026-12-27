@@ -61,7 +61,7 @@ Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden
 
 **Vardiya ve planlı süre (0.7.0):** `/v1/ana-veriler`'deki `vardiyalar` (`no`, `basSaat`, `bitSaat`; `-1` bir önceki günün 23:00'ü, `26` ertesi günün 02:00'si) ve `takvim` (`calismaGunleri` 0 pazar … 6 cumartesi, `tatiller`) Tanımlar › Vardiya'dan gelir. Gece yarısını aşan vardiya saatlerinin çoğunun düştüğü güne yazılır. Vardiya dışı kayıtta `vardiya` `null` olur.
 
-`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): kayıt listesi, geçmiş alma dosyasının şablonu. Son iki sütun arıza türünün ve çözenin adıdır (0.8.0; çözen adı da kod gibi yalnız okuma ya da yönetici anahtarıyla gelir). Emanet bu dosyayı olduğu gibi okur. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
+`GET /v1/disa/arizalar.csv` (`gun` ya da `bas`/`bit`, `ekipman`, `tur`, `kaynak`): süzgece uyan BÜTÜN kayıtlar, eskiden yeniye, üst sınır yok (akışla yazılır); kayıt listesi, geçmiş alma dosyasının şablonu. Son iki sütun arıza türünün ve çözenin adıdır (0.8.0; çözen adı da kod gibi yalnız okuma ya da yönetici anahtarıyla gelir). Emanet bu dosyayı olduğu gibi okur. `GET /v1/uretim` yanıtındaki `kaynak`: `ornek`, `gercek` ya da `yok` (iş adedi girilmemiş).
 
 ## Yazma (anahtar gerekir)
 
@@ -94,11 +94,11 @@ POST /v1/arizalar/G-20261124-1a2b3c4d/iptal       (yalnız yönetici anahtarı)
 ```http
 POST /v1/arizalar/ice                             (yalnız yönetici anahtarı; gövde 4 MB)
 { "csv": "Ekipman;Arıza türü;Başlangıç;Bitiş\r\nFL-01;FL-HID;12.03.2025 09:10;12.03.2025 10:40", "dene": true }
-→ 200 { okunan, yeni, atlanan, planliBakim, ilkGun, sonGun } · dene olmadan yazar. 7 gün sınırı yoktur, süren kayıt alınmaz; bir satır hatalıysa hiçbiri yazılmaz.
+→ 200 { okunan, yeni, atlanan, planliBakim, ilkGun, sonGun } · dene olmadan yazar. 7 gün sınırı yoktur, süren kayıt alınmaz; bir satır hatalıysa hiçbiri yazılmaz. Yanıtta `dosyaSatiri` (dosyadaki dolu veri satırı; `okunan` ile aynıdır), `uyarilar` (cümle), `uyariKodlari` ve `kuskulu` (`[{ satir, neden }]`) da döner. Hücre içinde satır sonu, tırnak ve ayraç geçerlidir: dışa aktarılan dosya aynen geri alınır. Alınamayan satır varsa (alan sayısı başlıktan fazla, 32.767 karakteri aşan hücre) ya da tırnak dosya sonuna kadar kapanmıyorsa 400 döner, `satirSorunlari` satırları verir ve hiçbir şey yazılmaz. Kuşkulu satır (tırnak sonraki satırları yutmuş olabilir) denemede `kuskulu`da döner; `onay: true` olmadan yazılmaz (400, kod `onay`). Alan sayısı başlıktan az olan satır okunur, sayısı `uyarilar`da yazar. Üretim ve tanım dosyaları da aynı kapıdan geçer; dosyada olmayan kayda dokunulmaz.
 
 POST /v1/uretim                                   (her yazma anahtarı; WMS için ayrı istemci adı verin)
 { "satirlar": [{ "gun": "2026-12-23", "vardiya": 1, "ekipman": "FL-01", "uretilen": 160, "hatali": 3 }] }
-→ 200. Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. planli_dk isteğe bağlıdır; verilmezse vardiya takviminden hesaplanır. Duruş kayıtlardan gelir. CSV'si: POST /v1/uretim/ice
+→ 200. Aynı gün, vardiya ve ekipman yeniden gelirse yeni sayı geçerlidir. hatali ve planli_dk isteğe bağlıdır; gönderilmezse kayıtlı değer korunur, kayıt yeniyse hatali 0 sayılır ve planli_dk vardiya takviminden hesaplanır (planli_dk: null takvime döndürür; CSV'de boş hücre kayıtlı değeri korur). Duruş kayıtlardan gelir. CSV'si: POST /v1/uretim/ice
 ```
 
 **Aynı arıza iki kez:** aynı ekipmanda aynı türden açık kayıt varken yeni kayıt **reddedilmez** (Nabız 4xx'i kalıcı hata sayar), `201` ile birlikte `uyari: { kod: "acik_ariza_var", kayitlar: [...], mesaj }` döner; göstergeler ikisini tek arıza sayar.

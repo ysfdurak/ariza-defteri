@@ -157,7 +157,7 @@ $('s-sifirla').addEventListener('click', () => suzgecUygula({}));
 
 /** "son 24 saat · Forklift · FL-03 · 1. vardiya" */
 function secimMetni(sec) {
-  const d = sec.donem === 'ozel' ? `${tarihTr(sec.bas.slice(0, 10))} – ${tarihTr(new Date(Date.parse(sec.bit) - 1).toISOString().slice(0, 10))}` : DONEM_AD[sec.donem];
+  const d = sec.donem === 'ozel' ? `${tarihTr(sec.basGun)} – ${tarihTr(sec.bitGun)}` : DONEM_AD[sec.donem];
   return [d, sec.tip && ANA ? __d(ANA.tipler[sec.tip]?.ad ?? sec.tip) : null, sec.ekipman, sec.vardiya ? __('{0}. vardiya', [sec.vardiya]) : null].filter(Boolean).join(' · ');
 }
 

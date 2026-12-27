@@ -2,7 +2,7 @@
   "_aciklama": "Uç → en çok SQL sorgusu (küçük veride ölçülen + yaklaşık %20). Test: tests/sorgu-butcesi.test.*; şablon: ysfdurak.com/sablonlar/sorgu-butcesi. Sayı veriyle büyürse ya da bütçeyi aşarsa kırmızı. Bütçeyi yükseltmeden önce satır başına sorgu olmadığını doğrula; düzeltme sayıyı düşürünce bütçe de düşer (gevşek bütçe kırmızı).",
   "uclar": {
     "GET /v1/ana-veriler": 1,
-    "GET /v1/pano": 29,
+    "GET /v1/pano": 20,
     "GET /v1/pano?donem=30g": 23,
     "GET /v1/cozenler": 2,
     "GET /v1/disa/arizalar.csv": 2,

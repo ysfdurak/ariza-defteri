@@ -30,6 +30,9 @@ export function openStore(dosya) {
     CREATE INDEX IF NOT EXISTS ariza_baslangic ON ariza (baslangic);
     CREATE INDEX IF NOT EXISTS ariza_gun_kaynak ON ariza (gun, kaynak);
     CREATE INDEX IF NOT EXISTS ariza_ekipman ON ariza (ekipman, baslangic);
+    -- Açık kayıtlar ve son bakımlar her panoda bütün tabloyu tarıyordu (27 Aralık 2026)
+    CREATE INDEX IF NOT EXISTS ariza_bitis ON ariza (bitis);
+    CREATE INDEX IF NOT EXISTS ariza_bakim ON ariza (kaynak, ekipman, bitis) WHERE kayip = 'planli';
     CREATE TABLE IF NOT EXISTS uretim (gun TEXT PRIMARY KEY, zaman INTEGER NOT NULL, kayit INTEGER NOT NULL, surum TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS vardiya_uretim (
       gun TEXT NOT NULL, vardiya INTEGER NOT NULL, ekipman TEXT NOT NULL, kaynak TEXT NOT NULL,
@@ -60,6 +63,9 @@ export function openStore(dosya) {
   const ekle = db.prepare(`INSERT INTO ariza (${SUTUNLAR}, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const satirEkle = (k, zaman) => ekle.run(k.id, k.gun, k.kaynak, k.ekipman, k.tur, k.kayip, k.vardiya ?? null, k.baslangic, k.bitis ?? null,
     k.sure_dk ?? null, k.bildiren ?? null, k.cozen ?? null, k.islem ?? null, k.aciklama ?? null, k.onem, k.yazan ?? null, k.kapatan ?? null, k.iptal ? 1 : 0, 0, zaman);
+  // 8 haneli rastgele ek, bir günde binlerce geçmiş kayıtta yinelenebilir; dolu kimlik yeniden çekilir (yoksa dosyanın tamamı 500 alırdı)
+  const kimlikVar = db.prepare('SELECT 1 FROM ariza WHERE id = ?');
+  const yeniKimlik = (gun) => { for (;;) { const id = `G-${gun.replaceAll('-', '')}-${randomBytes(4).toString('hex')}`; if (!kimlikVar.get(id)) return id; } };
   const izYaz = db.prepare('INSERT INTO ariza_iz (zaman, ariza_id, islem, uygulama, onceki, sonraki, gerekce) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const izSatiri = (s) => (s ? JSON.stringify(Object.fromEntries(Object.entries(s).filter(([a]) => !['id', 'kaynak'].includes(a)))) : null);
 
@@ -82,15 +88,18 @@ export function openStore(dosya) {
     if (f.bas != null) { kosul.push('baslangic >= ?'); deger.push(f.bas); }
     if (f.bit != null) { kosul.push('baslangic < ?'); deger.push(f.bit); }
     if (f.ekipman) { kosul.push('ekipman = ?'); deger.push(f.ekipman); }
+    if (f.ekipmanlar) { kosul.push('ekipman IN (SELECT value FROM json_each(?))'); deger.push(JSON.stringify(f.ekipmanlar)); }
+    if (f.vardiya != null) { kosul.push('vardiya = ?'); deger.push(f.vardiya); }
     if (f.tur) { kosul.push('tur = ?'); deger.push(f.tur); }
     if (f.kaynak) { kosul.push('kaynak = ?'); deger.push(f.kaynak); }
-    if (f.acik) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(simdi); }
+    // Açıklar bitiş dizininden bulunur; planlayıcı OR ile bütün tabloyu tarıyordu
+    if (f.acik) { kosul.push('rowid IN (SELECT rowid FROM ariza INDEXED BY ariza_bitis WHERE bitis IS NULL UNION ALL SELECT rowid FROM ariza INDEXED BY ariza_bitis WHERE bitis > ?)'); deger.push(simdi); }
     if (f.bitisSonra != null) { kosul.push('(bitis IS NULL OR bitis > ?)'); deger.push(f.bitisSonra); }
     return { simdi, kosul: kosul.join(' AND '), deger };
   }
 
   // İç içe çağrı (tekrarIleYaz içinde gercekEkle) dıştaki işleme katılır: SQLite iç içe BEGIN kabul etmez.
-  let derinlik = 0;
+  let derinlik = 0, uretimBul = null;
   function islem(fn) {
     if (derinlik) return fn();
     derinlik++;
@@ -158,15 +167,54 @@ export function openStore(dosya) {
     },
 
     /**
-     * Görünür kayıtlar. Filtreler isteğe bağlı. simdi: görünürlük sınırı (varsayılan şimdi).
-     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, bitisSonra?: number, limit?: number, simdi?: number, yeniEnUstte?: boolean }} f
+     * Görünür kayıtlar, dizi olarak. Filtreler isteğe bağlı. simdi: görünürlük sınırı (varsayılan şimdi).
+     * limit verilmezse ÜST SINIR YOKTUR (K2, 27 Aralık 2026). Dönem hesapları (özet, Pareto, pano, /v1/uretim duruşu) bunu
+     * KULLANMAZ: bütün satırları belleğe almak 256 MB'lık kapta 100.000 kayıtta süreci düşürüyordu, kayitAkisi ile tek tek
+     * okurlar. limitsiz çağrı yalnız az sayıda kayıt içindir (açık işler). Sınırlı liste isteyen (ekrandaki kayıt listesi) limit verir ve toplamı
+     * kayitSayisi ile söyler. sonra: { baslangic, id } eskiden yeniye okurken (yeniEnUstte: false) kalınan yer; dışa
+     * aktarma bütün kayıtları parça parça bununla okur.
+     * @param {{ bas?: number, bit?: number, ekipman?: string, tur?: string, kaynak?: string, acik?: boolean, bitisSonra?: number, limit?: number, simdi?: number, yeniEnUstte?: boolean, sonra?: { baslangic: number, id: string } | null }} f
      */
     kayitlar(f = {}) {
-      const { simdi, kosul, deger } = suzgec(f);
+      const { simdi, kosul, deger } = suzgec(f.sonra ? { ...f, bas: null } : f); // sonra varken alt sınır odur: iki alt sınırdan bas seçilirse her parça baştan taranır
       const sira = f.yeniEnUstte === false ? 'ASC' : 'DESC';
-      const limit = Math.min(Math.max(1, f.limit ?? 100_000), 100_000);
-      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosul} ORDER BY baslangic ${sira}, id ${sira} LIMIT ${limit}`)
+      const kosullar = [kosul];
+      if (f.sonra) {
+        if (sira !== 'ASC') throw new Error('sonra yalnız yeniEnUstte: false ile kullanılır');
+        kosullar.push('(baslangic, id) > (?, ?)'); // satır karşılaştırması dizini kullanır: her parça dönem başından taranmaz
+        deger.push(f.sonra.baslangic, f.sonra.id);
+      }
+      const limit = f.limit == null ? '' : ` LIMIT ${Math.max(1, Math.trunc(Number(f.limit)) || 1)}`;
+      return db.prepare(`SELECT ${SUTUNLAR} FROM ariza WHERE ${kosullar.join(' AND ')} ORDER BY baslangic ${sira}, id ${sira}${limit}`)
         .all(...deger).map((s) => gorunur(s, simdi));
+    },
+
+    /**
+     * Döneme değen görünür kayıtlar TEK TEK, (ekipman, başlangıç, kayıt no) sırasıyla; hesaba giren alanlar. Bellek kayıt
+     * sayısıyla büyümez (analiz.js toplayıcıları). Dönemde başlayanlar + tasan (varsayılan): önceden başlayıp dönemde süren ya
+     * da biten. İki sorgu da ekipman dizininden sırayla okunur ve burada birleştirilir. Okurken yazılmaz (eşzamanlı döngü).
+     * @param {{ bas: number, simdi?: number, ekipman?: string, ekipmanlar?: string[], tasan?: boolean }} f
+     */
+    *kayitAkisi({ bas, tasan = true, ...f }) {
+      const oku = (g) => {
+        const { kosul, deger } = suzgec(g);
+        return db.prepare(`SELECT id, gun, ekipman, tur, kayip, vardiya, baslangic, bitis, sure_dk, cozen FROM ariza INDEXED BY ariza_ekipman WHERE ${kosul} ORDER BY ekipman, baslangic, id`).iterate(...deger);
+      };
+      const simdi = f.simdi ?? Date.now();
+      const akislar = [oku({ ...f, simdi, bas }), ...(tasan ? [oku({ ...f, simdi, bit: bas, bitisSonra: bas })] : [])];
+      const bas2 = akislar.map((a) => a.next());
+      try {
+        for (;;) {
+          const [a, b] = bas2;
+          // Aynı ekipmanda taşan kayıt her zaman önce başlar
+          const i = a.done ? (b && !b.done ? 1 : -1) : b && !b.done && b.value.ekipman <= a.value.ekipman ? 1 : 0;
+          if (i < 0) return;
+          const s = bas2[i].value;
+          if (s.bitis != null && s.bitis > simdi) { s.bitis = null; s.sure_dk = null; s.cozen = null; }
+          yield s;
+          bas2[i] = akislar[i].next();
+        }
+      } finally { for (const x of akislar) x.return?.(); }
     },
 
     /** Aynı süzgeçle (limitsiz) kaç görünür kayıt var. */
@@ -177,13 +225,13 @@ export function openStore(dosya) {
 
     /** Üreticinin biten planlı bakımları: "ekipman|gün" → bitiş (ms). */
     bakimBitisleri(bas, simdi) {
-      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
+      return new Map(db.prepare("SELECT ekipman, gun, MAX(bitis) AS bitis FROM ariza INDEXED BY ariza_bakim WHERE kayip = 'planli' AND kaynak = 'sentetik' AND baslangic >= ? AND bitis <= ? GROUP BY ekipman, gun")
         .all(bas, simdi).map((r) => [`${r.ekipman}|${r.gun}`, r.bitis]));
     },
 
     /** Ekipman → son biten GERÇEK planlı bakımın bitişi (ms), ne kadar eski olursa olsun. */
     gercekBakimlar(simdi) {
-      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza WHERE kayip = 'planli' AND kaynak = 'gercek' AND iptal = 0 AND bitis <= ? GROUP BY ekipman")
+      return new Map(db.prepare("SELECT ekipman, MAX(bitis) AS bitis FROM ariza INDEXED BY ariza_bakim WHERE kayip = 'planli' AND kaynak = 'gercek' AND iptal = 0 AND bitis <= ? GROUP BY ekipman")
         .all(simdi).map((r) => [r.ekipman, r.bitis]));
     },
 
@@ -195,7 +243,7 @@ export function openStore(dosya) {
 
     /** Gerçek kayıt (Nabız gibi yazma anahtarı olan istemciden). yazan: anahtarın uygulama adı; ize "ekle" yazılır. */
     gercekEkle(k, zaman = Date.now()) {
-      const id = `G-${k.gun.replaceAll('-', '')}-${randomBytes(4).toString('hex')}`;
+      const id = yeniKimlik(k.gun);
       islem(() => {
         satirEkle({ ...k, id, kaynak: 'gercek' }, zaman);
         izYaz.run(zaman, id, 'ekle', k.yazan ?? null, null, izSatiri(k), null);
@@ -207,7 +255,7 @@ export function openStore(dosya) {
     gecmisEkle(kayitlar, zaman = Date.now()) {
       return islem(() => {
         for (const k of kayitlar) {
-          const id = `G-${k.gun.replaceAll('-', '')}-${randomBytes(4).toString('hex')}`;
+          const id = yeniKimlik(k.gun);
           satirEkle({ ...k, id, kaynak: 'gercek' }, zaman);
           izYaz.run(zaman, id, 'ekle', k.yazan ?? null, null, izSatiri(k), 'gecmis');
         }
@@ -226,6 +274,9 @@ export function openStore(dosya) {
         return satirlar.length;
       });
     },
+
+    /** Kayıtlı satır; 20.000 satırlık dosyada satır başına çağrılır: sorgu bir kez hazırlanır. */
+    gercekUretimBul: ({ gun, vardiya, ekipman }) => (uretimBul ??= db.prepare("SELECT planli_dk, hatali FROM vardiya_uretim WHERE gun = ? AND vardiya = ? AND ekipman = ? AND kaynak = 'gercek'")).get(gun, vardiya, ekipman),
 
     /** Açık gerçek kaydı kapatır. Sentetik kayıtlar kapatılamaz. Döner: güncellenen satır sayısı. */
     gercekKapat(id, { bitis, cozen, islem: yapilan, kapatan = null }, zaman = Date.now()) {

@@ -1,6 +1,7 @@
 // Kuruma hazırlık (F paketi, 24 Aralık 2026). Her test eski kodda kırmızıydı.
 //   AD-02 kurumun FL-01'i "eklendi" denip kayboluyordu · AD-03 60 kayıt sınırı kurumda da geçerliydi
 //   AD-05 geçmiş kayıt alınamıyordu · AD-08 vardiya saatleri kodda sabitti · NB-05 iş adedi girilecek kapı yoktu
+import { oranOlc } from './olcum.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import { loadConfig } from '../server/config.js';
 import { openStore } from '../server/store.js';
 import { createApp } from '../server/app.js';
-import { anMs, isoTr } from '../src/cekirdek/zaman.js';
+import { anMs, isoTr, gunEkle } from '../src/cekirdek/zaman.js';
 import { aralikKur, sonrakiVardiya, takvimKur, vardiyaBul } from '../src/cekirdek/vardiya.js';
 
 const NABIZ = 'n'.repeat(40), YONETICI = 'v'.repeat(40), TANIM = 't'.repeat(40);
@@ -174,20 +175,32 @@ test('NB-05: WMS iş adedi CSV ya da API ile girer; planlı süre takvimden, dur
   } finally { await kapat(); }
 });
 
+// Sınırlar iki ortamda da tutmalı (27 Aralık 2026): bugünkü oranlar Node.js 26 CI'da 101 / 6,8 / 96 / 0,6, Node.js 22 yüklü makinede en çok
+// 185 / 10,3 / 153 / 1,3; üç katı ikisinde de sınırı aşar (tests/olcum.mjs): duvar süresi, aynı makinede koşan sabit işe bölünür
+const BUYUK = 250, KUCUK = 17, PANO = 230, KUCUK_PANO = 1.7;
 test('büyük kurum: 1.000 ekipman, 1.000 kişi, 20.000 geçmiş kayıt: alma ve pano kabul edilir sürede', async () => {
   const { iste, kapat } = await kur();
   try {
     await temel(iste);
+    const zor = (f) => async (i) => { for (let k = 0; k < (Number(process.env.YAVASLAT) || 1); k++) await f(i, k); if (process.env.BEKLET) await new Promise((r) => setTimeout(r, Number(process.env.BEKLET))); }; // testin kendini sınaması için
+    // Pano dakikada bir önbellekten gelir: her tekrar başka dönem ister. Küçük kurumda da ölçülür: 200 ms'lik bekleme büyükte kaybolur
+    const panoAc = async (i, k) => tamam(await iste(`/v1/pano?donem=ozel&bas=${gunEkle('2026-11-24', -(i * 10 + k))}&bit=2026-12-24`));
+    const kucukPano = await oranOlc(zor(panoAc), { tekrar: 9 });
     tamam(await iste('/v1/tanimlar/ekipman', { kayitlar: Array.from({ length: 1000 }, (_, i) => ({ kod: `FK-${i}`, ad: `Forklift ${i}`, tip: 'forklift', bolge: 'Depo', devreye: '2020-01-01' })) }));
     tamam(await iste('/v1/tanimlar/kisi', { kayitlar: Array.from({ length: 1000 }, (_, i) => ({ kod: `K-P${i}`, ad: `Kişi ${i}`, rol: 'operator', vardiya: 1 })) }));
     const satir = Array.from({ length: 20000 }, (_, i) => { const g = isoTr(anMs('2026-12-23', 0) - i * 3600e3 * 0.8).slice(0, 16).replace('T', ' '); return `FK-${i % 1000};FL-HID;${g};${g};K-P${i % 1000};Onarıldı`; });
-    let t = Date.now();
-    assert.equal(tamam(await iste('/v1/arizalar/ice', { csv: ['Ekipman;Arıza türü;Başlangıç;Bitiş;Bildiren;Yapılan işlem', ...satir].join('\r\n') }, YONETICI)).yazilan, 20000);
-    const alma = Date.now() - t; t = Date.now();
-    tamam(await iste('/v1/pano?donem=30g'));
-    const pano = Date.now() - t;
-    console.log(`# alma ${alma} ms, pano ${pano} ms`);
-    assert.ok(alma < 8000, `alma ${alma} ms`);
-    assert.ok(pano < 3000, `pano ${pano} ms`);
+    const BAS = 'Ekipman;Arıza türü;Başlangıç;Bitiş;Bildiren;Yapılan işlem';
+    const buyukSatir = (k) => (k ? satir.map((x) => x.replace(/:\d\d;/g, `:${30 + k};`)) : satir);
+    let yazildi = 0;
+    const buyuk = await oranOlc(zor(async (i, k) => { yazildi = tamam(await iste('/v1/arizalar/ice', { csv: [BAS, ...buyukSatir(k)].join('\r\n') }, YONETICI)).yazilan; }), { tekrar: 1, isinma: 0 });
+    assert.equal(yazildi, 20000);
+    // Küçük dosya: 200 ms'lik bir bekleme 20.000 satırlık almada kaybolur, burada görünür. Her tekrar başka saatler yazar.
+    const kucukSatir = (i, k) => Array.from({ length: 300 }, (_, n) => { const g = isoTr(anMs('2024-06-01', 0) + ((i * 10 + k) * 300 + n) * 60e3).slice(0, 16).replace('T', ' '); return `FK-${n};FL-HID;${g};${g};K-P${n};Onarıldı`; });
+    const kucuk = await oranOlc(zor(async (i, k) => assert.equal(tamam(await iste('/v1/arizalar/ice', { csv: [BAS, ...kucukSatir(i, k)].join('\r\n') }, YONETICI)).yazilan, 300)), { tekrar: 9 });
+    const pano = await oranOlc(zor(panoAc), { tekrar: 7, isinma: 1 });
+    for (const [ad, o, sinir] of [['20.000 satır alma', buyuk, BUYUK], ['300 satır alma', kucuk, KUCUK], ['pano', pano, PANO], ['küçük kurumda pano', kucukPano, KUCUK_PANO]]) {
+      console.log(`# ${ad}: ${o.oran.toFixed(1)} referans iş (${o.ms.toFixed(0)} ms), sınır ${sinir}`);
+      assert.ok(o.oran < sinir, `${ad}: referans işin ${o.oran.toFixed(1)} katı, sınır ${sinir}`);
+    }
   } finally { await kapat(); }
 });
