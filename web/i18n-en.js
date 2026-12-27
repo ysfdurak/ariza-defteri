@@ -556,5 +556,8 @@ window.I18N_EN = {
  "Uyarı:": "Warning:",
  "Okunamayan satır var, hiçbir şey yazılmadı:": "Some rows could not be read, nothing was saved:",
  "Kuşkulu okunan satır var, hiçbir şey yazılmadı. Satırlar doğruysa onayla yeniden gönderilmeli (onay: true):": "Some rows were read doubtfully, nothing was saved. If the rows are correct, send again with confirmation (onay: true):",
- "Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.": "Some rows were read doubtfully. Apply if they are correct; otherwise fix the file."
+ "Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.": "Some rows were read doubtfully. Apply if they are correct; otherwise fix the file.",
+ "{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.": "In {0, plural, one {# row} other {# rows}} the file does not give the defective count or the planned time: the saved value is kept.",
+ "Kayıtlı hatalı adet ({0}) yeni iş adedinden çok; hatalı adedi de yaz.": "The saved defective count ({0}) is higher than the new units done; add the defective count as well.",
+ "{0} sütununda \"{1}\" okunamadı; evet ya da hayır yazılmalı.": "\"{1}\" in the {0} column was not understood; write yes or no."
 };

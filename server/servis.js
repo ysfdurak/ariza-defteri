@@ -713,10 +713,16 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       if (t.eksik.includes('kod') || t.eksik.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
       if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
       const sade = baslikAnahtari;
-      const kayitlar = t.satirlar.map(({ kayit }) => {
-        const g = Object.fromEntries(Object.entries(kayit).filter(([, v]) => v !== ''));
-        if (g.pasif != null) g.pasif = ['evet', 'yes', 'pasif', 'inactive', '1', 'true'].includes(sade(g.pasif));
-        if (g.operator != null) g.operator = ['evet', 'yes', '1', 'true'].includes(sade(g.operator));
+      // Tanınmayan söz "hayır" sayılmaz (K5): "Pasif" hücresine yazılan "ayrıldı" kişiyi sessizce yeniden aktif yapıyordu
+      const evetHayir = (v, satir, ad) => {
+        const n = sade(v);
+        if (/^[✓✔☑+]$/.test(v) || ['evet', 'e', 'yes', 'y', 'x', '1', 'true', 'dogru', ...(ad === 'pasif' ? ['pasif', 'inactive'] : ['var'])].includes(n)) return true;
+        if (['hayir', 'h', 'no', 'n', '0', 'false', 'yanlis', 'yok', ...(ad === 'pasif' ? ['aktif', 'active'] : [])].includes(n)) return false;
+        throw new KuralHatasi(__('{0}. satır: {1}', [satir, __('{0} sütununda "{1}" okunamadı; evet ya da hayır yazılmalı.', [new Map(sutunlar).get(ad), v.slice(0, 20)])]));
+      };
+      const kayitlar = t.satirlar.map(({ satir, kayit }) => {
+        const g = Object.fromEntries(Object.entries(kayit).filter(([a, v]) => v !== '' && !(['pasif', 'operator'].includes(a) && /^[-–—]$/.test(v))));
+        for (const a of ['pasif', 'operator']) if (g[a] != null) g[a] = evetHayir(g[a], satir, a);
         return g;
       });
       if (dene) {

@@ -28,6 +28,7 @@ async function kur(simdi = SIMDI) {
   const store = openStore(config.dbFile);
   const app = createApp({ config, store, simdi: () => simdi });
   const server = createServer(app.handle);
+  server.keepAliveTimeout = 120_000; // 100.000 kayıt eşzamanlı yazılırken 5 sn'yi geçen yavaş makinede havuzdaki bağlantı düşüp "fetch failed" veriyordu
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const kok = `http://127.0.0.1:${server.address().port}`;
   const iste = (yol, govde, anahtar = TANIM) => fetch(kok + yol, govde === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${anahtar}` }, body: JSON.stringify(govde) })
@@ -149,16 +150,14 @@ test('03 (K4): alan sayısı başlıktan fazla olan satır sütun kaydırmaz, sa
   } finally { await kapat(); }
 });
 
-test('03 (K4): alan sayısı başlıktan az olan satır uyarıyla okunur; sayılar tutar', async () => {
+test('03 (K4): boş son hücrelerinin ayracı yazılmamış satır okunur, sayılar tutar; öteki satırlarda da boşluk varsa söylenmez', async () => {
   const { iste, kapat } = await kur();
   try {
     await temel(iste);
-    // Excel, sondaki boş hücrelerin ayraçlarını yazmayabilir: satır geçerlidir ama kullanıcı bilmeli
-    const d = tamam(await iste('/v1/arizalar/ice', { csv: dosya(10, { 3: 'FL-01;FL-HID;05.03.2025 02:02;05.03.2025 02:59', 9: 'FL-02;FL-HID;06.03.2025 02:02;06.03.2025 02:59;;' }), dene: true }, YONETICI));
+    // Excel, sondaki boş hücrelerin ayraçlarını yazmayabilir: satır geçerlidir. Açıklama başka satırda da boş: eksik alan şüphesi yok
+    const d = tamam(await iste('/v1/arizalar/ice', { csv: dosya(10, { 1: 'FL-01;FL-HID;01.03.2025 02:02;01.03.2025 02:59;;;', 3: 'FL-01;FL-HID;05.03.2025 02:02;05.03.2025 02:59', 9: 'FL-02;FL-HID;06.03.2025 02:02;06.03.2025 02:59;;' }), dene: true }, YONETICI));
     assert.deepEqual([d.dosyaSatiri, d.okunan], [10, 10]);
-    assert.equal(d.uyarilar.length, 1);
-    assert.match(d.uyarilar[0], /2 satırın sonunda alan eksikti, boş hücre sayıldı/);
-    assert.match(d.uyarilar[0], /ilk örnek: satır 4/);
+    assert.deepEqual([d.uyarilar, d.kisaSatir], [[], 2]);
     assert.deepEqual(d.kuskulu, [], 'Excel\'in yazmadığı son hücreler onay istemez');
   } finally { await kapat(); }
 });
@@ -248,8 +247,7 @@ test('sağlam ama kısa satırlı dosya (Excel boş son hücreleri yazmamış) r
     const son = [';;', ';;Kayış gerildi', '', ';;Hortum değişti;3 kez denendi', ';;-', ';;;Parça beklendi'];
     const satirlar = Array.from({ length: 60 }, (_, i) => satir(i).split(';').slice(0, 4).join(';') + son[i % 6]);
     const d = tamam(await iste('/v1/arizalar/ice', { csv: [BASLIK, ...satirlar].join('\r\n'), dene: true }, YONETICI));
-    assert.deepEqual([d.okunan, d.kuskulu.length, d.uyarilar.length], [60, 0, 1]);
-    assert.match(d.uyarilar[0], /^40 satırın sonunda alan eksikti/);
+    assert.deepEqual([d.okunan, d.kuskulu.length, d.uyarilar.length, d.kisaSatir], [60, 0, 0, 40]);
     // Bitiş alanı düşmüş satır: "onarıldı" bitiş sütununa kayar
     const kaymis = satirlar.with(9, 'FL-02;FL-HID;10.03.2025 09:09;onarıldı');
     const r = await iste('/v1/arizalar/ice', { csv: [BASLIK, ...kaymis].join('\r\n') }, YONETICI);
@@ -393,7 +391,7 @@ test('K1: gece 00:00-03:00 arasında özel dönemin etiketi Türkiye gününü y
 });
 
 // ---- Altıncı tur (27 Aralık 2026) --------------------------------------------------------------------------------
-test('6-04: Excel gibi 16 satırdan sonra sondaki boş hücrelerin ayracı yazılmamış dosya geçmiş, üretim ve tanımda alınır; tek uyarı', async () => {
+test('6-04: Excel gibi 16 satırdan sonra sondaki boş hücrelerin ayracı yazılmamış dosya geçmiş, üretim ve tanımda uyarısız alınır', async () => {
   const { iste, kapat } = await kur();
   try {
     await temel(iste);
@@ -405,8 +403,7 @@ test('6-04: Excel gibi 16 satırdan sonra sondaki boş hücrelerin ayracı yazı
     ];
     for (const [yol, anahtar, csv] of dosyalar) {
       const d = tamam(await iste(yol, { csv, dene: true }, anahtar));
-      assert.deepEqual([d.okunan ?? d.kayit, d.uyarilar.length, d.kuskulu.length], [25, 1, 0], yol);
-      assert.match(d.uyarilar[0], /^9 satırın sonunda alan eksikti.*ilk örnek: satır 18/, yol);
+      assert.deepEqual([d.okunan ?? d.kayit, d.uyarilar ?? [], d.kuskulu ?? []], [25, [], []], yol);
       assert.equal(tamam(await iste(yol, { csv }, anahtar)).yazilan, 25, `${yol}: onaysız yazılır`);
     }
   } finally { await kapat(); }
@@ -427,4 +424,77 @@ test('6-07: birkaç vardiyayı bütünüyle örten duruş /v1/uretim satırları
 
 test('6-01: hızlı istemcide de her parçadan sonra sıra başka isteklere verilir', () => {
   assert.match(readFileSync(new URL('../server/app.js', import.meta.url), 'utf8'), /if \(!res\.write\(cevir\(parca\)\)\) await bosalsin\(res\); await siraVer\(\);/);
+});
+
+// --- Yarış, 27 Aralık 2026: beklenen değerler elle yazılan dosyadan gelir ------------------------------------------
+const UB = 'Gün;Vardiya;Ekipman;İş adedi;Hatalı;Planlı süre (dk)';
+const uretimDosyasi = (n, degisen = {}) => [UB, ...Array.from({ length: n }, (_, i) => degisen[i] ?? `2026-11-${String(i + 1).padStart(2, '0')};1;FL-01;${900 + i};${i % 5};${420 + i}`)].join('\r\n') + '\r\n';
+
+test('alanı ortadan düşmüş tek satır onaysız yazılmaz: planlı süre "hatalı adet" diye kaydediliyordu', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const csv = uretimDosyasi(20, { 6: '2026-11-07;1;FL-01;906;426' }), d = tamam(await iste('/v1/uretim/ice', { csv, dene: true }, NABIZ));
+    assert.deepEqual(d.kuskulu, [{ satir: 8, neden: 'dolduruldu' }]);
+    assert.equal((await iste('/v1/uretim/ice', { csv }, NABIZ)).durum, 400);
+    assert.equal(tamam(await iste('/v1/uretim?gun=60')).satirlar.length, 0);
+    assert.equal(tamam(await iste('/v1/uretim/ice', { csv, onay: true }, NABIZ)).yazilan, 20);
+    // Az satırlı dosyada kanıt zayıf: yalnız söylenir. Planlı süresi başka satırda da boş olan dosyada hiç söylenmez.
+    const az = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(5, { 3: '2026-11-04;1;FL-01;903;3' }), dene: true }, NABIZ));
+    assert.deepEqual([az.kuskulu, az.uyariKodlari.map((u) => [u.kod, u.sayi, u.ilk])], [[], [['alan-dolduruldu', 1, 5]]]);
+    const bos = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 2: '2026-11-03;1;FL-01;902;2;', 9: '2026-11-10;1;FL-01;909;3' }), dene: true }, NABIZ));
+    assert.deepEqual([bos.kuskulu, bos.uyarilar], [[], []]);
+  } finally { await kapat(); }
+});
+
+test('tırnağın yuttuğu satır, içinde yutulduğu satır kısa kalsa da onaysız yazılmaz', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const l = Array.from({ length: 14 }, (_, i) => satir(i, 'sızıntı')); // tırnak 5. kaydın işleminde açılır, 6. kaydın işleminden sonra kapanır
+    l[4] = l[4].replace('onarıldı', '"onarıldı'); l[5] = l[5].replace(/;sızıntı$/, ';sızıntı"');
+    const csv = [BASLIK, ...l].join('\r\n') + '\r\n', d = tamam(await iste('/v1/arizalar/ice', { csv, dene: true }, YONETICI));
+    assert.deepEqual(d.kuskulu, [{ satir: 6, neden: 'satir-yutmus' }]);
+    assert.equal((await iste('/v1/arizalar/ice', { csv }, YONETICI)).durum, 400);
+    assert.equal(tamam(await iste('/v1/arizalar?gun=1000')).toplam, 0);
+  } finally { await kapat(); }
+});
+
+test('üretim: dosyada olmayan Hatalı ve Planlı süre sütunu kayıtlı değeri silmez', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const oku = async () => Object.fromEntries(tamam(await iste('/v1/uretim?gun=60')).satirlar.map((x) => [x.gun.slice(8), [x.uretilen, x.hatali, x.planli_dk]]));
+    const ice = (csv, ek = {}) => iste('/v1/uretim/ice', { csv, ...ek }, NABIZ);
+    tamam(await ice(uretimDosyasi(3)));
+    assert.deepEqual(await oku(), { '01': [900, 0, 420], '02': [901, 1, 421], '03': [902, 2, 422] });
+    const kisa = 'Gün;Vardiya;Ekipman;İş adedi\r\n2026-11-02;1;FL-01;1000\r\n2026-11-03;1;FL-01;1001\r\n2026-11-04;1;FL-01;50\r\n';
+    const d = tamam(await ice(kisa, { dene: true }));
+    assert.deepEqual([d.korunan, d.uyarilar.length], [2, 1]);
+    tamam(await ice(kisa));
+    const o = await oku();
+    assert.deepEqual([o['01'], o['02'], o['03'], o['04'].slice(0, 2)], [[900, 0, 420], [1000, 1, 421], [1001, 2, 422], [50, 0]]);
+    const az = await ice('Gün;Vardiya;Ekipman;İş adedi\r\n2026-11-03;1;FL-01;1\r\n');
+    assert.equal(az.durum, 400); assert.match(az.govde.hata, /^2\. satır.*hatalı adet \(2\)/i);
+    tamam(await iste('/v1/uretim', { satirlar: [{ gun: '2026-11-03', vardiya: 1, ekipman: 'FL-01', uretilen: 700 }] }, NABIZ));
+    assert.deepEqual((await oku())['03'], [700, 2, 422], 'API: gönderilmeyen alan korunur');
+  } finally { await kapat(); }
+});
+
+test('tanım: dosyada olmayan sütun kaydı değiştirmez; Pasif hücresindeki tanınmayan söz kişiyi yeniden aktif yapmaz', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const ice = (csv) => iste('/v1/tanimlar/kisi/ice', { csv }, TANIM), kisi = async () => (({ ad, rol, vardiya, pasif, uzmanlik }) => [ad, rol, vardiya, pasif, uzmanlik])((tamam(await iste('/v1/tanimlar'))).kisiler.find((k) => k.kod === 'K-Z1'));
+    tamam(await ice('Kod;Ad;Rol;Vardiya;Uzmanlık;Pasif\r\nK-Z1;Deniz Ak;teknisyen;2;mekanik:0.8;evet'));
+    const bek = (ad) => [ad, 'teknisyen', 2, true, { mekanik: 0.8 }];
+    assert.deepEqual(await kisi(), bek('Deniz Ak'));
+    tamam(await ice('Kod;Ad\r\nK-Z1;Deniz Akın'));
+    assert.deepEqual(await kisi(), bek('Deniz Akın'));
+    const r = await ice('Kod;Ad;Pasif\r\nK-Z1;Deniz Akın;ayrıldı');
+    assert.equal(r.durum, 400); assert.match(r.govde.hata, /^2\. satır: Pasif/);
+    assert.deepEqual(await kisi(), bek('Deniz Akın'));
+    tamam(await ice('Kod;Ad;Pasif\r\nK-Z1;Deniz Akın;hayır'));
+    assert.equal((await kisi())[3], false);
+  } finally { await kapat(); }
 });

@@ -69,11 +69,12 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
     const vardiya = Number(String(g.vardiya ?? '').trim());
     if (!VARDIYALAR.some((v) => v.no === vardiya)) throw new Hata(__('Vardiya tanımlı değil: {0}', [String(g.vardiya ?? '').slice(0, 10) || '–']));
     if (vardiyaSonu(gun, vardiya) > an) throw new Hata(__('Bitmemiş vardiyanın üretimi yazılmaz.'));
-    const uretilen = adet(g.uretilen), hatali = adet(g.hatali) ?? 0, planli = adet(g.planli_dk);
+    // null: dosya söylemiyor (sütun yok ya da hücre boş); kayıtlı değer varsa korunur, yoksa 0 (uretimYaz)
+    const uretilen = adet(g.uretilen), hatali = adet(g.hatali), planli = adet(g.planli_dk);
     if (uretilen == null || Number.isNaN(uretilen) || Number.isNaN(hatali)) throw new Hata(__('İş adedi ve hatalı, ayraçsız tam sayı olmalı (ör. 1200).'));
     if (hatali > uretilen) throw new Hata(__('Hatalı adet, iş adedinden çok olamaz.'));
     if (planli != null && !(planli >= 0 && planli <= 1440)) throw new Hata(__('Planlı süre 0–1440 dakika olmalı.'));
-    return { gun, vardiya, ekipman: e.kod, uretilen, hatali, planli_dk: planli };
+    return { gun, vardiya, ekipman: e.kod, uretilen, hatali, planli_dk: planli, planliYok: g.planli_dk === undefined };
   };
 
   return {
@@ -155,7 +156,8 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
     // --- Vardiya üretimi (NB-05): OEE'nin iş adedi. Kurumda üretici kapalıdır; sayı WMS'ten CSV ya da API ile gelir. ---
     uretimCsvIce(metin, { dene = false, onay = false } = {}) {
       const { satirlar, bilgi } = oku(metin, URETIM, [['gun', __('Gün')], ['vardiya', __('Vardiya')], ['ekipman', __('Ekipman')], ['uretilen', __('İş adedi')]], { dene, onay });
-      return { ...this.uretimYaz(satirlar, { dene }), ...bilgi };
+      const { korunan, ...s } = this.uretimYaz(satirlar, { dene });
+      return { ...s, ...bilgi, uyarilar: [...bilgi.uyarilar, ...(korunan ? [__('{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.', [korunan])] : [])], ...(korunan ? { korunan } : {}) };
     },
     /** satirlar: [{ satir, kayit }] (CSV) ya da düz nesneler (API). */
     uretimYaz(satirlar, { dene = false } = {}) {
@@ -163,9 +165,19 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       if (!Array.isArray(satirlar) || !satirlar.length) throw new Hata(__('En az bir kayıt gerekli.'));
       if (satirlar.length > 20_000) throw new Hata(__('Bir seferde en çok {0} satır yazılır; dosyayı böl.', [20_000]));
       const l = coz(satirlar.map((x, i) => (x && typeof x === 'object' && 'kayit' in x ? x : { satir: i + 1, kayit: x ?? {} })), uretimSatiri(ekipmanlar(), istanbulGunu(simdi()), simdi()));
+      // Dosyanın söylemediği hatalı adet ve planlı süre kayıtlı değeri silmez: yalnız iş adedini düzelten dosya hatalıyı 0'a çekiyordu
+      let korunan = 0;
+      coz(l.map((kayit, i) => ({ satir: satirlar[i]?.satir ?? i + 1, kayit })), (x) => {
+        const { planliYok } = x, e = x.hatali == null || planliYok ? store.gercekUretimBul(x) : null;
+        delete x.planliYok;
+        if (e && ((x.hatali == null && e.hatali > 0) || (planliYok && e.planli_dk >= 0))) korunan++;
+        x.hatali ??= e?.hatali ?? 0;
+        if (planliYok && e?.planli_dk >= 0) x.planli_dk = e.planli_dk;
+        if (x.hatali > x.uretilen) throw new Hata(__('Kayıtlı hatalı adet ({0}) yeni iş adedinden çok; hatalı adedi de yaz.', [x.hatali]));
+      });
       const kume = new Set(l.map((x) => `${x.gun}|${x.vardiya}|${x.ekipman}`));
       if (kume.size !== l.length) throw new Hata(__('Aynı gün, vardiya ve ekipman dosyada iki kez var.'));
-      const ozet = { okunan: l.length, ekipman: new Set(l.map((x) => x.ekipman)).size };
+      const ozet = { okunan: l.length, ekipman: new Set(l.map((x) => x.ekipman)).size, ...(korunan ? { korunan } : {}) };
       if (dene) return { dene: true, ...ozet };
       store.gercekUretimYaz(l);
       degisti();

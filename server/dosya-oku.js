@@ -4,19 +4,49 @@
 //   - Alınamayan satır (fazla alan, çok uzun hücre) ya da kapanmayan tırnak: HİÇBİR ŞEY yazılmaz, onayla da.
 //   - Kuşkulu satır (tırnak sonraki satırları yutmuş olabilir, sütun kaymış olabilir): denemede satır numarasıyla döner; yazmak
 //     için onay gerekir. Hücre içinde satır sonu geçerlidir (Excel de, kendi dışa aktarmamız da öyle yazar) ve sorulmaz.
-//   - Eksik alan (Excel boş son hücrelerin ayracını yazmayabilir): boş hücre sayılır, uyarı döner. Paketin "ortadan eksik görünüyor"
+//   - Eksik alan (Excel boş son hücrelerin ayracını yazmayabilir): boş hücre sayılır; sağlam dosyada söylenmez (temiz 19 dosyada
+//     gürültüydü, 27 Aralık 2026). Üç durumda söylenir (kisaDenetle): hücre sonraki satırları yutmuşsa ve öteki bütün satırlarda dolu
+//     olan sütun tek tük satırda yoksa (ortadan alan düşmüş olabilir) onay ister; dosyanın son satırı yarıda kesilmiş olabilirse yazar. Paketin "ortadan eksik görünüyor"
 //     (alan-eksik) dediği satır da böyle okunur: bu bir tahmindir ve sağlam kısa dosyaların dörtte birinde yanılıyordu (43'te 12);
 //     gerçekten kaymış satırı akışın kendi denetimi yakalar (ekipman, tür, tarih, kişi, adet satır numarasıyla reddedilir).
 import { IceAktarmaHatasi, kodMetni, tabloOku, uyariMetni, yazmaEngeli } from '../web/ice-aktarma.js';
 
 const KUSKULU = new Set(['satir-yutmus', 'kayma-supheli']);
+const TEK_TUK = 0.05, EN_AZ_TAM = 9;
+
+/**
+ * Sonu eksik satırlardan hangisi söylenir? → { kuskulu: [{ satir, neden }] (onay ister), soylenen: [satir] (yalnız yazılır) }.
+ * - Çok satırlı hücresinde bir satırlık ayraç varsa tırnak sonraki satırı yutmuştur (kayıt kaybolur).
+ * - Tam satırların HEPSİNDE dolu olan bir sütun yalnız tek tük satırda (en çok %5 ya da 1) yoksa alan ortadan düşmüş olabilir:
+ *   "Hatalı" düşünce planlı süre hatalı adet diye yazılıyordu. Boş bırakılabilen sütunda öteki satırlarda da boşluk bulunur.
+ *   Az satırlı dosyada (tam satır 9'dan az) bu kanıt zayıftır: onay istemez, yalnız söyler.
+ * - Dosya satır sonuyla bitmiyorsa son satır yarıda kesilmiş olabilir.
+ */
+function kisaDenetle(t, eksikler, satirSonuVar) {
+  const kuskulu = [], soylenen = [], kisaNo = new Set(t.doldurulanlar), G = t.basliklar.length;
+  const kisa = [...t.satirlar.filter((x) => kisaNo.has(x.satir)), ...eksikler], tam = t.satirlar.filter((x) => !kisaNo.has(x.satir));
+  if (!kisa.length) return { kuskulu, soylenen };
+  const hepDolu = Array.from({ length: G }, (_, i) => tam.length > 0 && tam.every((x) => x.hucreler[i] !== ''));
+  const son = Math.max(...kisa.map((x) => x.satir), ...tam.map((x) => x.satir));
+  const yuttu = (h) => /[\r\n]/.test(h) && h.split(t.ayrac).length - 1 >= Math.max(2, G / 2);
+  const dusen = [];
+  for (const { satir, hucreler } of kisa) {
+    if (hucreler.some(yuttu)) { kuskulu.push({ satir, neden: 'satir-yutmus' }); continue; }
+    if (hepDolu.some((d, i) => d && !hucreler[i])) dusen.push(satir);
+    else if (satir === son && !satirSonuVar) soylenen.push(satir);
+  }
+  if (dusen.length <= Math.max(1, Math.floor(tam.length * TEK_TUK))) {
+    if (tam.length >= EN_AZ_TAM) kuskulu.push(...dusen.map((satir) => ({ satir, neden: 'dolduruldu' }))); else soylenen.push(...dusen);
+  }
+  return { kuskulu, soylenen: soylenen.sort((a, b) => a - b) };
+}
 
 /**
  * @param {string} metin
  * @param {object} alanlar  alan → başlık eşleri
  * @param {new (m: string, o?: object) => Error} Hata
  * @param {{ dene?: boolean, onay?: boolean }} [o]
- * @returns {{ satirlar: { satir: number, kayit: object }[], eksik: string[], bilgi: { dosyaSatiri: number, uyarilar: string[], uyariKodlari: object[], kuskulu: { satir: number, neden: string }[] } }}
+ * @returns {{ satirlar: { satir: number, kayit: object }[], eksik: string[], bilgi: { dosyaSatiri: number, kisaSatir: number, uyarilar: string[], uyariKodlari: object[], kuskulu: { satir: number, neden: string }[] } }}
  */
 export function dosyaOku(metin, alanlar, Hata, { dene = false, onay = false } = {}) {
   if (typeof metin !== 'string' || !metin.trim()) throw new Hata(__('CSV metni gerekli.'));
@@ -28,18 +58,18 @@ export function dosyaOku(metin, alanlar, Hata, { dene = false, onay = false } = 
     throw new Hata(satir ? __('{0}. satır: {1}', [satir, kodMetni(err.kod, dil)]) : kodMetni(err.kod, dil), { kod: 'dosya', ek: { satirSorunlari: sorun } });
   }
   const engel = yazmaEngeli(t)?.satirlar.filter((x) => !['dolduruldu', 'alan-eksik'].includes(x.neden)) ?? [];
-  const alinmayan = engel.filter((x) => !KUSKULU.has(x.neden)), kuskulu = engel.filter((x) => KUSKULU.has(x.neden));
+  const eksikler = t.atlananlar.filter((a) => a.neden === 'alan-eksik'), genislik = t.basliklar.length;
+  const k = kisaDenetle(t, eksikler, /[\r\n]$/.test(metin));
+  const alinmayan = engel.filter((x) => !KUSKULU.has(x.neden)), kuskulu = [...engel.filter((x) => KUSKULU.has(x.neden)), ...k.kuskulu].sort((a, b) => a.satir - b.satir);
   const dur = (baslik, l, kod) => {
     const kalan = l.length - 20;
     throw new Hata([baslik, ...l.slice(0, 20).map((x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden, dil)])), ...(kalan > 0 ? [__('… ve {0} satır daha.', [kalan])] : [])].join('\n'), { kod, ek: { satirSorunlari: l } });
   };
   if (alinmayan.length) dur(__('Okunamayan satır var, hiçbir şey yazılmadı:'), alinmayan, 'dosya');
   if (kuskulu.length && !dene && onay !== true) dur(__('Kuşkulu okunan satır var, hiçbir şey yazılmadı. Satırlar doğruysa onayla yeniden gönderilmeli (onay: true):'), kuskulu, 'onay');
-  const eksikler = t.atlananlar.filter((a) => a.neden === 'alan-eksik'), genislik = t.basliklar.length;
   const satirlar = !eksikler.length ? t.satirlar : [...t.satirlar, ...eksikler.map(({ satir, hucreler }) => ({ satir, kayit: Object.fromEntries(Object.entries(t.eslesme).map(([a, i]) => [a, hucreler[i] ?? ''])) }))].sort((a, b) => a.satir - b.satir);
-  const kisa = [...t.doldurulanlar, ...eksikler.map((a) => a.satir)].sort((a, b) => a - b);
-  // Onay soruları (onay-gerekir) tam liste akışı içindir; burada kısa satır yalnız söylenir
+  // Onay soruları (onay-gerekir) tam liste akışı içindir; burada kısa satır yalnız kuşkuluysa söylenir
   const uyariKodlari = t.uyarilar.filter((u) => !['cok-satirli-hucre', 'kayma-supheli', 'alan-sayisi', 'alan-dolduruldu', 'onay-gerekir'].includes(u.kod));
-  if (kisa.length) uyariKodlari.push({ kod: 'alan-dolduruldu', sayi: kisa.length, beklenen: genislik, ilk: kisa[0] });
-  return { satirlar, eksik: t.eksik, bilgi: { dosyaSatiri: satirlar.length, uyarilar: uyariKodlari.map((u) => uyariMetni(u, dil)), uyariKodlari, kuskulu } };
+  if (k.soylenen.length) uyariKodlari.push({ kod: 'alan-dolduruldu', sayi: k.soylenen.length, beklenen: genislik, ilk: k.soylenen[0] });
+  return { satirlar, eksik: t.eksik, bilgi: { dosyaSatiri: satirlar.length, kisaSatir: t.doldurulanlar.length + eksikler.length, uyarilar: uyariKodlari.map((u) => uyariMetni(u, dil)), uyariKodlari, kuskulu } };
 }

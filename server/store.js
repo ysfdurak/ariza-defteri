@@ -271,6 +271,8 @@ export function openStore(dosya) {
       });
     },
 
+    gercekUretimBul: ({ gun, vardiya, ekipman }) => db.prepare("SELECT planli_dk, hatali FROM vardiya_uretim WHERE gun = ? AND vardiya = ? AND ekipman = ? AND kaynak = 'gercek'").get(gun, vardiya, ekipman),
+
     /** Açık gerçek kaydı kapatır. Sentetik kayıtlar kapatılamaz. Döner: güncellenen satır sayısı. */
     gercekKapat(id, { bitis, cozen, islem: yapilan, kapatan = null }, zaman = Date.now()) {
       return islem(() => {
