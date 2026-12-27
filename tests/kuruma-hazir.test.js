@@ -181,11 +181,13 @@ test('büyük kurum: 1.000 ekipman, 1.000 kişi, 20.000 geçmiş kayıt: alma ve
     tamam(await iste('/v1/tanimlar/ekipman', { kayitlar: Array.from({ length: 1000 }, (_, i) => ({ kod: `FK-${i}`, ad: `Forklift ${i}`, tip: 'forklift', bolge: 'Depo', devreye: '2020-01-01' })) }));
     tamam(await iste('/v1/tanimlar/kisi', { kayitlar: Array.from({ length: 1000 }, (_, i) => ({ kod: `K-P${i}`, ad: `Kişi ${i}`, rol: 'operator', vardiya: 1 })) }));
     const satir = Array.from({ length: 20000 }, (_, i) => { const g = isoTr(anMs('2026-12-23', 0) - i * 3600e3 * 0.8).slice(0, 16).replace('T', ' '); return `FK-${i % 1000};FL-HID;${g};${g};K-P${i % 1000};Onarıldı`; });
-    let t = Date.now();
+    // Duvar saati değil işlemci süresi: yüklü makinede sınır makinenin yüküne bağlı kalmasın (27 Aralık 2026). Sınırlar aynı.
+    const cpu = () => { const c = process.cpuUsage(); return Math.round((c.user + c.system) / 1000); };
+    let t = cpu();
     assert.equal(tamam(await iste('/v1/arizalar/ice', { csv: ['Ekipman;Arıza türü;Başlangıç;Bitiş;Bildiren;Yapılan işlem', ...satir].join('\r\n') }, YONETICI)).yazilan, 20000);
-    const alma = Date.now() - t; t = Date.now();
+    const alma = cpu() - t; t = cpu();
     tamam(await iste('/v1/pano?donem=30g'));
-    const pano = Date.now() - t;
+    const pano = cpu() - t;
     console.log(`# alma ${alma} ms, pano ${pano} ms`);
     assert.ok(alma < 8000, `alma ${alma} ms`);
     assert.ok(pano < 3000, `pano ${pano} ms`);

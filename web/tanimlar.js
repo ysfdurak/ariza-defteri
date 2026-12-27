@@ -269,6 +269,9 @@ async function dosyaUyarilari(o) {
     ...(o.korunan ? [el('p', { class: 'aciklama' }, __('{0} satırda hatalı adet ya da planlı süre dosyada yok: kayıtlı değer korunur.', [o.korunan]))] : []),
     ...(o.yakinAdlar ?? []).slice(0, 20).map((x) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0}. satır: {1} "{2}", kayıtlı "{3}" ({4}) sayıldı; değilse kodunu yaz.', [x.satir, __d(x.alan), x.yazilan, x.eslesen, x.kod]))),
     ...(o.yakinAdlar?.length > 20 ? [el('p', {}, __('… ve {0} satır daha.', [o.yakinAdlar.length - 20]))] : []),
+    ...(o.esadli ?? []).map((x) => el('p', { class: 'aciklama' }, __('{0} kayıt {1} ({2}, çalışan) adına yazılacak: aynı adlı öteki kişi o tarihte çalışmıyor.', [x.sayi, x.ad, x.kod]))),
+    ...(o.adsiz ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('{0} satır yazılmayacak: ad birden çok kayda uyuyor, kodunu yaz.', [o.adsiz])),
+      el('ul', {}, ...o.belirsizAdlar.slice(0, 20).map((x) => el('li', {}, __('{0}. satır: {1} "{2}" ({3})', [x.satir, __d(x.alan), x.yazilan, x.kodlar.join(', ')]))), o.belirsizAdlar.length > 20 ? el('li', {}, __('… ve {0} satır daha.', [o.belirsizAdlar.length - 20])) : null)] : []),
     ...(o.uyariKodlari ?? []).map((u) => el('p', {}, el('strong', {}, __('Uyarı:')), ' ', uyariMetni(u, window.DIL))),
     ...(o.kuskulu?.length ? [el('p', {}, el('strong', {}, __('Uyarı:')), ' ', __('Kuşkulu okunan satırlar var. Doğruysa uygula; değilse dosyayı düzelt.')), await satirListesi(o.kuskulu)] : [])];
 }

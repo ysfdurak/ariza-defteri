@@ -449,7 +449,7 @@ test('alanı ortadan düşmüş tek satır onaysız yazılmaz: planlı süre "ha
     const sayi = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 3: '2026-11-04;1;FL-01;903;3', 5: '2026-11-06;1;FL-01;905;0', 11: '2026-11-12;1;FL-01;911;427', 16: '2026-11-17;1;FL-01;916;1' }), dene: true }, NABIZ));
     assert.deepEqual(sayi.kuskulu, [{ satir: 13, neden: 'dolduruldu' }]);
     const bos = tamam(await iste('/v1/uretim/ice', { csv: uretimDosyasi(20, { 2: '2026-11-03;1;FL-01;902;2;', 9: '2026-11-10;1;FL-01;909;3' }), dene: true }, NABIZ));
-    assert.deepEqual([bos.kuskulu, bos.uyarilar], [[], []]);
+    assert.deepEqual([bos.kuskulu, bos.uyariKodlari], [[], []]);
   } finally { await kapat(); }
 });
 
@@ -541,8 +541,44 @@ test('K3: "Ali SIK" ile "Ali SİK" ayrı kişidir; yalnız biri kayıtlıysa eş
     const tek = tamam(await ice([['FL-HID', 'Naz TİR', '']], { dene: true }));
     assert.deepEqual(tek.yakinAdlar.map((x) => [x.satir, x.yazilan, x.eslesen, x.kod]), [[2, 'Naz TİR', 'Naz TIR', 'K-T1']]);
     assert.equal(tek.uyarilar.length, 1);
+    // Aynı adlı iki çalışan: yalnız o satır yazılmaz, kalanı alınır
     tamam(await kisi('K-T2', 'Naz TIR'));
-    const cift = await ice([['FL-HID', 'Naz TIR', '']]);
-    assert.equal(cift.durum, 400); assert.match(cift.govde.hata, /^2\. satır.*birden çok/);
+    const cift = tamam(await ice([['FL-HID', 'Naz TIR', ''], ['FL-HID', 'K-T2', '']]));
+    assert.deepEqual([cift.dosyaSatiri, cift.okunan, cift.yazilan, cift.adsiz, cift.belirsizAdlar], [2, 1, 1, 1, [{ satir: 2, alan: 'Bildiren', yazilan: 'Naz TIR', kodlar: ['K-T1', 'K-T2'] }]]);
+  } finally { await kapat(); }
+});
+
+test('eşadlı iki kişiden biri kayıttan önce ayrılmışsa kayıt çalışana yazılır ve söylenir; ikisi de çalışıyorsa yalnız o satır kalır', async () => {
+  for (const sira of [0, 1]) {
+    const { iste, store, kapat } = await kur();
+    try {
+      await temel(iste);
+      const l = [{ kod: 'K-ESK', ayrilis: '2025-06-10' }, { kod: 'K-YEN' }].map((k) => ({ ad: 'Ali Demir', rol: 'teknisyen', vardiya: 1, ...k }));
+      tamam(await iste('/v1/tanimlar/kisi', { kayitlar: sira ? l.reverse() : l }));
+      tamam(await iste('/v1/tanimlar/kisi', { kayitlar: [{ kod: 'K-PAS', ad: 'Can Uz', rol: 'teknisyen', vardiya: 1, pasif: true }, { kod: 'K-AKT', ad: 'Can Uz', rol: 'teknisyen', vardiya: 1 }] }));
+      // Çözen bitiş gününe bakar: 10 Haziran ayrılanın son günüdür (ikisi de olabilir), gece yarısını geçen onarım 11 Haziran'dır
+      const satirlar = ['12.06.2025 10:00;12.06.2025 11:00;ali demir', '10.06.2025 10:00;10.06.2025 11:00;Ali Demir', '10.06.2025 23:30;11.06.2025 00:30;Ali Demir', '13.06.2025 10:00;13.06.2025 11:00;Can Uz', '01.07.2025 08:00;01.07.2025 09:00;Ali Demir'];
+      const csv = 'Ekipman;Arıza türü;Başlangıç;Bitiş;Çözen\r\n' + satirlar.map((x) => `FL-01;FL-HID;${x}`).join('\r\n') + '\r\n';
+      const d = tamam(await iste('/v1/arizalar/ice', { csv, dene: true }, YONETICI));
+      assert.deepEqual(d.esadli.map((x) => [x.ad, x.kod, x.sayi]).sort(), [['Ali Demir', 'K-YEN', 3], ['Can Uz', 'K-AKT', 1]]);
+      assert.deepEqual([d.okunan, d.adsiz, d.belirsizAdlar.map((x) => x.satir)], [4, 1, [3]]);
+      assert.equal(tamam(await iste('/v1/arizalar/ice', { csv }, YONETICI)).yazilan, 4);
+      assert.deepEqual(store.kayitlar({ simdi: SIMDI, yeniEnUstte: false }).map((k) => k.cozen), ['K-YEN', 'K-YEN', 'K-AKT', 'K-YEN']);
+    } finally { await kapat(); }
+  }
+});
+
+test('üretim: boş Hatalı ve Planlı hücresi de kayıtlı değeri korur; yazılan 0 geçerlidir', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const ice = (son) => iste('/v1/uretim/ice', { csv: `${UB}\r\n2026-11-02;1;FL-01;${son}\r\n` }, NABIZ), oku = async () => tamam(await iste('/v1/uretim?gun=60')).satirlar.map((x) => [x.uretilen, x.hatali, x.planli_dk])[0];
+    tamam(await ice('1000;12;400'));
+    assert.equal(tamam(await ice('1100;;')).korunan, 1);
+    assert.deepEqual(await oku(), [1100, 12, 400]);
+    tamam(await ice('1100;0;'));
+    assert.deepEqual(await oku(), [1100, 0, 400]);
+    const cift = await iste('/v1/uretim/ice', { csv: 'Gün;Vardiya;Ekipman;İş adedi;Hatalı;Hatalı\r\n2026-11-02;1;FL-01;900;1;2\r\n' }, NABIZ);
+    assert.equal(cift.durum, 400); assert.match(cift.govde.hata, /"Hatalı" sütunu dosyada iki kez/);
   } finally { await kapat(); }
 });

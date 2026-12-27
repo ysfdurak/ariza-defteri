@@ -145,8 +145,14 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${ad}"`, 'cache-control': 'no-store' });
     if (req.method === 'HEAD') return void res.end();
     try {
-      for (const parca of parcalar) {
-        if (res.destroyed) return;
+      // Son parça res.end ile gider: tek parçalık (küçük) dosya ek yazma ve bekleme olmadan bir seferde biter
+      const oku = parcalar[Symbol.iterator]();
+      let a = oku.next();
+      while (!a.done) {
+        const parca = a.value;
+        a = oku.next();
+        if (a.done) return void res.end(cevir(parca));
+        if (res.destroyed) return void oku.return?.();
         if (!res.write(cevir(parca))) await bosalsin(res); await siraVer(); // hızlı istemcide drain aynı turda gelir: sıra her parçada verilir, yoksa /healthz bekler
       }
       res.end('');

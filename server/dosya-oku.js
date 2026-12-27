@@ -86,6 +86,11 @@ export function dosyaOku(metin, alanlar, Hata, { dene = false, onay = false } = 
     const satir = err.ayrinti?.dosyaSatiri ?? err.ayrinti?.satir, sorun = satir ? [{ satir, neden: err.kod }] : [];
     throw new Hata(satir ? __('{0}. satır: {1}', [satir, kodMetni(err.kod, dil)]) : kodMetni(err.kod, dil), { kod: 'dosya', ek: { satirSorunlari: sorun } });
   }
+  // Aynı başlık iki kez ve içerikleri farklıysa hangisinin geçerli olduğu bilinmez: ilki sessizce seçilmez
+  for (const i of Object.values(t.eslesme)) {
+    const j = t.basliklar.findIndex((b, x) => x > i && b.replace(/ \(\d+\)$/, '') === t.basliklar[i]);
+    if (j > 0 && t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j])) throw new Hata(__('"{0}" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.', [t.basliklar[i]]));
+  }
   const engel = yazmaEngeli(t)?.satirlar.filter((x) => !['dolduruldu', 'alan-eksik'].includes(x.neden)) ?? [];
   const eksikler = t.atlananlar.filter((a) => a.neden === 'alan-eksik'), genislik = t.basliklar.length;
   const k = kisaDenetle(t, eksikler, /[\r\n]$/.test(metin));
