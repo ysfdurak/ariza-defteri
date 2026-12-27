@@ -253,7 +253,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       const anahtar = `${ad}|${globalThis.I18N_DIL()}|${Math.floor(simdi() / 60_000)}|${JSON.stringify(a)}`;
       let s = suren.get(anahtar);
       if (!s) {
-        s = sirali(this[ad + 'Uret'](...a));
+        s = sirali({ ozet: this.ozetUret, disaOzet: this.disaOzetUret, ekipmanDetayi: this.ekipmanDetayiUret, cozenler: this.cozenlerUret, bulgular: this.bulgularUret, uretim: this.uretimUret, pano: this.panoUret }[ad].apply(this, a));
         suren.set(anahtar, s);
         const sil = () => { if (suren.get(anahtar) === s) suren.delete(anahtar); };
         s.then(sil, sil);
