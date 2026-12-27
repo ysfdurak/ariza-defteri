@@ -13,7 +13,7 @@
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from './katalog.js';
-import { TAKVIM, oncekiGundenBaslar, vardiyaBul } from './vardiya.js';
+import { TAKVIM, oncekiGundenBaslar, vardiyaBasi, vardiyaBul, vardiyaSonu } from './vardiya.js';
 import { bakimGorunumu, kullanimDk } from './uretici.js';
 import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
@@ -97,10 +97,12 @@ export function kayipDakikalari(kayitlar, { bas = -Infinity, simdi }) {
  * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
  */
 function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar, { basMs = null, vardiya = null } = {}) {
-  const ilk = anMs(gunEkle(bugun, -(gunSayisi - 1)));
+  const ilkGun = gunEkle(bugun, -(gunSayisi - 1)), ilk = anMs(ilkGun);
+  // Gün i: takvimde i gün sonrası (saatin değiştiği gün 24 saat değildir)
+  const gunler = [], gunu = (i) => (gunler[i] ??= gunEkle(ilkGun, i));
   // basMs: gün başı olmayan dönem (son 24 saat); vardiya: yalnız o vardiya (pano süzgeci)
   const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
-  const sinir = (i, v) => [ilk + i * GUN_MS + Math.round(v.basSaat * 3600e3), ilk + i * GUN_MS + Math.round(v.bitSaat * 3600e3)];
+  const sinir = (i, v) => [vardiyaBasi(gunu(i), v.no), vardiyaSonu(gunu(i), v.no)];
   const bakimDk = new Map();
   for (const k of bakimlar) {
     const kv = vardiyaBul(k.baslangic), a = `${kv.gun}|${kv.no}`;
@@ -119,7 +121,7 @@ function planliSure(ekipman, gunSayisi, bugun, simdi, planli, bakimlar, duruslar
   let planliDk = 0, durus = 0;
   // 23:00'te başlayıp ertesi güne yazılan vardiya sürerken bugünün planlı süresine girsin
   for (let i = 0; i < gunSayisi + (oncekiGundenBaslar() ? 1 : 0); i++) {
-    const gun = istanbulGunu(ilk + i * GUN_MS);
+    const gun = gunu(i);
     for (const v of vardiyalar) {
       const [vb, vs] = sinir(i, v);
       if (vb >= simdi || (basMs != null && vs <= basMs)) continue;

@@ -177,7 +177,7 @@ function form(tur, x) {
     const bolgeler = [...new Set(V.ekipmanlar.map((e) => __d(e.bolge ?? '')).filter(Boolean))];
     metin('bolge', __('Bölge'), x ? __d(x.bolge ?? '') : '', { list: 'bolgeler', disabled: kilit, required: true });
     alanlar.push(el('datalist', { id: 'bolgeler' }, ...bolgeler.map((b) => el('option', { value: b }))));
-    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: OrtakZaman.trGunu() }));
+    alan('devreye', __('Devreye alma'), el('input', { type: 'date', value: x?.devreye ?? '', disabled: kilit, max: OrtakSaat.kurulumGunu() }));
   } else if (tur === 'tur') {
     sec('tip', __('Tip'), x?.tip, tipler, { disabled: !yeni });
     sec('kayip', __('Kayıp'), x?.kayip, V.secenekler.kayiplar.map((k) => [k.kod, __d(k.ad)]), { disabled: !yeni });
