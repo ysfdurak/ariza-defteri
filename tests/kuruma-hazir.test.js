@@ -175,8 +175,9 @@ test('NB-05: WMS iş adedi CSV ya da API ile girer; planlı süre takvimden, dur
   } finally { await kapat(); }
 });
 
-// Sınırlar, bugünkü oranın yaklaşık iki katı (tests/olcum.mjs): duvar süresi, aynı makinede koşan sabit işe bölünür
-const BUYUK = 260, KUCUK = 20, PANO = 270, KUCUK_PANO = 2.3;
+// Sınırlar iki ortamda da tutmalı (27 Aralık 2026): bugünkü oranlar Node.js 26 CI'da 101 / 6,8 / 96 / 0,6, Node.js 22 yüklü makinede en çok
+// 185 / 10,3 / 153 / 1,3; üç katı ikisinde de sınırı aşar (tests/olcum.mjs): duvar süresi, aynı makinede koşan sabit işe bölünür
+const BUYUK = 250, KUCUK = 17, PANO = 230, KUCUK_PANO = 1.7;
 test('büyük kurum: 1.000 ekipman, 1.000 kişi, 20.000 geçmiş kayıt: alma ve pano kabul edilir sürede', async () => {
   const { iste, kapat } = await kur();
   try {
