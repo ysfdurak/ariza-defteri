@@ -147,7 +147,7 @@ export function createApp({ config, store, log = () => {}, simdi = Date.now }) {
     try {
       for (const parca of parcalar) {
         if (res.destroyed) return;
-        if (!res.write(cevir(parca))) await bosalsin(res); else await siraVer();
+        if (!res.write(cevir(parca))) await bosalsin(res); await siraVer(); // hızlı istemcide drain aynı turda gelir: sıra her parçada verilir, yoksa /healthz bekler
       }
       res.end('');
     } catch (err) {

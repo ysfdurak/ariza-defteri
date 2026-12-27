@@ -391,3 +391,40 @@ test('K1: gece 00:00-03:00 arasında özel dönemin etiketi Türkiye gününü y
   assert.match(kaynak, /tarihTr\(sec\.basGun\)\} – \$\{tarihTr\(sec\.bitGun\)\}/);
   assert.doesNotMatch(kaynak, /toISOString\(\)\.slice\(0, 10\)/);
 });
+
+// ---- Altıncı tur (27 Aralık 2026) --------------------------------------------------------------------------------
+test('6-04: Excel gibi 16 satırdan sonra sondaki boş hücrelerin ayracı yazılmamış dosya geçmiş, üretim ve tanımda alınır; tek uyarı', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    await temel(iste);
+    const excel = (bas, n, f, bos) => [bas, ...Array.from({ length: n }, (_, i) => f(i) + (i < 16 ? ';'.repeat(bos) : ''))].join('\r\n') + '\r\n';
+    const dosyalar = [
+      ['/v1/arizalar/ice', YONETICI, excel(BASLIK, 25, (i) => satir(i).split(';').slice(0, 4).join(';'), 3)],
+      ['/v1/uretim/ice', NABIZ, excel('Gün;Vardiya;Ekipman;İş adedi;Hatalı;Planlı süre (dk)', 25, (i) => `2026-11-${String(i + 1).padStart(2, '0')};1;FL-01;${100 + i}`, 2)],
+      ['/v1/tanimlar/kisi/ice', TANIM, excel('Kod;Ad;Rol;Vardiya;Uzmanlık;Pasif;Ayrılış tarihi', 25, (i) => `K-X${i};Kişi ${String.fromCharCode(65 + i)};operator;1`, 3)],
+    ];
+    for (const [yol, anahtar, csv] of dosyalar) {
+      const d = tamam(await iste(yol, { csv, dene: true }, anahtar));
+      assert.deepEqual([d.okunan ?? d.kayit, d.uyarilar.length, d.kuskulu.length], [25, 1, 0], yol);
+      assert.match(d.uyarilar[0], /^9 satırın sonunda alan eksikti.*ilk örnek: satır 18/, yol);
+      assert.equal(tamam(await iste(yol, { csv }, anahtar)).yazilan, 25, `${yol}: onaysız yazılır`);
+    }
+  } finally { await kapat(); }
+});
+
+test('6-07: birkaç vardiyayı bütünüyle örten duruş /v1/uretim satırlarının hepsine düşer', async () => {
+  const { iste, store, kapat } = await kur();
+  try {
+    await temel(iste);
+    // 14 Aralık 12:00 - 15 Aralık 10:00: 1. vardiya 240, 2. vardiya 480, ertesi 3. vardiya 480, ertesi 1. vardiya 120 dk
+    const b = anMs('2026-12-14', 12), s = anMs('2026-12-15', 10);
+    store.gecmisEkle([{ gun: '2026-12-14', ekipman: 'FL-01', tur: 'FL-HID', kayip: 'ariza', onem: 'yuksek', vardiya: 1, baslangic: b, bitis: s, sure_dk: 1320, islem: 'x' }], SIMDI);
+    tamam(await iste('/v1/uretim', { satirlar: ['2026-12-14', '2026-12-15'].flatMap((gun) => [1, 2, 3].map((vardiya) => ({ gun, vardiya, ekipman: 'FL-01', uretilen: 10 }))) }, NABIZ));
+    const u = Object.fromEntries(tamam(await iste('/v1/uretim?gun=30')).satirlar.map((x) => [`${x.gun.slice(8)}/${x.vardiya}`, x.durus_dk]));
+    assert.deepEqual(u, { '14/3': 0, '14/1': 240, '14/2': 480, '15/3': 480, '15/1': 120, '15/2': 0 });
+  } finally { await kapat(); }
+});
+
+test('6-01: hızlı istemcide de her parçadan sonra sıra başka isteklere verilir', () => {
+  assert.match(readFileSync(new URL('../server/app.js', import.meta.url), 'utf8'), /if \(!res\.write\(cevir\(parca\)\)\) await bosalsin\(res\); await siraVer\(\);/);
+});
