@@ -14,7 +14,7 @@ Son güncelleme: 24 Aralık 2026 (0.8.0).
 | **Kimin için** | İki uygulama bağlıdır: Nabız (TPM) arızayı buraya yazar, duruş ve kayıp analizini buradan okur; Nabız Analiz güvenilirlik hesabı için yalnız okur. İnsan olarak bakım şefi ve depo yöneticisi panoya bakar. Emanet ile Usta aynı kurgusal depoyu anlatır ama bu servise bağlı değildir (§8h). |
 | **Canlı adres** | https://ariza.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | github.com/ysfdurak/ariza-defteri (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
-| **Durum** | Yayında, sürüm 0.8.0. Kurum kendi ekipmanı, geçmiş arızası ve vardiya saatleriyle başlayabilir (§8h). Gerçek bir depoda pilot henüz yok. |
+| **Durum** | Yayında, sürüm 0.9.0. Kurum kendi ekipmanı, geçmiş arızası ve vardiya saatleriyle başlayabilir (§8h). Gerçek bir depoda pilot henüz yok. |
 | **Kapsam dokümanı** | "Arıza Defteri + Nabız — Kapsam Dokümanı" (Claude Docs) |
 
 ## 2. Sorun ve verdiğim kararlar
