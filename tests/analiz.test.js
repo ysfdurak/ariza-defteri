@@ -46,6 +46,17 @@ test('MTBF ve MTTR yalnız arızadan hesaplanır; küçük duruş duruştur ama 
   assert.equal(fl1.kullanilabilirlik, Math.round((1 - 4 / 236) * 1000) / 1000);
 });
 
+test('kullanılabilirlik = MTBF / (MTBF + MTTR): yalnız arıza varken iki ayrı yol aynı sayıyı verir', () => {
+  // Güvenilirlik kitaplarındaki kararlı durum bağıntısı. MTBF ve MTTR ayrı sayaçlardan gelir; biri bozulursa eşitlik bozulur.
+  for (const sureler of [[60, 120], [30, 45, 75, 200], [5, 5, 5, 5, 5, 240]]) {
+    const kayitlar = sureler.map((dk, i) => k({ id: `m${i}`, ekipman: 'FL-01', tur: i % 2 ? 'FL-LAS' : 'FL-HID', ...z(1 + 4 * i, dk) }));   // üst üste binmesin: çakışan duruş bir kez sayılır
+    const f = ekipmanOzeti(kayitlar, 10, '2026-11-10', TAM).find((e) => e.kod === 'FL-01');
+    assert.equal(f.arizaSayisi, sureler.length);
+    const mttrSaat = f.mttrDk / 60;
+    assert.ok(Math.abs(f.mtbfSaat / (f.mtbfSaat + mttrSaat) - f.kullanilabilirlik) < 0.001, `${f.mtbfSaat} ${f.mttrDk} ${f.kullanilabilirlik}`);
+  }
+});
+
 test('Pareto büyükten küçüğe, kümülatif 1\'de biter; planlı bakım girmez, süren arıza şimdiye kadar sayılır', () => {
   const p = pareto([
     k({ ekipman: 'FL-01', tur: 'FL-HID', ...z(8, 30) }),

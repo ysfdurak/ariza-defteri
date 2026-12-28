@@ -12,6 +12,10 @@ referans, bakım dünyasının ortak tanımlarıdır (MTBF, MTTR, kullanılabili
 | **MTTR** | Arıza onarım süresi / arıza sayısı | Küçük duruşların (5-10 dk) süreleri de ortalamaya giriyordu | Yalnız arızaların onarım süresi |
 | **Kullanılabilirlik (duruş)** | OEE'de kullanılabilirlik kaybı: arıza ve kurulum/ayar; hız ve kalite kaybı ayrı orandadır | Hız ve kalite kayıtlarının süresi de duruşa ekleniyordu; üretim satırında performans oranı ayrıca düşürüldüğü için **aynı kayıp iki kez** sayılıyordu | Duruş = arıza, ayar, küçük duruş, başlangıç (`DURUS_KAYIPLARI`) |
 
+**İki yoldan aynı sayı (29 Aralık 2026).** Yalnız arıza varken kullanılabilirlik = MTBF / (MTBF + MTTR) olmalı (güvenilirlik kitaplarındaki
+kararlı durum bağıntısı). Üç farklı arıza dizisinde tutuyor: `tests/analiz.test.js`. Küçük duruş ya da ayar varsa tutmaz ve tutmamalı: onlar
+duruşa girer, MTTR'ye girmez.
+
 Etkisi (90 günlük sentetik veri, 19 arıza ve 41 küçük duruş): FL-03'ün MTBF'si **716 saat** görünüyordu, doğrusu **2.147 saat**.
 Bir bakım şefi bu tabloya bakıp "forkliftler üç kat sık bozuluyor" sonucunu çıkarırdı; oysa artan şey operatörün kendisinin
 giderdiği küçük duruşlardı (TPM'de otonom bakımın konusu, bakım ekibinin değil).
