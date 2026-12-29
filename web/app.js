@@ -198,7 +198,7 @@ function kayitlar(v, simdi) {
   $('akis').replaceChildren(...(liste.length ? liste.map((k) => kayitSatiri(k, simdi)) : [el('li', { class: 'bos' },
     v.sonKayit ? __('Bu dönemde kayıt yok. Son kayıt {0}: {1}, {2}.', [akisZamani(v.sonKayit.baslangic, simdi), v.sonKayit.ekipman.kod, __d(v.sonKayit.tur.ad)])
       : __('Bu dönemde kayıt yok.'))]),
-    ...(v.kayitSayisi > v.kayitlar.length ? [el('li', { class: 'bos' }, __('En yeni {0} kayıt gösteriliyor; hepsi için Excel\'e aktar ya da dönemi daralt.', [v.kayitlar.length]))] : []));
+    ...(v.kayitSayisi > v.kayitlar.length ? [el('li', { class: 'bos' }, __('En yeni {0} kayıt gösteriliyor; hepsi için Excel\'e aktar (CSV) ya da dönemi daralt.', [v.kayitlar.length]))] : []));
 }
 
 /** Dikkat çekenler: her bulgunun yanında ne yapılacağı; "gördüm" işareti bu tarayıcıda saklanır. */
