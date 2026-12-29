@@ -34,7 +34,7 @@ jobs:
       - name: Kur
         run: |
           npm ci
-          pip install 'playwright==1.*' && python3 -m playwright install --with-deps chromium
+          pip install 'playwright==1.*' && python3 -m playwright install chromium
       - name: Ekranları hoyratça kullan
         env:
           PYTHONUNBUFFERED: '1'
