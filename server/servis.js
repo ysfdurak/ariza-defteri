@@ -748,7 +748,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       // denetimi kapalı: şablon dışa aktarılan gerçek listedir.
       const [trS, enS] = ['tr', 'en'].map((d) => new Map(dilde(d, () => this.tanimSutunlari(tur))));
       const t = dosyaOku(metin, Object.fromEntries(sutunlar.map(([alan]) => [alan, [trS.get(alan), enS.get(alan)]])), KuralHatasi, { dene, onay });
-      if (t.eksik.includes('kod') || t.eksik.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      if (t.eksik.includes('kod') || t.eksik.includes('ad')) throw new KuralHatasi(__('Başlıkta en az "Kod" ve "Ad" sütunları olmalı (Excel\'e aktar (CSV) ile şablon alınabilir).'));
       if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir kayıt olmalı.'));
       const sade = baslikAnahtari;
       // Tanınmayan söz "hayır" sayılmaz (K5): "Pasif" hücresine yazılan "ayrıldı" kişiyi sessizce yeniden aktif yapıyordu
