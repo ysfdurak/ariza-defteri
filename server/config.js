@@ -75,6 +75,12 @@ export function loadConfig(env = process.env) {
   else if (kimCozuyor === 'acik' && !sentetik) errors.push('KIM_COZUYOR=acik yalnız demoda (SENTETIK=true) olur: kurumda kişi bazlı onarım payı anahtarla okunur (KIM_COZUYOR=anahtar).');
   if (kimCozuyor === 'anahtar' && !okumaAnahtarlari.length && !yoneticiAnahtarlari.length) errors.push('KIM_COZUYOR=anahtar için OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI gerekli.');
 
+  // Demo geçmişi (30 Aralık 2026): "abc" 1095'e, 5000 de 1095'e sessizce dönüyordu; Nabız Analiz'in gördüğü dönem yazılandan başka
+  // olurdu. Yalnız örnek veri üretirken kullanılır, bu yüzden kurum kipinde (SENTETIK=false) açılışı durdurmaz.
+  const gecmisHam = String(env.GECMIS_GUN ?? '').trim();
+  const gecmisGecerli = gecmisHam === '' || (/^\d+$/.test(gecmisHam) && Number(gecmisHam) <= 1095);
+  if (sentetik && !gecmisGecerli) errors.push(`GECMIS_GUN 0 ile 1095 arasında tam sayı olmalı (yazılan: ${gecmisHam.slice(0, 40)}).`);
+
   const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
   return {
     errors,
@@ -99,7 +105,7 @@ export function loadConfig(env = process.env) {
     ornekTanimlar: env.ORNEK_TANIMLAR !== 'false',
     // Eklenen tanımlar her gece silinsin mi? Demoda evet (ziyaretçinin eklediği herkese görünür), kurumda hayır.
     tanimGeceSifirla: env.TANIM_GECE_SIFIRLA ? env.TANIM_GECE_SIFIRLA === 'true' : sentetik,
-    gecmisGun: sayi(env.GECMIS_GUN, 1095, 0, 1095), // güvenilirlik analizi gerçek sıklıkta birkaç yıl ister
+    gecmisGun: gecmisHam !== '' && gecmisGecerli ? Number(gecmisHam) : 1095, // güvenilirlik analizi gerçek sıklıkta birkaç yıl ister
     // Okuma API'si herkese açık (veri sentetik); ziyaretçi başına dakikada bu kadar istek.
     dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 60, 5, 1000),
     yazmaAnahtarlari, // [{ ad, anahtar, yonetici? }]
