@@ -31,6 +31,7 @@ def bos_donem(route):
     yanit = route.fetch()
     veri = yanit.json()
     veri["pareto"] = []
+    veri["paretoOlcu"] = {o: {"satirlar": [], "tur": 0, "toplam": 0} for o in ("sure", "adet")}
     for k in veri.get("kayiplar", []):
         k["adet"], k["durusDk"] = 0, 0
     route.fulfill(response=yanit, body=json.dumps(veri), headers={**yanit.headers, "content-type": "application/json"})

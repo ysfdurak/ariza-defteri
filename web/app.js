@@ -293,10 +293,12 @@ function kimler(tipler) {
 
 /** Pareto: SVG çubuk (kendi payı) + kümülatif çizgi + %80 çizgisi; altında tablo. Ölçü süre ya da adet. */
 let PARETO_OLCU = depo.oku('ariza-pareto-olcu') === 'adet' ? 'adet' : 'sure';
-function paretoCiz(satirlar, kayiplar) {
+function paretoCiz(olculer, kayiplar) {
   const olcu = PARETO_OLCU;
-  const sirali = [...satirlar].map((s) => ({ ...s, deger: olcu === 'adet' ? s.adet : s.durusDk })).filter((s) => s.deger > 0).sort((a, b) => b.deger - a.deger);
-  const toplam = sirali.reduce((t, s) => t + s.deger, 0) || 1;
+  // Sunucu iki ölçüyü ayrı sıralar ve keser; pay bütün türlerin toplamına bölünür, listeye sığmayanlar tek satırda durur
+  const secili = olculer[olcu], toplam = secili.toplam || 1;
+  const sirali = secili.satirlar.map((s) => ({ ...s, deger: olcu === 'adet' ? s.adet : s.durusDk }));
+  if (secili.tur > sirali.length) sirali.push({ kod: __('Diğer'), ad: __('Diğer ({0} tür)', [secili.tur - sirali.length]), diger: true, durus: true, deger: secili.toplam - sirali.reduce((t, s) => t + s.deger, 0) });
   let kum = 0;
   for (const s of sirali) { s.pay = s.deger / toplam; kum += s.deger; s.kum = kum / toplam; }
   document.querySelectorAll('[data-olcu]').forEach((b) => { const sec = b.dataset.olcu === olcu; b.classList.toggle('secili', sec); b.setAttribute('aria-pressed', String(sec)); });
@@ -315,26 +317,26 @@ function paretoCiz(satirlar, kayiplar) {
     ...[0.5, 1].map((v) => s('text', { x: sol - 4, y: y(v) + 4, class: 'eksen', 'text-anchor': 'end' }, yuzde(v))),
     s('text', { x: G - sag + 4, y: y(0.8) + 4, class: 'eksen' }, yuzde(0.8)),
     s('line', { x1: sol, x2: G - sag, y1: y(0.8), y2: y(0.8), class: 'seksen' }),
-    ...sirali.map((x, i) => s('rect', { x: sol + i * w + w * 0.15, y: yb(x.pay), width: w * 0.7, height: Math.max(1, Y - alt - yb(x.pay)), class: 'cubuk' + (x.durus === false ? ' durus-degil' : '') }, s('title', {}, `${x.kod}: ${yuzde(x.pay)}`))),
+    ...sirali.map((x, i) => s('rect', { x: sol + i * w + w * 0.15, y: yb(x.pay), width: w * 0.7, height: Math.max(1, Y - alt - yb(x.pay)), class: 'cubuk' + (x.diger ? ' diger' : x.durus === false ? ' durus-degil' : '') }, s('title', {}, `${x.kod}: ${yuzde(x.pay)}`))),
     ...(w >= 26 ? sirali.map((x, i) => s('text', { x: sol + i * w + w / 2, y: yb(x.pay) - 3, class: 'deger', 'text-anchor': 'middle' }, yuzde(x.pay))) : []),
     s('polyline', { points: sirali.map((x, i) => `${sol + i * w + w / 2},${y(x.kum)}`).join(' '), class: 'kumulatif' }),
     ...sirali.map((x, i) => s('circle', { cx: sol + i * w + w / 2, cy: y(x.kum), r: 2.5, class: 'kumulatif-nokta' })),
     ...sirali.map((x, i) => s('text', { x: sol + i * w + w / 2, y: Y - alt + 12, class: 'eksen etiket', 'text-anchor': 'end', transform: `rotate(-40 ${sol + i * w + w / 2} ${Y - alt + 12})` }, x.kod)));
   $('pareto-grafik').replaceChildren(svg);
   $('pareto').replaceChildren(...sirali.map((x) => el('tr', {},
-    el('td', {}, el('code', {}, x.kod), ' ', x.ad, x.durus ? '' : el('span', { class: 'kucuk' }, ' ' + __('(duruş değil)'))),
-    el('td', { class: 'sag' }, olcu === 'adet' ? sayi(x.adet) : sure(x.durusDk), olcu === 'adet' ? '' : el('div', { class: 'kucuk' }, __('{0} kez', [x.adet]))),
+    el('td', {}, x.diger ? '' : el('code', {}, x.kod), x.diger ? '' : ' ', x.ad, x.durus ? '' : el('span', { class: 'kucuk' }, ' ' + __('(duruş değil)'))),
+    el('td', { class: 'sag' }, olcu === 'adet' ? sayi(x.deger) : sure(x.deger), olcu === 'adet' || x.diger ? '' : el('div', { class: 'kucuk' }, x.adet ? __('{0} kez', [x.adet]) : __('başka vardiyada başladı'))),
     el('td', { class: 'sag' }, yuzde(x.pay)), el('td', { class: 'sag' }, yuzde(x.kum)))));
   kayipCiz(kayiplar);
 }
 function kayipCiz(kayiplar) {
-  const dolu = kayiplar.filter((k) => k.adet > 0);
+  const dolu = kayiplar.filter((k) => k.adet > 0 || k.durusDk > 0); // vardiya süzgecinde başka vardiyada başlayanın adedi 0, dakikası var
   const paylar = yuzdeDagit(dolu.map((k) => k.durusDk));
   $('kayiplar').replaceChildren(el('span', { class: 'kayip-baslik' }, __('6 büyük kayıp, süreye göre:')),
     ...dolu.map((k, i) => el('span', { class: 'kayip' }, `${k.ad} ${yuzde(paylar[i])}`)),
     dolu.length < kayiplar.length ? el('span', { class: 'kayip' }, __('kalan {0} türde kayıt yok', [kayiplar.length - dolu.length])) : '');
 }
-document.querySelectorAll('[data-olcu]').forEach((b) => b.addEventListener('click', () => { PARETO_OLCU = b.dataset.olcu; depo.yaz('ariza-pareto-olcu', PARETO_OLCU); if (SON) paretoCiz(SON.pareto, SON.kayiplar); }));
+document.querySelectorAll('[data-olcu]').forEach((b) => b.addEventListener('click', () => { PARETO_OLCU = b.dataset.olcu; depo.yaz('ariza-pareto-olcu', PARETO_OLCU); if (SON) paretoCiz(SON.paretoOlcu, SON.kayiplar); }));
 
 /** Tablo hücresi. ad: telefonda satır kart olur, sütun başlığı hücrenin içinde yazar (style.css, data-ad). */
 const hucre = (ad, sinif, ...icerik) => el('td', { role: 'cell', class: sinif, 'data-ad': ad }, el('div', {}, ...icerik));
@@ -410,6 +412,7 @@ async function yukle() {
     $('k-acik-not').textContent = k.bakimda ? __('onarımı süren · ayrıca {0} ekipman bakımda', [sayi(k.bakimda)]) : __('onarımı süren, dönemden bağımsız');
     $('k-durus-ad').textContent = __('Duruş · {0}', [donem]);
     $('k-durus').textContent = sure(k.durusDk);
+    $('k-durus-not').textContent = k.baskaVardiyadanDk ? __('{0} başka vardiyada başlayan kayıttan', [sure(k.baskaVardiyadanDk)]) : __('süren duruş dahil');
     $('k-kul-ad').textContent = __('Kullanılabilirlik · {0}', [donem]);
     $('k-kul').textContent = yuzde(k.kullanilabilirlik, 1);
     $('k-kul-not').textContent = sec.donem === '30g' ? __('planlı süreyle ağırlıklı') : __('kıyas: son 30 gün {0}', [yuzde(k.kullanilabilirlik30, 1)]);
@@ -420,7 +423,7 @@ async function yukle() {
     kayitlar(veri, Date.parse(veri.simdi));
     bulgular(veri.bulgular, veri.baglantilar);
     kimCozuyorBolumu(veri);
-    paretoCiz(veri.pareto, veri.kayiplar);
+    paretoCiz(veri.paretoOlcu, veri.kayiplar);
     ekipman(veri.ekipmanlar);
     document.querySelector('main').classList.remove('yukleniyor'); // ayrılan yer bırakılır (style.css)
     // Kurumda (üretici kapalı) "örnek veri" yazmaz; planlı sürenin varsayım olduğu yazar
@@ -441,7 +444,7 @@ suzgecFormu(suzgecOku());
 yukle();
 setInterval(yukle, 60_000);
 let boyutZamani;
-window.addEventListener('resize', () => { clearTimeout(boyutZamani); boyutZamani = setTimeout(() => { if (SON) paretoCiz(SON.pareto, SON.kayiplar); }, 200); });
+window.addEventListener('resize', () => { clearTimeout(boyutZamani); boyutZamani = setTimeout(() => { if (SON) paretoCiz(SON.paretoOlcu, SON.kayiplar); }, 200); });
 
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.

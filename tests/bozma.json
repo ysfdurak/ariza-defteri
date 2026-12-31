@@ -54,6 +54,46 @@
   {"id": "devreye", "dosya": "src/cekirdek/tanimlar.js", "eski": "devreye > bugun", "yeni": "false", "kural": "Devreye alma tarihi gelecekte olamaz"},
   {"id": "vardiya-cakisma", "dosya": "src/cekirdek/tanimlar.js", "eski": "if (dolu[(b + d) % 1440]++) throw", "yeni": "if (false) throw", "kural": "Vardiyalar birbiriyle çakışamaz"},
   {"id": "onek-tekrar", "dosya": "src/cekirdek/tanimlar.js", "eski": "if (Object.keys(TIPLER).some((t) => planliKod(t) === `${onek}-PLN`)) throw", "yeni": "if (false) throw", "kural": "Aynı önek iki tipte kullanılamaz"},
-  {"id": "operator-uzmanlik", "dosya": "src/cekirdek/tanimlar.js", "eski": "if (rol !== 'teknisyen') uzmanlik = {};", "yeni": "", "kural": "Uzmanlık yalnız teknisyende tutulur", "test": "node --disable-warning=ExperimentalWarning --test tests/kural-sinirlari.test.js"}
+  {"id": "operator-uzmanlik", "dosya": "src/cekirdek/tanimlar.js", "eski": "if (rol !== 'teknisyen') uzmanlik = {};", "yeni": "", "kural": "Uzmanlık yalnız teknisyende tutulur", "test": "node --disable-warning=ExperimentalWarning --test tests/kural-sinirlari.test.js"},
+  {
+   "id": "vardiya-tasan-durus",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": "if (!basladi && !d.dk) return;",
+   "yeni": "if (!basladi) return;",
+   "kural": "Önceki vardiyada başlayıp süren arıza, sürdüğü vardiyada da duruştur",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  },
+  {
+   "id": "vardiya-adet-bir",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": "icinde = basladi && k.baslangic >= bas",
+   "yeni": "icinde = k.baslangic >= bas",
+   "kural": "Arıza yalnız başladığı vardiyada bir kez sayılır",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  },
+  {
+   "id": "vardiya-dakika-payi",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": "if (v.no === vardiya) dk +=",
+   "yeni": "dk +=",
+   "kural": "Vardiyaya yalnız o vardiyaya düşen dakika yazılır",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  },
+  {
+   "id": "pareto-tum-toplam",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": "toplam: dolu.reduce(",
+   "yeni": "toplam: dolu.slice(0, sinir).reduce(",
+   "kural": "Pareto payı bütün türlerin toplamına bölünür",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  },
+  {
+   "id": "pareto-adet-sirasi",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": ".sort((a, b) => b[alan] - a[alan])",
+   "yeni": "",
+   "kural": "Pareto adet görünümü kendi sırasına göre kesilir",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  }
  ]
 }

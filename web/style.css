@@ -248,6 +248,7 @@ tbody th { font-weight: 600; white-space: nowrap; }
 .pareto-grafik svg { width: 100%; height: auto; display: block; }
 .pareto-grafik .cubuk { fill: var(--bar-dolu); }
 .pareto-grafik .cubuk.durus-degil { fill: color-mix(in srgb, var(--bar-dolu) 45%, var(--kart)); }
+.pareto-grafik .cubuk.diger { fill: var(--soluk); }
 .pareto-grafik .kumulatif { fill: none; stroke: var(--vurgu); stroke-width: 2; }
 .pareto-grafik .kumulatif-nokta { fill: var(--vurgu); }
 .pareto-grafik .seksen { stroke: var(--soluk); stroke-dasharray: 4 3; }

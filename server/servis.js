@@ -1,7 +1,7 @@
 // Servis katmanı: web kapısı (/v1) ve MCP kapısı (/mcp) aynı fonksiyonları çağırır. Kural burada, kapılarda değil.
 import { dilde } from './i18n.js';
 import { EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from '../src/cekirdek/katalog.js';
-import { anaVeriler, bulguToplayici, cakisanlariBirlestir, rolUyusmuyorMu, cozenToplayici, donemeDeger, gostergeToplayici, kayitGorunumu, oranYuvarla } from '../src/cekirdek/analiz.js';
+import { anaVeriler, bulguToplayici, cakisanlariBirlestir, rolUyusmuyorMu, cozenToplayici, donemeDeger, gostergeToplayici, paretoKes, kayitGorunumu, oranYuvarla } from '../src/cekirdek/analiz.js';
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { AZAMI_EKLENEN, AZAMI_EKLENEN_KURUM, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, bul as tanimBul, dogrula, liste as tanimListesi, takvimDogrula, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
@@ -206,14 +206,14 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
   const ekipmanSuzgecte = (sec) => (e) => (!sec.tip || e.tip === sec.tip) && (!sec.ekipman || e.kod === sec.ekipman);
   /**
    * Dönemdeki ekipman tablosu, Pareto, kayıplar ve kart sayıları (24 saat, gün dönemi ya da tarih aralığı). Toplayıcıdır: aynı
-   * kayıt akışı birden çok döneme birlikte verilir. Planlı bakım vardiya süzgecine takılmaz: 1. vardiyada başlayan bakım
-   * 2. vardiyanın planlı süresinden de düşülür.
+   * kayıt akışı birden çok döneme birlikte verilir. Kayıt vardiya süzgecinde elenmez, toplayıcı böler: 1. vardiyada başlayan
+   * bakım 2. vardiyanın planlı süresinden, 2. vardiyaya taşan arıza da 2. vardiyanın çalışma süresinden düşülür.
    */
   function donemToplayici(sec, bakim = bakimBul()) {
-    const uyar = suzgecte(sec), ekipmani = ekipmaniUyar(sec);
+    const ekipmani = ekipmaniUyar(sec);
     const t = gostergeToplayici({ ozet: { gunSayisi: sec.gunSayisi, bugun: sec.bugun, simdi: sec.simdi, bakim, ...planliBul(), basMs: sec.basMs ?? sec.bas, vardiya: sec.vardiya } });
     return {
-      ekle(k) { if (k.baslangic < sec.simdi && donemeDeger(k, sec.bas) && ekipmani(k)) t.ekle(k, uyar(k)); },
+      ekle(k) { if (k.baslangic < sec.simdi && donemeDeger(k, sec.bas) && ekipmani(k)) t.ekle(k); },
       sonuc() {
         const g = t.sonuc(), ozetler = g.ozetler.filter(ekipmanSuzgecte(sec));
         // Kullanılabilirlik planlı süreyle ağırlıklı: oranların ortalaması değil (kısa çalışan ekipman ağır basmasın)
@@ -221,7 +221,7 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         const planliDurus = ozetler.reduce((n, e) => n + (e.planliSuredeDurusDk || 0), 0);
         return {
           ...g, ozetler,
-          kart: { ariza: g.kart.ariza, digerKayip: g.kart.digerKayip, durusDk: g.kart.durusDk, kullanilabilirlik: planli > 0 ? oranYuvarla(1 - planliDurus / planli, planliDurus > 0) : null, planliDk: Math.round(planli) },
+          kart: { ariza: g.kart.ariza, digerKayip: g.kart.digerKayip, durusDk: g.kart.durusDk, baskaVardiyadanDk: g.kart.baskaVardiyadanDk, kullanilabilirlik: planli > 0 ? oranYuvarla(1 - planliDurus / planli, planliDurus > 0) : null, planliDk: Math.round(planli) },
         };
       },
     };
@@ -485,7 +485,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
         kayitSayisi,
         sonKayit: sonKayit ? kisiGizle(kayitGorunumu(sonKayit), kimGorur) : null,
         ekipmanlar: g.ozetler,
-        pareto: g.pareto.slice(0, 15), paretoSayisi: g.pareto.length, // ilk 15 tür; toplam tür sayısı yanında (K2)
+        pareto: g.pareto.slice(0, 15), paretoSayisi: g.pareto.length, // eski alanlar: süreye göre ilk 15 tür (K2)
+        paretoOlcu: paretoKes(g.pareto, 15), // ekran bunu çizer: süre ve adet ayrı kesilir, toplam bütün türlerin
         kayiplar: g.kayiplar,
         // Kişi bazlı onarım payı (kişiyi değerlendirir): demoda açık; kurumda pano yalnız kipini söyler, veri anahtarla /v1/cozenler'den
         kimCozuyor: kimCozuyor,

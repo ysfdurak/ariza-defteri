@@ -575,5 +575,9 @@ window.I18N_EN = {
  "yazilmayan-satirlar.csv": "rows-not-written.csv",
  "Dosya satırı": "File row",
  "Yazılmama nedeni": "Reason not written",
- "Yazılabilecek satır yok.": "There is no row that can be written."
+ "Yazılabilecek satır yok.": "There is no row that can be written.",
+ "Diğer": "Other",
+ "Diğer ({0} tür)": "{0, plural, one {Other (# type)} other {Other (# types)}}",
+ "başka vardiyada başladı": "started in another shift",
+ "{0} başka vardiyada başlayan kayıttan": "{0} from records started in another shift"
 };

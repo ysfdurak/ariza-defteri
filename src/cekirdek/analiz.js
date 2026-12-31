@@ -13,7 +13,7 @@
 // (FL-03: 2.147 sa olması gereken MTBF 716 sa görünüyordu). Kıyas ve kaynaklar: docs/KIYAS.md.
 import '../../server/i18n.js';
 import { ARIZA_TURLERI, DURUS_KAYIPLARI, EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul, planliKod, turBul } from './katalog.js';
-import { TAKVIM, oncekiGundenBaslar, vardiyaBasi, vardiyaSonu } from './vardiya.js';
+import { TAKVIM, araliktakiVardiyalar, oncekiGundenBaslar, vardiyaBasi, vardiyaSonu } from './vardiya.js';
 import { bakimGorunumu, kullanimDk } from './uretici.js';
 import { GUN_MS, anMs, gunEkle, gunTr, haftaGunu, isoTr, istanbulGunu } from './zaman.js';
 
@@ -125,6 +125,24 @@ export function dakikaSayaci({ bas = -Infinity, simdi }) {
     const tam = kapali(k) && b === k.baslangic && s === k.bitis;
     if (durus && s > b) doluluk = s;
     return { dk: tam ? k.sure_dk : Math.max(0, Math.round((s - b) / 60_000)), bas: b, bit: s, durus };
+  };
+}
+
+/**
+ * Sayılan duruşun yalnız o vardiyaya düşen dakikası (1 Ocak 2027). Önceden kayıt bütün süresiyle başladığı vardiyaya
+ * yazılıyordu: 23:30'da başlayıp ertesi gün boyu süren arızada 3. ve 1. vardiya "duruş 0, %100" görünüyordu. Yuvarlama
+ * birikimli yapılır: vardiyaların toplamı kaydın süzgeçsiz dakikasına eşittir (vardiya dışı saat hiçbirine girmez).
+ * basladi: kayıt bu vardiyada başladı (süresi sıfır olan kaydın en az 1 dakikası oraya yazılır).
+ */
+function vardiyaPaylastirici(vardiya) {
+  let w = null; // son bakılan vardiya: satırlar zaman sırasında geldiği için kaydın çoğu tek ve aynı vardiyanın içindedir
+  return (d, basladi) => {
+    if (d.bit <= d.bas) return { ...d, dk: basladi ? d.dk : 0 };
+    if (w && w.bas <= d.bas && d.bit <= w.bit) return w.no === vardiya ? d : { ...d, dk: 0 };
+    const kadar = (an) => (an <= d.bas ? 0 : an >= d.bit ? d.dk : Math.min(d.dk, Math.round((an - d.bas) / 60_000)));
+    let dk = 0;
+    for (const v of araliktakiVardiyalar(d.bas, d.bit)) { w = v; if (v.no === vardiya) dk += kadar(v.bit) - kadar(v.bas); }
+    return { ...d, dk };
   };
 }
 
@@ -268,7 +286,7 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
   const ekipmanlar = new Map(); // kod → sayaçlar
   const turler = new Map();     // Pareto: tür → { adet, durusDk, durus, ilk }
   const kayiplar = new Map();   // kayıp → { adet, durusDk }
-  const kart = { ariza: 0, digerKayip: 0, acik: 0, durusDk: 0 };
+  const kart = { ariza: 0, digerKayip: 0, acik: 0, durusDk: 0, baskaVardiyadanDk: 0 };
   const say = dakikaSayaci({ bas, simdi });
   const ek = (kod) => {
     let x = ekipmanlar.get(kod);
@@ -278,21 +296,28 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
     }
     return x;
   };
+  // Vardiya süzgeci: arıza bir kez, başladığı vardiyada SAYILIR; duruşu ise sürdüğü her vardiyaya payı kadar yazılır. Çakışan
+  // kayıtlar süzgeçten önce, bütün kayıtlar üzerinden birleşir: vardiyaların toplamı süzgeçsiz sayıya eşit kalır.
+  const paylastir = vardiya ? vardiyaPaylastirici(vardiya) : null;
+  const vardiyasi = (k) => !vardiya || k.vardiya === vardiya;
   const akis = kumeAkisi((k) => {
-    const d = say(k), icinde = k.baslangic >= bas, ariza = k.kayip === 'ariza';
+    const basladi = vardiyasi(k), icinde = basladi && k.baslangic >= bas, ariza = k.kayip === 'ariza';
+    const tum = say(k), d = paylastir ? paylastir(tum, basladi) : tum;
+    if (!basladi && !d.dk) return;
     // Pareto ve kayıp dağılımı: dönemden önce başlayıp dönemde süren kayıt da vardır
     let t = turler.get(k.tur);
     if (!t) turler.set(k.tur, t = { kod: k.tur, adet: 0, durusDk: 0, durus: d.durus, ilk: k });
     else if (k.baslangic < t.ilk.baslangic || (k.baslangic === t.ilk.baslangic && k.id < t.ilk.id)) { t.ilk = k; t.durus = d.durus; }
-    t.adet++; t.durusDk += d.dk;
+    if (basladi) t.adet++; t.durusDk += d.dk;
     let kg = kayiplar.get(k.kayip);
     if (!kg) kayiplar.set(k.kayip, kg = { adet: 0, durusDk: 0 });
-    kg.adet++; kg.durusDk += d.dk;
+    if (basladi) kg.adet++; kg.durusDk += d.dk;
     if (icinde) { if (ariza) kart.ariza++; else kart.digerKayip++; if (!kapali(k)) kart.acik++; }
-    if (d.durus) kart.durusDk += d.dk;
+    if (d.durus) { kart.durusDk += d.dk; if (!basladi) kart.baskaVardiyadanDk += d.dk; }
     if (!ozet) return;
     const x = ek(k.ekipman);
-    if (!kapali(k)) x.acik++;
+    x.kayit = true;
+    if (basladi && !kapali(k)) x.acik++;
     if (d.durus && d.bit > d.bas) { x.durusDk += d.dk; x.sure?.durusEkle(d); }
     if (!icinde) return;
     if (ariza) { x.ariza++; if (kapali(k)) { x.biten++; x.arizaDk += k.sure_dk; } } else x.diger++;
@@ -300,17 +325,15 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
     if (!g) x.turler.set(k.tur, { kod: k.tur, adet: 1, yeni: k }); else { g.adet++; if (dahaYeni(k, g.yeni)) g.yeni = k; }
   });
   return {
-    /** suzgecte false: kayıt vardiya süzgecinin dışında başlamış. Planlı bakımı yine süreden düşülür, başka sayıya girmez. */
-    ekle(k, suzgecte = true) {
+    /** Vardiya süzgecinin dışında başlayan kayıt da verilir: planlı bakımı süreden, duruşu payı kadar vardiyadan düşülür. */
+    ekle(k) {
       if (!kayipMi(k)) {
         if (!ozet) return;
         const x = ek(k.ekipman);
         x.bakimlar.push({ baslangic: k.baslangic, bitis: k.bitis });
-        if (suzgecte) { x.kayit = true; if (!kapali(k)) x.bakimda = true; }
+        if (vardiyasi(k)) { x.kayit = true; if (!kapali(k)) x.bakimda = true; }
         return;
       }
-      if (!suzgecte) return;
-      if (ozet) ek(k.ekipman).kayit = true;
       akis.ekle(k);
     },
     sonuc() {
@@ -366,6 +389,19 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
  */
 export const pareto = (kayitlar, { tip, ekipman, bas, simdi } = {}) => besle(gostergeToplayici({ bas, simdi }),
   kayitlar.filter((k) => (!ekipman || k.ekipman === ekipman) && (!tip || ekipmanBul(k.ekipman)?.tip === tip))).pareto;
+
+/**
+ * Ekrandaki Pareto: ilk `sinir` tür. Süre ve adet görünümünün ilk türleri aynı değildir (kısa ama sık arıza süre sırasında geride
+ * kalır), bu yüzden iki sıra ayrı kesilir; toplam bütün türlerindir, pay ona bölünür ve kesilenler "Diğer (n tür)" olur
+ * (1 Ocak 2027; önceden adet görünümü süreye göre ilk 15'i alıyor, yüzdeyi yalnız onlara bölüyordu).
+ */
+export function paretoKes(satirlar, sinir) {
+  const kes = (alan) => {
+    const dolu = satirlar.filter((s) => s[alan] > 0).sort((a, b) => b[alan] - a[alan]);
+    return { satirlar: dolu.slice(0, sinir), tur: dolu.length, toplam: dolu.reduce((t, s) => t + s[alan], 0) };
+  };
+  return { sure: kes('durusDk'), adet: kes('adet') };
+}
 
 /** 6 büyük kayba göre kayıp süresi (duruş kayıpları + hız + kalite); dakikalar Pareto ile aynı dağıtımdan. */
 export const kayipDagilimi = (kayitlar, { bas, simdi } = {}) => besle(gostergeToplayici({ bas, simdi }), kayitlar).kayiplar;
