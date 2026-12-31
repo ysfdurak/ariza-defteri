@@ -476,6 +476,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-30 | `GECMIS_GUN` 0-1095 arası tam sayı değilse demo başlamaz ve nedenini yazar (önceden sessizce 1095 gün üretiliyordu); kurum kipinde kullanılmaz, açılışı durdurmaz. |
 | 2026-12-28 | 0.9.0: kurumun saat dilimi ayarlanır: `ARIZA_SAAT_DILIMI` (ör. `Europe/London`; boşsa Türkiye). Gün, vardiya ve raporlar o dilimdedir, yaz saati kendiliğinden işler (geçiş gecesinin vardiyası 7 ya da 9 saat); tanınmayan ad yazılırsa sunucu başlamaz. Bilinçli sınırlar: `/v1/arizalar` 2.000, pano listesi 50, pano Pareto'su 15 tür, ekipman kartı 20, MCP 200 kayıt, içe aktarma 20.000 satır; hepsinde toplam söylenir ya da aşılınca hata verilir. 0.8.1 veritabanı ek adım olmadan açılır, iki dizin eklenir, kayıt değişmez. |
 | 2026-12-27 | 0.9.0: zor veri turu. Özet, Pareto, kayıp dağılımı ve pano bütün kayıttan hesaplanır (sessiz 100.000 sınırı kalktı); `arizalar.csv` akışla, üst sınırsız; bozuk CSV (kapanmayan tırnak, kayan sütun, çok uzun hücre) satır numarasıyla reddedilir; çok satırlı hücre geçerlidir ve dışa aktarılan dosya aynen geri alınır; vardiya sınırını aşan planlı bakım özet ve `/v1/uretim`de aynı işlevle (`bakimDakikasi`) düşülür: dönemden önce başlayan, başka vardiyada başlayan ve çakışan bakım dahil. Bu yüzden vardiyayı aşan ya da çakışan bakımı olan geçmiş dönemlerin planlı süresi, kullanılabilirliği ve MTBF'si önceki sürümde görülenden farklı çıkar (ör. 12:00-22:00 bakımlı gün: 960 yerine 840 dk). Göstergeler kayıtları tek tek okuyan toplayıcılardan çıkar (`store.kayitAkisi`, `gostergeToplayici`): 256 MB'lık kapta 100.000 kayıtta pano sunucuyu düşürüyordu. Özel dönemin etiketi gece 00:00-03:00 arasında bir gün geri değildir (`tests/zor-veri.test.js`) |
 | 2026-12-26 | 0.8.1: kip açıkça yazılır: `SENTETIK` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 8i). |
@@ -503,3 +504,11 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 | 24.11.2026 | V0: katalog, tohumlu hikâyeli üretici, analiz (MTTR, MTBF, Pareto, 6 büyük kayıp, kim çözüyor, binom testli bulgular), SQLite deposu ve görünürlük kuralı, `/v1` API (okuma açık, yazma anahtarlı), 8 araçlı salt okuma MCP, pano (açık/koyu/telefon), 21 test + tarayıcı duman testi, Docker/compose sertleştirmesi, ysfdurak.com kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Kapsamdan sapmalar: Python yerine Node, cron yerine iç zamanlayıcı, YAML yerine JSON. |
 | 02.12.2026 | 0.2.0 · Kıyas: MTBF/MTTR yalnız arızadan (EN 13306), duruşta hız ve kalite çift sayımı kaldırıldı (`DURUS_KAYIPLARI`), üretici sürümü 7, ekipman tablosunda "küçük kayıp" sayısı; docs/KIYAS.md |
 | 9 Aralık 2026 | İngilizce sürüm anahtar tabanlı çeviriye geçti (`__()` + katalog, sunucuda istek dili, veri adları `__n()`/`__d()`); bkz. 8c |
+
+## Bozma testi (31 Aralık 2026)
+
+Testlerin yeşil olması, kuralın korunduğunu göstermez. Bozma testi `tests/bozma.json`'daki 45 iş kuralını kodda tek tek bilerek bozar; testler
+kırmızı olmazsa o kural korumasızdır. İlk koşuda 16 kural korumasız çıktı, testleri `tests/kural-sinirlari.test.js` dosyasında. Uygulama kodunda hata çıkmadı.
+
+- Her hafta koşar (`.github/workflows/bozma.yml`); kural listesi değişince PR'da da koşar. Kod değişip listedeki satır uymaz olursa PR'da uyarır.
+- Yeni bir iş kuralı eklenince listeye satırı da eklenir. Araç ve yazım: [araclar/bozma](https://github.com/ysfdurak/ysfdurak.com/blob/main/araclar/bozma/README.md).
