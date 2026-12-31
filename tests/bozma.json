@@ -94,6 +94,14 @@
    "yeni": "",
    "kural": "Pareto adet görünümü kendi sırasına göre kesilir",
    "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
+  },
+  {
+   "id": "suren-her-vardiyada",
+   "dosya": "src/cekirdek/analiz.js",
+   "eski": ".some((v) => v.no === vardiya);",
+   "yeni": ".some(() => false);",
+   "kural": "Süren arıza, sürdüğü her vardiyanın açık işlerinde görünür",
+   "test": "node --disable-warning=ExperimentalWarning --test tests/vardiya-pareto.test.js"
   }
  ]
 }

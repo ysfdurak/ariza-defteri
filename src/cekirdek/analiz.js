@@ -146,6 +146,14 @@ function vardiyaPaylastirici(vardiya) {
   };
 }
 
+/**
+ * Süren kayıt vardiya süzgecinde görünür mü: o vardiyada başladı ya da o zamandan beri bu vardiyayla kesişti. Pano kartı, açık iş
+ * listesi, ekipman tablosu ve CSV aynı işlevi kullanır; bütün gün duran ekipmanda "%0 kullanılabilir, açık arıza 0" yazmasın.
+ * Vardiyalar her gün yinelenir: son iki güne bakmak yeter.
+ */
+export const surenVardiyada = (k, vardiya, an) => !vardiya || k.vardiya === vardiya
+  || araliktakiVardiyalar(Math.max(k.baslangic, an - 2 * GUN_MS), an).some((v) => v.no === vardiya);
+
 /** Dizi → akış: satırlar (ekipman, başlangıç, kayıt no) sırasına konup toplayıcıya verilir. */
 export function besle(toplayici, kayitlar) {
   const sirali = [...kayitlar].sort((a, b) => (a.ekipman < b.ekipman ? -1 : a.ekipman > b.ekipman ? 1 : a.baslangic - b.baslangic || String(a.id).localeCompare(String(b.id))));
@@ -279,7 +287,7 @@ export const ekipmanOzeti = (kayitlar, gunSayisi, bugun, o) => besle(gostergeTop
  * @param {object} [o.ozet] ekipmanOzeti seçenekleri ve { gunSayisi, bugun }
  */
 export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = Date.now(), ozet = null } = {}) {
-  const { gunSayisi, bugun, planli = kullanimDk, planliKaynak = 'uretim', basMs = null, vardiya = null } = ozet ?? {};
+  const { gunSayisi, bugun, planli = kullanimDk, planliKaynak = 'uretim', basMs = null, vardiya = null, an = null } = ozet ?? {};
   const simdi = ozet ? ozet.simdi ?? anMs(bugun, 24) : simdiVer;
   const bakim = ozet?.bakim ?? ((e) => bakimGorunumu(e, simdi - 1));
   const bas = ozet ? basMs ?? anMs(gunEkle(bugun, -(gunSayisi - 1))) : basVer;
@@ -300,9 +308,11 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
   // kayıtlar süzgeçten önce, bütün kayıtlar üzerinden birleşir: vardiyaların toplamı süzgeçsiz sayıya eşit kalır.
   const paylastir = vardiya ? vardiyaPaylastirici(vardiya) : null;
   const vardiyasi = (k) => !vardiya || k.vardiya === vardiya;
+  const surenBurada = (k) => !kapali(k) && surenVardiyada(k, vardiya, an ?? simdi); // dönemden bağımsız: şu ana kadar bakılır
   const akis = kumeAkisi((k) => {
     const basladi = vardiyasi(k), icinde = basladi && k.baslangic >= bas, ariza = k.kayip === 'ariza';
     const tum = say(k), d = paylastir ? paylastir(tum, basladi) : tum;
+    if (ozet && surenBurada(k)) { const x = ek(k.ekipman); x.kayit = true; x.acik++; }
     if (!basladi && !d.dk) return;
     // Pareto ve kayıp dağılımı: dönemden önce başlayıp dönemde süren kayıt da vardır
     let t = turler.get(k.tur);
@@ -317,7 +327,6 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
     if (!ozet) return;
     const x = ek(k.ekipman);
     x.kayit = true;
-    if (basladi && !kapali(k)) x.acik++;
     if (d.durus && d.bit > d.bas) { x.durusDk += d.dk; x.sure?.durusEkle(d); }
     if (!icinde) return;
     if (ariza) { x.ariza++; if (kapali(k)) { x.biten++; x.arizaDk += k.sure_dk; } } else x.diger++;
@@ -331,7 +340,8 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
         if (!ozet) return;
         const x = ek(k.ekipman);
         x.bakimlar.push({ baslangic: k.baslangic, bitis: k.bitis });
-        if (vardiyasi(k)) { x.kayit = true; if (!kapali(k)) x.bakimda = true; }
+        if (vardiyasi(k)) x.kayit = true;
+        if (surenBurada(k)) { x.kayit = true; x.bakimda = true; }
         return;
       }
       akis.ekle(k);

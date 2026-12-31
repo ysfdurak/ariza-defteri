@@ -60,7 +60,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 
 Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden başlayıp dönemde süren arıza burada vardır, `arizaSayisi`'nda yoktur. Pareto ve `kayiplar` hız ile kalite kayıplarını da içerir. Pareto'da `durus: false` olan satır ekipman duruşuna girmez; `durus: true` satırların toplamı ekipmanların `durusDk` toplamına eşittir.
 
-**Vardiya süzgeci (`vardiya=1|2|3`):** arıza bir kez, başladığı vardiyada sayılır (`arizaSayisi`, `adet`, `mttrDk`); duruş dakikası ise sürdüğü her vardiyaya o vardiyayla kesiştiği kadar yazılır. Üç vardiyanın toplamı süzgeçsiz sayıya eşittir; vardiya takvimi 24 saati kapsamıyorsa vardiya dışı dakika hiçbir vardiyaya girmez.
+**Vardiya süzgeci (`vardiya=1|2|3`):** arıza bir kez, başladığı vardiyada sayılır (`arizaSayisi`, `adet`, `mttrDk`); duruş dakikası ise sürdüğü her vardiyaya o vardiyayla kesiştiği kadar yazılır. Süren kayıt (`acik`, `bakimda`, `/v1/pano` `acikIsler`) sürdüğü her vardiyada görünür; `kartlar.acikBaskaVardiyadan` bunların kaçının başka vardiyada başladığını söyler, bu yüzden `acik` vardiyalar arasında toplanmaz. Arıza ve dakikada üç vardiyanın toplamı süzgeçsiz sayıya eşittir; vardiya takvimi 24 saati kapsamıyorsa vardiya dışı dakika hiçbir vardiyaya girmez.
 
 **Pano Pareto'su (`/v1/pano` `paretoOlcu.sure` ve `paretoOlcu.adet`):** her ölçü kendi sırasına göre ilk 15 türü verir (`satirlar`); `tur` ve `toplam` bütün türlerindir. Eski `pareto` (süreye göre ilk 15) ve `paretoSayisi` alanları durur.
 

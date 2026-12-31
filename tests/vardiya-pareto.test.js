@@ -34,6 +34,28 @@ test('bütün gün duran ekipman her vardiyada durmuş görünür; arıza yalnı
   assert.deepEqual([say({}).ariza, say({}).durusDk, say({}).baskaVardiyadanDk], [1, 30 + 1440, 0]);
 });
 
+test('süren arıza ve bakım, sürdüğü her vardiyanın kartında, listesinde, tablosunda ve CSV\'sinde; henüz gelmediği vardiyada değil', (t) => {
+  const { servis } = kur(t, anMs('2026-01-02', 10));
+  servis.arizaBildir({ ekipman: 'RT-01', tur: 'RT-HID', baslangic: '2025-12-31T23:30:00+03:00' });
+  servis.arizaBildir({ ekipman: 'FL-01', tur: 'FL-HID', baslangic: '2026-01-02T08:30:00+03:00' });
+  servis.arizaBildir({ ekipman: 'FL-02', tur: 'FL-PLN', baslangic: '2026-01-02T07:00:00+03:00' });
+  const oku = (q) => {
+    const p = servis.pano({ donem: '24s', ...q }), csv = servis.disaOzet({ donem: '24s', ...q });
+    const c = csv.basliklar.indexOf('Açık kayıt'), acikli = (l, f) => l.filter(f).map((e) => e.kod ?? e[0]);
+    assert.deepEqual(acikli(csv.satirlar, (s) => s[c]), acikli(p.ekipmanlar, (e) => e.acik), 'CSV = tablo');
+    assert.equal(p.ekipmanlar.reduce((n, e) => n + e.acik, 0), p.kartlar.acik, 'tablo = kart');
+    assert.equal(p.ekipmanlar.filter((e) => e.bakimda).length, p.kartlar.bakimda, 'bakımda: tablo = kart');
+    return [p.kartlar.acik, p.kartlar.acikBaskaVardiyadan, p.kartlar.bakimda, p.acikIsler.map((k) => k.ekipman.kod).join()];
+  };
+  assert.deepEqual(oku({}), [2, 0, 1, 'RT-01,FL-02,FL-01']);
+  assert.deepEqual(oku({ vardiya: '1' }), [2, 1, 1, 'RT-01,FL-02,FL-01']);
+  assert.deepEqual(oku({ vardiya: '2' }), [1, 0, 0, 'RT-01']);
+  assert.deepEqual(oku({ vardiya: '3' }), [1, 1, 1, 'RT-01,FL-02']);
+  assert.deepEqual(oku({ vardiya: '3', tip: 'forklift' }), [0, 0, 1, 'FL-02']);
+  // Geçmiş dönem seçiliyken de şu anki açık işler: kart ve tablo aynı
+  assert.deepEqual(oku({ donem: 'ozel', bas: '2026-01-01', bit: '2026-01-02', vardiya: '2' }), [1, 0, 0, 'RT-01']);
+});
+
 test('iki vardiyada bildirilen aynı arıza vardiya süzgecinde de iki kez sayılmaz', (t) => {
   const { servis, ekle } = kur(t, anMs('2026-01-02', 10));
   const g = { bas: '2026-01-01', bit: '2026-01-01' };

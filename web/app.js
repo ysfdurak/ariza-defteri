@@ -161,7 +161,7 @@ function secimMetni(sec) {
   return [d, sec.tip && ANA ? __d(ANA.tipler[sec.tip]?.ad ?? sec.tip) : null, sec.ekipman, sec.vardiya ? __('{0}. vardiya', [sec.vardiya]) : null].filter(Boolean).join(' · ');
 }
 
-function kayitSatiri(k, simdi, cift = null) {
+function kayitSatiri(k, simdi, cift = null, vardiya = null) {
   return el('li', { class: 'akis-satir' + (k.durum === 'acik' ? ' acik' : '') + (k.kayip.kod === 'planli' ? ' planli' : '') },
     el('time', { datetime: k.baslangic, class: 'akis-saat' }, akisZamani(k.baslangic, simdi)),
     el('div', { class: 'akis-govde' },
@@ -171,6 +171,8 @@ function kayitSatiri(k, simdi, cift = null) {
           ? el('span', { class: 'cip cip-acik' }, __('Açık · {0}', [sure((simdi - Date.parse(k.baslangic)) / 60_000)]))
           : el('span', { class: 'cip' }, sure(k.sure_dk)),
         ` ${k.kayip.ad}`,
+        // Vardiya süzgecinde başka vardiyadan taşan süren kayıt
+        vardiya && k.vardiya !== vardiya ? ` · ${k.vardiya ? __('{0}. vardiyada başladı', [k.vardiya]) : __('vardiya dışında başladı')}` : '',
         k.cozen ? ` · ${k.cozen.ad}${k.cozen.rol === 'operator' ? (' ' + __('(operatör)')) : ''}` : '',
         k.islem ? ` · ${k.islem}` : '',
         // Çözen operatör ama arıza operatörün gidereceği türden değil (19 Aralık 2026): kabul edilir, işaretlenir
@@ -191,7 +193,7 @@ function kayitlar(v, simdi) {
     ilkAcik.set(a, k.id);
     return null;
   };
-  $('acik-isler').replaceChildren(...(v.acikIsler.length ? v.acikIsler.map((k) => kayitSatiri(k, simdi, cift(k)))
+  $('acik-isler').replaceChildren(...(v.acikIsler.length ? v.acikIsler.map((k) => kayitSatiri(k, simdi, cift(k), v.secim.vardiya))
     : [el('li', { class: 'bos' }, __('Şu an açık arıza ya da bakım yok.'))]));
   $('b-kayitlar').textContent = __('Dönemin kayıtları ({0})', [v.kayitSayisi]);
   const liste = v.kayitlar.filter((k) => k.durum !== 'acik');
@@ -410,6 +412,7 @@ async function yukle() {
     $('k-adet-not').textContent = __('planlı bakım hariç · ayrıca {0} diğer kayıp', [sayi(k.digerKayip)]);
     $('k-acik').textContent = sayi(k.acik);
     $('k-acik-not').textContent = k.bakimda ? __('onarımı süren · ayrıca {0} ekipman bakımda', [sayi(k.bakimda)]) : __('onarımı süren, dönemden bağımsız');
+    if (k.acikBaskaVardiyadan) $('k-acik-not').textContent += ` · ${__('{0} tanesi başka vardiyada başladı', [sayi(k.acikBaskaVardiyadan)])}`;
     $('k-durus-ad').textContent = __('Duruş · {0}', [donem]);
     $('k-durus').textContent = sure(k.durusDk);
     $('k-durus-not').textContent = k.baskaVardiyadanDk ? __('{0} başka vardiyada başlayan kayıttan', [sure(k.baskaVardiyadanDk)]) : __('süren duruş dahil');
