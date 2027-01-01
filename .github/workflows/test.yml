@@ -47,3 +47,41 @@ jobs:
           python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
           python3 tests/yuk/senaryo_duman.py http://localhost:8082/   # gece yük testi ve ajanın senaryosu arayüzle uyumlu mu
           python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json   # 38 an; sunucu her anda o anın verisiyle (/__test/saat), Pareto boşken boş durum metni
+
+  # Kurum kipi PR'da (1 Ocak 2027, ysfdurak.com#887 karar 8): kurumda (SENTETIK=false) üretici kapalı, kayıtlar yazma API'sinden
+  # gelir, "Kim çözüyor" okuma anahtarıyla açılır; PR yalnız demoyu deniyordu. Rol × ekran: her rol her ekranı açar, okuma
+  # istekleri 401/403/404/5xx almamalı; üst bağlantıya yeni ekran eklenip tests/yuk/ekranlar.json'a girmezse kırmızı.
+  # Ayrı iş: "test" işi 10 dakikalık sınırın ~9'unu kullanıyor (ekran testleri ve zaman matrisi); bu iş onunla paralel koşar.
+  kurum-kipi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Bağımlılıkları kur (kilit dosyasına sadık)
+        run: npm ci
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Playwright kur
+        run: pip install playwright==1.* && python3 -m playwright install chromium
+      - name: Kurum kipi senaryo duman testi ve rol × ekran okuma yetkisi (demo ve kurum)
+        run: |
+          PORT=8082 node --disable-warning=ExperimentalWarning tests/ekran/sunucu.js > ekran.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
+          python3 tests/yuk/rol_ekran.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
+          # Kurum değişkenleri demo koşusundan SONRA verilir: senaryo YUK_OKUMA_ANAHTARI görünce şef ve yönetici anahtarı girer.
+          export YUK_OKUMA_ANAHTARI=duman-testi-okuma-anahtari-0123456789abcdef YUK_KURUM_YAZMA_ANAHTARI=duman-testi-yazma-anahtari-0123456789abcdef
+          mkdir -p tmp/kurum
+          export DATA_DIR=./tmp/kurum SENTETIK=false PANO_DONEM=7g KIM_COZUYOR=anahtar OKUMA_ANAHTARLARI=$YUK_OKUMA_ANAHTARI ISTEMCI_ANAHTARLARI=nabiz:$YUK_KURUM_YAZMA_ANAHTARI TANIM_ANAHTARLARI=duman-testi-tanim-anahtari-0123456789abcdef
+          PORT=8084 APP_URL=http://localhost:8084/ DAKIKALIK_ISTEK=5000 npm start > kurum.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8084/healthz && break; sleep 1; done
+          node tools/yuk-kurum-tohum.mjs http://localhost:8084/   # son 7 günün kayıtları ve süren bir arıza, Nabız'ın yazma yolundan
+          python3 tests/yuk/senaryo_duman.py http://localhost:8084/
+          python3 tests/yuk/rol_ekran.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
+      - name: Hata olursa sunucu kayıtları
+        if: failure()
+        run: tail -n 40 ekran.log kurum.log || true
