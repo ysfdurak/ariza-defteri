@@ -62,6 +62,8 @@ function hata(m) { $('hata').textContent = m ? __d(m) : ''; $('hata').classList.
 
 /** 200 durumuyla JSON olmayan yanıt: araya ağın giriş ya da vekil sayfası girmiştir, kayıt yapılmamıştır. */
 const yanitOku = (r) => r.json().catch(() => { if (r.ok) throw new Error(__('Sunucudan beklenmeyen bir yanıt geldi, kaydedilmemiş olabilir: araya ağın giriş sayfası girmiş olabilir. Sayfayı yenileyip kontrol et.')); return {}; });
+// Anonim ölçüm (1 Ocak 2027): yalnız işlemin adı gider. olcumKuyruk yalnız resmî demo adresinde vardır, kurumda hiçbir şey yapmaz.
+const olcumIslem = (ad) => { if (window.olcumKuyruk) window.olcumKuyruk.push(['olay', ad]); };
 async function api(yol, govde) {
   const r = await fetch(yol, govde === undefined ? { headers: { Accept: 'application/json' } } : {
     method: 'POST',
@@ -240,6 +242,7 @@ function form(tur, x) {
     ileti.textContent = __('Kaydediliyor…');
     try {
       await api(`/v1/tanimlar/${tur}`, yeni ? { kayit: g, yeni: true } : { kayit: g });
+      olcumIslem('islem:tanim_kaydet');
       acik = null;
       await yukle();
       const satir = [...document.querySelectorAll('.tanim-satir strong')].find((s) => s.textContent === g.kod);
@@ -314,7 +317,7 @@ async function iceAl(tur, girdi) {
       el('p', {}, __('{0}: {1} kayıt okundu · {2} yeni · {3} düzeltme. Uygularsan bu kayıtlar yazılır; dosyada olmayanlar değişmez.', [dosya.name, d.kayit, d.ekle, d.duzelt])), ...await dosyaUyarilari(d),
       el('div', { class: 'dugmeler' },
         el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
-          try { const r = await api(`/v1/tanimlar/${tur}/ice`, { csv, onay: !!d.kuskulu?.length }); sonuc.replaceChildren(el('p', { role: 'status' }, __('{0} kayıt yazıldı.', [r.yazilan]))); await yukle(); }
+          try { const r = await api(`/v1/tanimlar/${tur}/ice`, { csv, onay: !!d.kuskulu?.length }); olcumIslem('islem:tanim_ice-al'); sonuc.replaceChildren(el('p', { role: 'status' }, __('{0} kayıt yazıldı.', [r.yazilan]))); await yukle(); }
           catch (err) { sonuc.replaceChildren(el('p', { class: 'hata', role: 'alert' }, __d(err.message))); }
         } }, __('Uygula')),
         el('button', { type: 'button', class: 'dugme', onclick: () => sonuc.replaceChildren() }, __('Vazgeç')))));
