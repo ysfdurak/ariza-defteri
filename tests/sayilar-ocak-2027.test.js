@@ -112,7 +112,7 @@ test('örnek üretim: vardiyanın duruşu, o vardiyaya düşen dakikadır ve öz
   for (const gun of ['2026-12-05', '2026-12-08']) assert.deepEqual(yaz(store.vardiyaUretimi({ bas: gun, bit: gun }, () => true)), yaz(vardiyaUretimi(gun, gunuUret(gun))));
 });
 
-test('tanımlar: yalnız değişen alanı gönderen iki sekmenin değişikliği de durur; takvimde gönderilmeyen bölüm kalır', (t) => {
+test('tanımlar: yalnız değişen alanı gönderen iki sekmenin değişikliği de durur', (t) => {
   const { servis } = kur(t, anMs('2026-01-02', 10));
   servis.tanimKaydet('ekipman', [{ kod: 'FL-02', ad: 'Forklift İki' }]);
   servis.tanimKaydet('ekipman', [{ kod: 'FL-02', bolge: 'Sevkiyat rampası' }]);
