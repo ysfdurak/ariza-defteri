@@ -1,6 +1,6 @@
 // Anonim kullanım ölçümü ve geri bildirim düğmesi (ortak servis: olcum.ysfdurak.com; kaynak: ysfdurak.com → sunucu/olcum).
 // Yalnız resmî demo adresinde yüklenir: kurum kurulumları dışarıya hiç istek atmaz.
-// Gönderilenler: ekran adı ("pano"), aktif süre, cihaz türü, dil. Arıza kaydı içeriği gönderilmez; çerez yok; DNT/GPC'ye uyar.
+// Gönderilenler: ekran adı ("pano"), yapılan işlemin adı ("panoyu süzdü"), aktif süre, cihaz türü, dil. Arıza kaydı içeriği gönderilmez; çerez yok; DNT/GPC'ye uyar.
 if (location.hostname === 'ariza.ysfdurak.com') {
   (window.olcumKuyruk ||= []).push(['ekran', 'pano']);
   const s = document.createElement('script');
@@ -151,7 +151,9 @@ function suzgecUygula(s) {
   suzgecFormu(s);
   yukle();
 }
-$('suzgec').addEventListener('change', () => suzgecUygula(formdanSuzgec()));
+// Anonim ölçüm (1 Ocak 2027): yalnız işlemin adı gider. olcumKuyruk yalnız resmî demo adresinde vardır, kurumda hiçbir şey yapmaz.
+const olcumIslem = (ad) => { if (window.olcumKuyruk) window.olcumKuyruk.push(['olay', ad]); };
+$('suzgec').addEventListener('change', () => { suzgecUygula(formdanSuzgec()); olcumIslem('islem:suzgec'); });
 $('suzgec').addEventListener('submit', (ev) => ev.preventDefault());
 $('s-sifirla').addEventListener('click', () => suzgecUygula({}));
 
@@ -226,10 +228,10 @@ function bulgular(liste, baglantilar) {
 }
 document.addEventListener('click', (ev) => {
   const g = ev.target.closest('[data-gordum]');
-  if (g) { const l = new Set(depo.oku('ariza-gorulen') ?? []); l.add(g.dataset.gordum); depo.yaz('ariza-gorulen', [...l].slice(-200)); bulgular(SON.bulgular, SON.baglantilar); return; }
+  if (g) { olcumIslem('islem:bulgu_gordum'); const l = new Set(depo.oku('ariza-gorulen') ?? []); l.add(g.dataset.gordum); depo.yaz('ariza-gorulen', [...l].slice(-200)); bulgular(SON.bulgular, SON.baglantilar); return; }
   if (ev.target.closest('#gorulen-goster')) { depo.yaz('ariza-gorulen', []); bulgular(SON.bulgular, SON.baglantilar); return; }
   const e = ev.target.closest('[data-ekipman]');
-  if (e) { suzgecUygula({ ...suzgecOku(), ekipman: e.dataset.ekipman, tip: '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (e) { olcumIslem('islem:ekipman_inceledi'); suzgecUygula({ ...suzgecOku(), ekipman: e.dataset.ekipman, tip: '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 });
 
 /**
