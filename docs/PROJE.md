@@ -476,6 +476,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| Yayınlanmadı | Saati birkaç dakika ileri olan uygulamanın bildirdiği arıza "Kayıt bulunamadı" yanıtı almaz; başlangıç "şimdi" yazılır ve kayıt hemen listede görünür (önceden kayıt yazılıyor, yanıt 404 dönüyor, yeniden deneyince ikinci kayıt açılıyordu). |
 | 2027-01-01 | Vardiya süzgeci duruşu paylaştırır: önceki vardiyada başlayan arızanın dakikaları sürdüğü vardiyalara yazılır, arıza başladığı vardiyada bir kez sayılır, süren arıza ise sürdüğü her vardiyanın açık işlerinde görünür (önceden bütün gün duran ekipman öteki vardiyalarda %100 görünüyordu). Pano Pareto'su süre ve adedi ayrı sıralar, payı bütün türlerin toplamına böler, 15'ten sonrası "Diğer (n tür)" satırıdır. |
 | 2026-12-30 | `GECMIS_GUN` 0-1095 arası tam sayı değilse demo başlamaz ve nedenini yazar (önceden sessizce 1095 gün üretiliyordu); kurum kipinde kullanılmaz, açılışı durdurmaz. |
 | 2026-12-28 | 0.9.0: kurumun saat dilimi ayarlanır: `ARIZA_SAAT_DILIMI` (ör. `Europe/London`; boşsa Türkiye). Gün, vardiya ve raporlar o dilimdedir, yaz saati kendiliğinden işler (geçiş gecesinin vardiyası 7 ya da 9 saat); tanınmayan ad yazılırsa sunucu başlamaz. Bilinçli sınırlar: `/v1/arizalar` 2.000, pano listesi 50, pano Pareto'su 15 tür (1 Ocak 2027'den beri kalanı "Diğer" satırında), ekipman kartı 20, MCP 200 kayıt, içe aktarma 20.000 satır; hepsinde toplam söylenir ya da aşılınca hata verilir. 0.8.1 veritabanı ek adım olmadan açılır, iki dizin eklenir, kayıt değişmez. |
