@@ -15,7 +15,7 @@
 // GÜNE değil, bakımdan beri ÇALIŞILAN SÜREYE göre artar (kullanim sayacı). Bu yüzden kasım-aralıkta ekipman bakım
 // periyodunun aynı gününde daha "yaşlıdır": takvime göre bakım, yoğun dönemde geç kalır. Nabız V3 bunu gösterir.
 import { DURUS_KAYIPLARI, PLANLI_BAKIM, TIPLER as TIPLER_CANLI, VARDIYALAR, YERLESIK, planliKod } from './katalog.js';
-import { TAKVIM, araliktakiVardiyalar, calismaGunu, vardiyaDk } from './vardiya.js';
+import { TAKVIM, araliktakiVardiyalar, calismaGunu, vardiyaBasi, vardiyaDk, vardiyaSonu } from './vardiya.js';
 // Üretici yalnız yerleşik (örnek) kataloğu kullanır: Tanımlar ekranından eklenen ekipmana sentetik kayıt yazılmaz,
 // adı değişen ya da pasife alınan örnek ekipmanın üretimi de değişmez (aynı tohum, aynı gün → aynı kayıtlar).
 const { ARIZA_TURLERI, EKIPMANLAR, KISILER, TIPLER } = YERLESIK;
@@ -307,24 +307,37 @@ export function gunuUret(gun, senaryo = varsayilanSenaryo) {
 
 /**
  * Vardiya üretimi (OEE için): her ekipman ve çalıştığı her vardiya için planlı süre, duruş, iş adedi ve hatalı adet.
- * Duruş o vardiyada BAŞLAYAN duruş kayıplarının (arıza, ayar, küçük duruş, başlangıç) toplamıdır. Planlı bakım planlı
- * süreden düşülür; hız ve kalite kayıplarının süresi duruşa eklenmez, çünkü onlar performans ve kalite oranında düşer
+ * Duruş, duruş kayıplarının (arıza, ayar, küçük duruş, başlangıç) o vardiyaya DÜŞEN dakikasıdır; vardiya sınırını aşan arıza iki
+ * vardiyaya paylaşılır, çakışan arızalar ve bakım sırasındaki duruş bir kez sayılır (sürüm 8: özet ve Nabız'ın listesiyle aynı
+ * kural; önceden bütün süre başladığı vardiyaya yazılıyordu). Planlı bakım planlı süreden düşülür; hız ve kalite kayıplarının süresi duruşa eklenmez, çünkü onlar performans ve kalite oranında düşer
  * (eklenirse aynı kayıp iki kez sayılır).
  * Performans: ideal hızın %68-88'i (bekleme, yol, arama: depo ekipmanında ideal hıza nadiren çıkılır); o vardiyada "hız" kaybı varsa ayrıca düşer. Kalite: binde 4 + her "kalite" arızası için %1.
  * Saf fonksiyon: aynı gün aynı kayıtlarla hep aynı sonuç.
  */
-export function vardiyaUretimi(gun, kayitlar, senaryo = varsayilanSenaryo) {
+/** @param {object[]} [onceki] bir önceki günün kayıtları (gece yarısını aşanlar için; verilmezse üretilir) */
+export function vardiyaUretimi(gun, kayitlar, senaryo = varsayilanSenaryo, onceki = gunuUret(gunEkle(gun, -1), senaryo)) {
   const r = uretec(`${senaryo.tohum}:${gun}:uretim`);
   const satirlar = [];
+  // Ekipman → dolu aralıklar: bakımlar ve (bakımla, birbiriyle çakışmayan) duruşlar
+  const dolu = new Map(EKIPMANLAR.map((e) => [e.kod, { bakim: [], durus: [] }]));
+  for (const k of [...onceki, ...kayitlar]) if (k.kayip === 'planli') dolu.get(k.ekipman)?.bakim.push([k.baslangic, k.bitis]);
+  for (const k of [...onceki, ...kayitlar].filter((x) => DURUS_KAYIPLARI.has(x.kayip)).sort((a, b) => a.baslangic - b.baslangic)) {
+    const x = dolu.get(k.ekipman);
+    if (!x) continue;
+    let parca = [[Math.max(k.baslangic, x.durus.at(-1)?.[1] ?? 0), k.bitis]];
+    for (const [b, s] of x.bakim) parca = parca.flatMap(([pb, ps]) => [[pb, Math.min(ps, b)], [Math.max(pb, s), ps]]);
+    for (const p of parca) if (p[1] > p[0]) x.durus.push(p);
+  }
+  const ortakDk = (l, vb, vs) => l.reduce((t, [b, s]) => t + Math.max(0, Math.min(vs, s) - Math.max(vb, b)), 0) / 60_000;
   for (const v of VARDIYALAR) {
+    const vb = vardiyaBasi(gun, v.no), vs = vardiyaSonu(gun, v.no);
     for (const e of EKIPMANLAR) {
       const tip = TIPLER[e.tip];
       if (!tip.vardiyalar.includes(v.no) || gun < e.devreye) continue;
       const bu = kayitlar.filter((k) => k.ekipman === e.kod && k.vardiya === v.no);
-      const planliBakimDk = bu.filter((k) => k.kayip === 'planli').reduce((t, k) => t + k.sure_dk, 0);
       // Planlı üretim süresi = ekipmanın o vardiyada kullanıldığı süre (boşta beklediği süre OEE'ye girmez)
-      const planliDk = Math.max(0, kullanimDk(e, gun, v.no, senaryo) - planliBakimDk);
-      const durusDk = Math.min(planliDk, bu.filter((k) => DURUS_KAYIPLARI.has(k.kayip)).reduce((t, k) => t + k.sure_dk, 0));
+      const planliDk = Math.max(0, kullanimDk(e, gun, v.no, senaryo) - ortakDk(dolu.get(e.kod).bakim, vb, vs));
+      const durusDk = Math.min(planliDk, ortakDk(dolu.get(e.kod).durus, vb, vs));
       const hizKaybi = bu.filter((k) => k.kayip === 'hiz').length;
       const kaliteKaybi = bu.filter((k) => k.kayip === 'kalite').length;
       const performans = (0.68 + r.sayi() * 0.2) * 0.85 ** hizKaybi;

@@ -189,11 +189,21 @@ export function bakimDakikasi(araliklar, vb, vs) {
   return ms / 60_000;
 }
 
+/** Duruşların ([bas, bit, …] sıralı, çakışmaz) bakım aralıklarıyla kesişen parçaları. Özet ve /v1/uretim aynı işlevi kullanır. */
+export function* ortakAraliklar(duruslar, araliklar) {
+  for (let i = 0, j = 0; i < duruslar.length && j < araliklar.length;) {
+    const [vb, vs] = araliklar[j], b = Math.max(duruslar[i], vb), s = Math.min(duruslar[i + 1], vs);
+    if (s > b) yield [b, s];
+    if (duruslar[i + 1] <= vs) i += 2; else j++;
+  }
+}
+
 /**
  * Ekipmanın dönemdeki planlı süresi ve bu sürenin duruşta geçen kısmı (dk). Planlı süre /v1/uretim'deki planli_dk ile
  * aynıdır: ekipmanın vardiyada kullanıldığı süre, planlı bakım düşülmüş. Süren vardiya yalnız geçen kısmı kadar sayılır.
  * Duruş vardiya başına en çok o vardiyanın planlı süresi kadardır (gece çalışmayan sorter'ın gecesi kayıp değildir).
- * Duruşlar tek tek verilir (durusEkle), bellekte yalnız vardiya toplamları durur.
+ * Planlı bakım sürerken geçen duruş sayılmaz (1 Ocak 2027): o dakikalar planlı süreden zaten düşülmüştür, bakımda bulunan arıza
+ * kalan çalışma süresini de azaltıyordu. Bakım kayıtları sonda belli olduğundan duruş aralıkları (iki sayı) saklanır.
  */
 function planliSayaci(ekipman, gunSayisi, bugun, simdi, planli, { basMs = null, vardiya = null } = {}) {
   const ilkGun = gunEkle(bugun, -(gunSayisi - 1)), ilk = anMs(ilkGun);
@@ -203,19 +213,23 @@ function planliSayaci(ekipman, gunSayisi, bugun, simdi, planli, { basMs = null, 
   const vardiyalar = VARDIYALAR.filter((v) => TIPLER[ekipman.tip].vardiyalar.includes(v.no) && (!vardiya || v.no === vardiya));
   const sinirlar = [], sinir = (i, v) => (sinirlar[i * 4 + v.no] ??= [vardiyaBasi(gunu(i), v.no), vardiyaSonu(gunu(i), v.no)]);
   const durusMs = new Float64Array((gunSayisi + 3) * 4); // gün sırası × 4 + vardiya no → ms
-  return {
-    durusEkle(d) {
-      for (let i = Math.max(0, Math.floor((d.bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < d.bit && i < gunSayisi + 3; i++) {
-        for (const v of vardiyalar) {
-          const [vb, vs] = sinir(i, v);
-          const ortak = Math.min(vs, d.bit) - Math.max(vb, d.bas);
-          if (ortak > 0) durusMs[i * 4 + v.no] += ortak;
-        }
+  const duruslar = []; // [bas, bit, bas, bit, …] başlangıç sırasıyla, çakışmaz (dakikaSayaci)
+  const dagit = (bas, bit, isaret) => {
+    for (let i = Math.max(0, Math.floor((bas - ilk) / GUN_MS) - 1); ilk + (i - 1) * GUN_MS < bit && i < gunSayisi + 3; i++) {
+      for (const v of vardiyalar) {
+        const [vb, vs] = sinir(i, v);
+        const ortak = Math.min(vs, bit) - Math.max(vb, bas);
+        if (ortak > 0) durusMs[i * 4 + v.no] += isaret * ortak;
       }
-    },
+    }
+  };
+  return {
+    durusEkle(d) { dagit(d.bas, d.bit, 1); duruslar.push(d.bas, d.bit); },
     /** bakimlar: döneme değen planlı bakımlar; dönemden önce başlayıp dönemde bitenler DAHİL. */
     sonuc(bakimlar) {
       const araliklar = bakimAraliklari(bakimlar, simdi);
+      for (const [b, s] of ortakAraliklar(duruslar, araliklar)) dagit(b, s, -1);
+      duruslar.length = 0;
       let planliDk = 0, durus = 0;
       // 23:00'te başlayıp ertesi güne yazılan vardiya sürerken bugünün planlı süresine girsin
       for (let i = 0; i < gunSayisi + (oncekiGundenBaslar() ? 1 : 0); i++) {
@@ -313,6 +327,7 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
     const basladi = vardiyasi(k), icinde = basladi && k.baslangic >= bas, ariza = k.kayip === 'ariza';
     const tum = say(k), d = paylastir ? paylastir(tum, basladi) : tum;
     if (ozet && surenBurada(k)) { const x = ek(k.ekipman); x.kayit = true; x.acik++; }
+    if (an != null && simdi < an && k.baslangic >= simdi) return; // geçmiş dönem seçili, arıza dönemden sonra başladı: yalnız "şu an açık" sayısına girer
     if (!basladi && !d.dk) return;
     // Pareto ve kayıp dağılımı: dönemden önce başlayıp dönemde süren kayıt da vardır
     let t = turler.get(k.tur);
@@ -370,7 +385,7 @@ export function gostergeToplayici({ bas: basVer = -Infinity, simdi: simdiVer = D
         planliKaynak,
         planliSuredeDurusDk: Math.round(p.durus),
         mttrDk: x.biten ? yuvarla(x.arizaDk / x.biten) : null,
-        mtbfSaat: x.ariza ? yuvarla((p.planliDk - p.durus) / 60 / x.ariza) : null,
+        mtbfSaat: x.ariza && p.planliDk > 0 ? yuvarla((p.planliDk - p.durus) / 60 / x.ariza) : null,
         kullanilabilirlik: p.planliDk > 0 ? oranYuvarla(1 - p.durus / p.planliDk, p.durus > 0) : null,
         enSikTur: enSik ? { kod: enSik.kod, ad: turBul(enSik.kod)?.ad, adet: enSik.adet, esit: ikinci?.adet === enSik.adet } : null,
         bakim: { sonBakim: b.sonBakim, sonrakiPlan: b.sonrakiPlan, gecikmede: b.gecikmede, gecikmeGun: b.gecikmeGun, bakimdanBeriSaat: b.bakimdanBeriSaat, periyotSaat: b.periyotSaat },

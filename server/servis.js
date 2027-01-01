@@ -4,7 +4,7 @@ import { EKIPMANLAR, KAYIPLAR, KISILER, TIPLER, VARDIYALAR, ekipmanBul, kisiBul,
 import { anaVeriler, bulguToplayici, cakisanlariBirlestir, rolUyusmuyorMu, cozenToplayici, donemeDeger, gostergeToplayici, paretoKes, surenVardiyada, kayitGorunumu, oranYuvarla } from '../src/cekirdek/analiz.js';
 import { bakimGorunumu, kullanimDk, tamVardiyaDk, varsayilanSenaryo } from '../src/cekirdek/uretici.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
-import { AZAMI_EKLENEN, AZAMI_EKLENEN_KURUM, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, bul as tanimBul, dogrula, liste as tanimListesi, takvimDogrula, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
+import { AZAMI_EKLENEN, AZAMI_EKLENEN_KURUM, ONEMLER, ROLLER, TANIM_KAYIPLARI, TANIM_TURLERI, TanimHatasi, UZMANLIKLAR, bul as tanimBul, dogrula, liste as tanimListesi, takvimDogrula, takvimGorunumu, uygula, yerlesikMi } from '../src/cekirdek/tanimlar.js';
 import { vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { csv } from './csv.js';
 import { ADIM, bitir, sirali } from './sira.js';
@@ -57,7 +57,8 @@ function metin(v, ad, { zorunlu = false } = {}) {
   if (typeof v !== 'string') throw new KuralHatasi(__('{0} metin olmalı.', [ad]));
   const t = v.trim();
   // Yalnız boşluktan oluşan zorunlu alan boş sayılır: "   " çözeni ve işlemi boş kapanmış kayıt bırakıyordu (ön test, 18 Aralık 2026)
-  if (!t && zorunlu) throw new KuralHatasi(__('{0} gerekli.', [ad]));
+  // Yapıştırılan sıfır genişlikli boşluk (U+200B) da boştur (1 Ocak 2027; Nabız'daki bulgunun türdeşi).
+  if (zorunlu && !t.replace(/[\p{DI}\s]/gu, '')) throw new KuralHatasi(__('{0} gerekli.', [ad]));
   if (t.length > METIN_SINIRI) throw new KuralHatasi(__('{0} en fazla {1} karakter olabilir.', [ad, METIN_SINIRI]));
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(__('{0} geçersiz karakter içeriyor.', [ad]));
   return t || null;
@@ -215,7 +216,8 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
     const ekipmani = ekipmaniUyar(sec);
     const t = gostergeToplayici({ ozet: { gunSayisi: sec.gunSayisi, bugun: sec.bugun, simdi: sec.simdi, bakim, ...planliBul(), basMs: sec.basMs ?? sec.bas, vardiya: sec.vardiya, an: simdi() } });
     return {
-      ekle(k) { if (k.baslangic < sec.simdi && donemeDeger(k, sec.bas) && ekipmani(k)) t.ekle(k); },
+      // Dönemden sonra başlayıp süren kayıt da verilir: "açık" sayısı şu ana bakar (kart 1, tablo 0 diyordu)
+      ekle(k) { if ((k.baslangic < sec.simdi || k.bitis == null) && donemeDeger(k, sec.bas) && ekipmani(k)) t.ekle(k); },
       sonuc() {
         const g = t.sonuc(), ozetler = g.ozetler.filter(ekipmanSuzgecte(sec));
         // Kullanılabilirlik planlı süreyle ağırlıklı: oranların ortalaması değil (kısa çalışan ekipman ağır basmasın)
@@ -717,11 +719,11 @@ export function servisOlustur({ store, simdi = Date.now, senaryo = varsayilanSen
       return { yazilan: satirlar.length, eklenen: satirlar.filter((x) => x.islem === 'ekle').length, kayitlar: satirlar.map((x) => ({ kod: x.kod, islem: x.islem })) };
     },
 
-    /** Vardiya saatleri, çalışma günleri ve tatiller. Örnek veri açıkken değişmez: üretici 08-16-24 ile üretir. */
+    /** Vardiya saatleri, çalışma günleri ve tatiller; gönderilmeyen bölüm olduğu gibi kalır. Örnek veri açıkken değişmez: üretici 08-16-24 ile üretir. */
     takvimKaydet(g, { kim = 'anahtar' } = {}) {
       if (ornekVeri() || ornekTanimlar && tanimDuzenleme === 'acik') throw new KuralHatasi(__('Demoda vardiya saatleri değişmez: örnek kayıtlar 08-16-24 düzeniyle üretilir. Kurum kurulumunda buradan ayarlanır.'), { durum: 409, kod: 'ornek' });
       let veri;
-      try { veri = takvimDogrula(g); } catch (err) { if (!(err instanceof TanimHatasi)) throw err; throw new KuralHatasi(err.message, { kod: err.alan ? `alan:${err.alan}` : 'kural' }); }
+      try { veri = takvimDogrula(g && typeof g === 'object' ? { ...takvimGorunumu(), ...g } : g); } catch (err) { if (!(err instanceof TanimHatasi)) throw err; throw new KuralHatasi(err.message, { kod: err.alan ? `alan:${err.alan}` : 'kural' }); }
       store.tanimYaz([{ tur: 'takvim', kod: 'TAKVIM', veri, islem: 'duzelt' }], { kim, zaman: simdi() });
       tanimlariYukle();
       degisti();

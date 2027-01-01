@@ -356,7 +356,7 @@ export function openStore(dosya) {
         SUM(CASE WHEN baslangic <= ? THEN 1 ELSE 0 END) AS gorunur,
         SUM(CASE WHEN baslangic > ? THEN 1 ELSE 0 END) AS bekleyen,
         SUM(CASE WHEN kaynak = 'gercek' THEN 1 ELSE 0 END) AS gercek,
-        MIN(gun) AS ilkGun FROM ariza`).get(simdi, simdi);
+        MIN(gun) AS ilkGun FROM ariza WHERE iptal = 0`).get(simdi, simdi);
     },
 
     // --- Tanımlar --------------------------------------------------------------------------------
@@ -391,7 +391,7 @@ export function openStore(dosya) {
 
     /**
      * Gerçek verinin başladığı gün: kurulum günü (ilk açılışta meta'ya yazılır) ile en eski gerçek kaydın günü,
-     * hangisi önceyse. Kurum kurulumunda bundan önceki günlerin planlı süresi yoktur: veri yokken "hiç durmadı" sayılmaz.
+     * hangisi önceyse (iptal edilen kayıt sayılmaz: yanlış yılla girilen tek kayıt planlı süreyi yıllarca geriye uzatıyordu). Kurum kurulumunda bundan önceki günlerin planlı süresi yoktur: veri yokken "hiç durmadı" sayılmaz.
      */
     veriBaslangici(bugun) {
       let kurulum = db.prepare("SELECT deger FROM meta WHERE anahtar = 'kurulum'").get()?.deger;
@@ -399,7 +399,7 @@ export function openStore(dosya) {
         kurulum = bugun;
         db.prepare("INSERT INTO meta (anahtar, deger) VALUES ('kurulum', ?) ON CONFLICT(anahtar) DO NOTHING").run(kurulum);
       }
-      const ilk = db.prepare("SELECT MIN(gun) AS g FROM ariza WHERE kaynak = 'gercek'").get()?.g;
+      const ilk = db.prepare("SELECT MIN(gun) AS g FROM ariza WHERE kaynak = 'gercek' AND iptal = 0").get()?.g;
       return ilk && ilk < kurulum ? ilk : kurulum;
     },
 

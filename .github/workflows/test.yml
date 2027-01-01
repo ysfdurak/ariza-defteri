@@ -35,6 +35,8 @@ jobs:
           npm run start:dev > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8080/
+      - name: Tanımlar iki sekmede açıkken (kurum kipi, TR ve EN)
+        run: python3 tests/tarayici/tanim_sekme_test.py "$(which google-chrome)"
       # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): sabit saatli sunucu, süren bir arızayla (tests/ekran/sunucu.js)
       - name: Ekran testleri (aynı sayı her yerde aynı mı, TR/EN, telefon düzeni, CSV)
         run: |

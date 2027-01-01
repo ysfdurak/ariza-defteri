@@ -582,5 +582,7 @@ window.I18N_EN = {
  "{0} tanesi başka vardiyada başladı": "{0} started in another shift",
  "Diğer ({0} tür)": "{0, plural, one {Other (# type)} other {Other (# types)}}",
  "başka vardiyada başladı": "started in another shift",
+ "{0} boş bırakılamaz.": "{0} cannot be left empty.",
+ "Sunucudan beklenmeyen bir yanıt geldi, kaydedilmemiş olabilir: araya ağın giriş sayfası girmiş olabilir. Sayfayı yenileyip kontrol et.": "The server sent an unexpected reply and this may not be saved: a network sign-in page may be in the way. Reload the page and check.",
  "{0} başka vardiyada başlayan kayıttan": "{0} from records started in another shift"
 };

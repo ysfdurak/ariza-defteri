@@ -476,6 +476,13 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| Yayınlanmadı | İptal edilen kayıt planlı süreyi, MTBF'yi ve ilk kayıt gününü etkilemez (yanlış yılla girilen tek kayıt bütün ekipmanın planlı süresini yıllarca geriye uzatıyordu). |
+| Yayınlanmadı | Planlı bakım sürerken yazılan arızanın bakım içindeki dakikaları planlı süredeki duruşa sayılmaz; kullanılabilirlik ve MTBF buna göre hesaplanır (`/v1/ozet` ve `/v1/uretim` aynı kural). "Duruş (dk)" sütunu arızanın kendi süresidir, değişmedi. |
+| Yayınlanmadı | Dönemde planlı süresi olmayan ekipmanda MTBF "0 sa" yerine "–". |
+| Yayınlanmadı | Geçmiş dönem seçiliyken sonradan başlayıp süren arıza ve bakım ekipman tablosunda da açık görünür (kart 1, tablo 0 diyordu). |
+| Yayınlanmadı | Dışa aktarılan kayıt dosyası aynı kuruluma geri alınınca saniyeli kayıtlar ikinci kez yazılmaz. |
+| Yayınlanmadı | Tanımlar: düzenlemede yalnız değişen alan gönderilir, iki sekmede yapılan değişikliğin ikisi de durur; vardiya takviminde de öyle. Silinen ad, bölge gibi zorunlu alan "boş bırakılamaz" der. Araya ağın giriş sayfası girince "kaydedildi" görünmez. |
+| Yayınlanmadı | Örnek veri (sürüm 8): vardiya sınırını aşan duruş iki vardiyaya paylaşılır, çakışan duruş bir kez sayılır. Kayıtlar değişmez; demo güncellenince vardiya üretimi yeniden hesaplanır. |
 | Yayınlanmadı | Saati birkaç dakika ileri olan uygulamanın bildirdiği arıza "Kayıt bulunamadı" yanıtı almaz; başlangıç "şimdi" yazılır ve kayıt hemen listede görünür (önceden kayıt yazılıyor, yanıt 404 dönüyor, yeniden deneyince ikinci kayıt açılıyordu). |
 | 2027-01-01 | Vardiya süzgeci duruşu paylaştırır: önceki vardiyada başlayan arızanın dakikaları sürdüğü vardiyalara yazılır, arıza başladığı vardiyada bir kez sayılır, süren arıza ise sürdüğü her vardiyanın açık işlerinde görünür (önceden bütün gün duran ekipman öteki vardiyalarda %100 görünüyordu). Pano Pareto'su süre ve adedi ayrı sıralar, payı bütün türlerin toplamına böler, 15'ten sonrası "Diğer (n tür)" satırıdır. |
 | 2026-12-30 | `GECMIS_GUN` 0-1095 arası tam sayı değilse demo başlamaz ve nedenini yazar (önceden sessizce 1095 gün üretiliyordu); kurum kipinde kullanılmaz, açılışı durdurmaz. |
