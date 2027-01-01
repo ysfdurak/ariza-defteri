@@ -427,6 +427,29 @@ olduğu için duruş kullanılabilirliği düşürmez.)
 - 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec ariza-defteri printenv SENTETIK` → `true`. `.env`'de satır hiç olmasa da böyle çıkmalı.
 - 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
 
+## 8j. Telefonda açılış: sırayla inen betikler (1 Ocak 2027)
+
+**Sorun.** Yavaş 4G'de (Lighthouse, gerçek kısıtlama) pano ve Tanımlar ilk boyamayı 4,4-4,8 sn'de yapıyordu. Sayfa bu sürede beyaz kalıyordu.
+
+**Kök neden.** İki sayfanın `<head>`'indeki altı betik (İngilizce katalog `i18n-en.js`, `i18n.js`, dört ortak çatı dosyası) engelleyen betikti. Sayfadaki `<meta http-equiv="Content-Security-Policy">` Chrome'un önden tarayıcısını (preload scanner) kapatır; bu yüzden her betik bir öncekinin çalışması bitince isteniyordu, her biri bir gidiş-dönüş (~600 ms). İstek başlama zamanları: katalog 0,86 sn, `i18n.js` 1,60, … `ortak-metin.js` 4,06, `app.js` 4,67 sn. Türkçede hiç kullanılmayan katalog (sıkıştırılmış 16 KB) da her açılışta iniyordu.
+
+**Karar.** Zimmet'te aynı gün ölçülüp seçilen yol: katalog yalnız İngilizce açılışta ve `defer` ile iner (`web/i18n-yukle.js`, engelleyen tek betik), öteki betikler `defer`, sıra korunur. CSP meta satırı bilerek duruyor (dosya başka yerden sunulursa korur). `<link rel="preload">` Zimmet'te ilk boyamayı geciktirdiği için denenmedi. Betikler `defer` altında sorunsuz: hiçbiri `document.write` ya da gövde öğesi okumaz; `i18n.js` hazır metinleri `readyState`'e bakarak çevirir, `saat-dilimi.js` yalnız `<html data-saat-dilimi>`'yi okur, `ortak-metin.js` yalnız işlev tanımlar.
+
+İngilizce açılışta hazır metinler yükleyicideki küçük sözlükle ilk boyamadan önce çevrilir. Zimmet'teki gibi yalnız `readystatechange`'i beklemek yetmedi: Chrome gövdeyi ayrıştırma bitmeden boyayabildiği için 6 İngilizce açılışın 4'ünde ilk kare Türkçeydi (Playwright, kare başında `ResizeObserver` ile okundu). Çeviri bu yüzden her karenin başında da (`requestAnimationFrame`, ayrıştırma sürerken) yapılır; sonra 10 İngilizce açılışta ve 2 yavaş ağ açılışında ilk kare İngilizce.
+
+| Sayfa, dil | Önce LCP / FCP (iki ölçüm) | Sonra LCP / FCP |
+| --- | --- | --- |
+| Pano, TR | 4799, 4797 ms | 1501, 1608 ms |
+| Pano, EN | 4697, 4445 ms | 1585, 1531 ms |
+| Tanımlar, TR | 4462, 4650 ms | 1688, 1407 ms |
+| Tanımlar, EN | 4840, 4567 ms | 1516, 1412 ms |
+
+(İki sayfada da LCP = FCP: en büyük öğe ilk boyamadaki başlık metni.) `app.js` / `tanimlar.js` 4,4-4,7 sn yerine 1,3-1,5 sn'de istenir; veri de o kadar erken gelir.
+
+**Test.** `tests/acilis.test.js`, her iki sayfa için: `<head>`'de engelleyen tek betik `i18n-yukle.js` ve ilk o; katalog sayfada doğrudan istenmez; sözlük sayfanın her hazır metnini kapsar ve katalogla aynıdır. Eski sayfalarda yedi testten dördü kırmızı (denendi).
+
+- 💡 **Şöyle daha iyi olur:** `<head>`'e yeni bir betik eklenirken `defer` yazılır. Sayfaya yeni hazır metin (`data-i18n`) eklenince sözlüğe de eklenir; test hangisinin eksik olduğunu söyler.
+
 ## 9. Mülakat soruları
 
 1. **Neden ayrı bir servis?** Nabız ve Nabız Analiz aynı gerçeği görmeli. Teknisyen, ekipman ve arıza tek kaynakta durur. Tüketiciler gevşek bağlı: `/v1` sürümlü, servis düşerse son veriyle devam ederler.
@@ -476,6 +499,7 @@ Panodaki "Dikkat çekenler"de KV-02 pazartesi bulgusu çıkmalı (90 günde yakl
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2027-01-01 | Yayınlanmadı: telefonda açılış 4,6 → 1,6 sn (yavaş 4G, iki sayfa): `<head>`'deki betikler `defer`, İngilizce katalog yalnız İngilizce açılışta (`web/i18n-yukle.js`, bkz. 8j). `tests/acilis.test.js` |
 | 2027-01-01 | Vardiya süzgeci duruşu paylaştırır: önceki vardiyada başlayan arızanın dakikaları sürdüğü vardiyalara yazılır, arıza başladığı vardiyada bir kez sayılır, süren arıza ise sürdüğü her vardiyanın açık işlerinde görünür (önceden bütün gün duran ekipman öteki vardiyalarda %100 görünüyordu). Pano Pareto'su süre ve adedi ayrı sıralar, payı bütün türlerin toplamına böler, 15'ten sonrası "Diğer (n tür)" satırıdır. |
 | 2026-12-30 | `GECMIS_GUN` 0-1095 arası tam sayı değilse demo başlamaz ve nedenini yazar (önceden sessizce 1095 gün üretiliyordu); kurum kipinde kullanılmaz, açılışı durdurmaz. |
 | 2026-12-28 | 0.9.0: kurumun saat dilimi ayarlanır: `ARIZA_SAAT_DILIMI` (ör. `Europe/London`; boşsa Türkiye). Gün, vardiya ve raporlar o dilimdedir, yaz saati kendiliğinden işler (geçiş gecesinin vardiyası 7 ya da 9 saat); tanınmayan ad yazılırsa sunucu başlamaz. Bilinçli sınırlar: `/v1/arizalar` 2.000, pano listesi 50, pano Pareto'su 15 tür (1 Ocak 2027'den beri kalanı "Diğer" satırında), ekipman kartı 20, MCP 200 kayıt, içe aktarma 20.000 satır; hepsinde toplam söylenir ya da aşılınca hata verilir. 0.8.1 veritabanı ek adım olmadan açılır, iki dizin eklenir, kayıt değişmez. |
