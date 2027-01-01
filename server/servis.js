@@ -71,7 +71,9 @@ function zamanOku(v, ad, simdi, { sinirsiz = false } = {}) {
   if (!Number.isFinite(ms)) throw new KuralHatasi(__('{0} ISO 8601 biçiminde ve saat dilimiyle olmalı (ör. 2026-11-24T14:05:00+03:00).', [ad]));
   if (ms > simdi + 5 * 60_000) throw new KuralHatasi(__('{0} gelecekte olamaz.', [ad]));
   if (!sinirsiz && ms < simdi - 7 * GUN_MS) throw new KuralHatasi(__('{0} en fazla 7 gün geriye girilebilir.', [ad]));
-  return ms;
+  // Saati birkaç dakika ileri olan istemci: an "şimdi"ye çekilir. Gelecekteki başlangıç kaydedilince görünmüyor, yazan istemci 404
+  // alıp yeniden deniyor, ikinci kayıt açılıyordu (1 Ocak 2027).
+  return Math.min(ms, simdi);
 }
 
 /**
