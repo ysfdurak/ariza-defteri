@@ -52,12 +52,17 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `planliSuredeDurusDk` | Duruşun planlı süreye denk gelen kısmı (vardiya başına en çok o vardiyanın planlı süresi) |
 | `kullanilabilirlik` | 1 − `planliSuredeDurusDk` / `planliDk`; kayıp varken en çok 0,999 |
 | `mtbfSaat` | (`planliDk` − `planliSuredeDurusDk`) / `arizaSayisi` |
+| `kartlar.baskaVardiyadanDk` | (`/v1/pano`) Vardiya süzgecinde `durusDk`'nın başka vardiyada başlayan kayıtlardan gelen kısmı |
 | `mttrDk` | Dönemde başlayıp **biten** arızaların ortalama onarım süresi |
 | `arizaSayisi`, `digerKayipSayisi` | Dönemde **başlayan** kayıtlar. Aynı ekipmanda aynı türden, öncekinin bitişinden önce başlayan ikinci kayıt aynı arızadır (çift bildirim): bir kez sayılır, onarımı ilk başlangıçtan son bitişe (18 Aralık 2026). Pareto, kayıp dağılımı, MTTR, "Kim çözüyor" ve bulgular da aynı kuralı kullanır. İptal edilen kayıt hiçbir göstergeye girmez |
 | `acik`, `bakimda` | Şu an süren kayıt sayısı (planlı bakım hariç, dönemden bağımsız); şu an planlı bakımda mı |
 | `enSikTur.esit` | En çok görülen tür başka bir türle eşitse `true` |
 
 Pareto ve `kayiplar`'daki `adet`, döneme **değen** kayıtları sayar: önceden başlayıp dönemde süren arıza burada vardır, `arizaSayisi`'nda yoktur. Pareto ve `kayiplar` hız ile kalite kayıplarını da içerir. Pareto'da `durus: false` olan satır ekipman duruşuna girmez; `durus: true` satırların toplamı ekipmanların `durusDk` toplamına eşittir.
+
+**Vardiya süzgeci (`vardiya=1|2|3`):** arıza bir kez, başladığı vardiyada sayılır (`arizaSayisi`, `adet`, `mttrDk`); duruş dakikası ise sürdüğü her vardiyaya o vardiyayla kesiştiği kadar yazılır. Süren kayıt (`acik`, `bakimda`, `/v1/pano` `acikIsler`) sürdüğü her vardiyada görünür; `kartlar.acikBaskaVardiyadan` bunların kaçının başka vardiyada başladığını söyler, bu yüzden `acik` vardiyalar arasında toplanmaz. Arıza ve dakikada üç vardiyanın toplamı süzgeçsiz sayıya eşittir; vardiya takvimi 24 saati kapsamıyorsa vardiya dışı dakika hiçbir vardiyaya girmez.
+
+**Pano Pareto'su (`/v1/pano` `paretoOlcu.sure` ve `paretoOlcu.adet`):** her ölçü kendi sırasına göre ilk 15 türü verir (`satirlar`); `tur` ve `toplam` bütün türlerindir. Eski `pareto` (süreye göre ilk 15) ve `paretoSayisi` alanları durur.
 
 **Vardiya ve planlı süre (0.7.0):** `/v1/ana-veriler`'deki `vardiyalar` (`no`, `basSaat`, `bitSaat`; `-1` bir önceki günün 23:00'ü, `26` ertesi günün 02:00'si) ve `takvim` (`calismaGunleri` 0 pazar … 6 cumartesi, `tatiller`) Tanımlar › Vardiya'dan gelir. Gece yarısını aşan vardiya saatlerinin çoğunun düştüğü güne yazılır. Vardiya dışı kayıtta `vardiya` `null` olur.
 
