@@ -1,0 +1,12 @@
+{
+  "_not": "Rol × ekran okuma testi (tests/yuk/rol_ekran.py, şablon ysfdurak.com/sablonlar/kurum-paketi/yuk): her rol her ekranı açar; açılıştaki okuma istekleri (/v1/) 401/403/404/5xx almamalı. Arıza Defteri'nin iki ekranı var: pano (index.html) ve Tanımlar (tanimlar.html); yönlendirici yok. Üst bağlantılara (header a.ust-baglanti) yeni ekran eklenip buraya girmezse test kırmızı. Rol kısıtı yok: üç rol de iki ekranı görür (Tanımlar kurumda anahtarsız salt okunur). Kurumda 'Kim çözüyor' bölümü şef ve yöneticide okuma anahtarıyla (/v1/cozenler 200), teknisyende anahtarsız (istek atılmaz); anahtar reddedilirse /v1/cozenler 401 burada kırmızı olur.",
+  "api": "/v1/",
+  "ekranlar": {
+    "pano": "",
+    "tanimlar": "tanimlar.html"
+  },
+  "menu_ogeleri": {
+    "secici": "header a.ust-baglanti",
+    "oznitelik": "href"
+  }
+}
