@@ -118,7 +118,7 @@ POST /v1/uretim                                   (her yazma anahtarı; WMS içi
 
 **İptal edilmiş kaydı kapatma:** Nabız iptalden habersiz kapatmayı gönderirse `200` alır, kayıt iptal kalır (kuyruğu hataya düşmez).
 
-Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz, takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
+Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı (`/v1/ana-veriler`). Metinler en fazla 300 karakter olabilir ve kontrol karakteri içeremez; zorunlu alan (`ekipman`, `tur`, `cozen`, `islem`) yalnız boşluk olamaz. Zaman 7 günden eski ya da gelecekte olamaz (istemcinin saati en çok 5 dakika ileriyse zaman "şimdi" yazılır), takvimde olmayan gün (31 Kasım) `400` alır. Arıza ekipmanın devreye alma tarihinden önce başlayamaz. Gövdede yukarıdakiler dışında alan varsa `400` (adıyla); yanlış yazılan alan sessizce atılmaz. Sentetik kayıt kapatılamaz.
 
 **Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya, vardiya takvimindeki süresi kadar; varsayılan 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
 
