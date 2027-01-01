@@ -199,7 +199,7 @@ test('büyük kurum: 1.000 ekipman, 1.000 kişi, 20.000 geçmiş kayıt: alma ve
     const kucuk = await oranOlc(zor(async (i, k) => assert.equal(tamam(await iste('/v1/arizalar/ice', { csv: [BAS, ...kucukSatir(i, k)].join('\r\n') }, YONETICI)).yazilan, 300)), { tekrar: 9 });
     const pano = await oranOlc(zor(panoAc), { tekrar: 7, isinma: 1 });
     for (const [ad, o, sinir] of [['20.000 satır alma', buyuk, BUYUK], ['300 satır alma', kucuk, KUCUK], ['pano', pano, PANO], ['küçük kurumda pano', kucukPano, KUCUK_PANO]]) {
-      console.log(`# ${ad}: ${o.oran.toFixed(1)} referans iş (${o.ms.toFixed(0)} ms), sınır ${sinir}`);
+      console.log(`# ${ad}: ${o.oran.toFixed(1)} referans iş (${o.ms.toFixed(0)} ms, referans ${o.referansMs.toFixed(2)} ms), sınır ${sinir}`);
       assert.ok(o.oran < sinir, `${ad}: referans işin ${o.oran.toFixed(1)} katı, sınır ${sinir}`);
     }
   } finally { await kapat(); }

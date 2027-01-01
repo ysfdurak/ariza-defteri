@@ -4,12 +4,19 @@
 //     sonucu değiştirmez, ama işin kendi beklemesi (disk, ağ, zamanlayıcı, uyku) sayılır. Yalnız işlemci süresi ölçmek beklemeyi
 //     hiç görmüyordu; yalnız duvar süresi yüklü makinede yanlış kırmızı veriyordu. schedstat yoksa duvar süresi kullanılır.
 //   - Referans ve iş dönüşümlü koşar; ikisinin de ortancası alınır.
+//   - Tek kez koşan ağır işten (tekrar < 3) sonra önce bellek temizlenir (1 Ocak 2027): yoksa işin bıraktığı çöp referansın
+//     içinde toplanır, referans 2-4 kat yavaşlar, oran aynı kodla 69-168 arasında oynar; yavaşlamayı da gizler.
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 const sirada = () => { try { return Number(readFileSync('/proc/self/schedstat', 'utf8').split(' ')[1]) / 1e6; } catch { return 0; } };
 const sure = async (fn) => { const k = sirada(), t = performance.now(); await fn(); return performance.now() - t - (sirada() - k); };
 const orta = (l) => l.sort((a, b) => a - b)[l.length >> 1];
+
+let gc = null;
+const temizle = () => { if (!gc) { setFlagsFromString('--expose-gc'); gc = runInNewContext('gc'); } gc(); };
 
 let db = null;
 /** Sabit iş, ürün kodu kullanmaz: SQLite okuma, JSON ayrıştırma, gruplama. DEĞİŞTİRME: bütün oranlar buna göredir. */
@@ -31,7 +38,7 @@ export async function oranOlc(fn, { tekrar = 9, isinma = 2 } = {}) {
   for (let i = 0; i < isinma; i++) await fn(i);
   const r = [], s = [], ref = async (n) => { for (let i = 0; i < n; i++) r.push(await sure(referans)); };
   await ref(3);
-  for (let i = 0; i < tekrar; i++) { s.push(await sure(() => fn(isinma + i))); await ref(tekrar < 3 ? 6 : 2); }
+  for (let i = 0; i < tekrar; i++) { s.push(await sure(() => fn(isinma + i))); if (tekrar < 3) temizle(); await ref(tekrar < 3 ? 6 : 2); }
   const referansMs = orta(r), ms = orta(s);
   return { oran: ms / referansMs, ms, referansMs };
 }
