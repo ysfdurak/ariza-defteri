@@ -175,15 +175,18 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
     /**
      * Kayıt listesi CSV'si parça parça (K2, 27 Aralık 2026): üst sınır yok, dosya bellekte bütün olarak kurulmaz.
      * parcaOku(sonra) eskiden yeniye bir sonraki parçayı verir. İlk parça BOM ve başlıkla başlar; biçim csv() ile aynıdır.
+     * Okunan parça `yazim` satırlık dilimlerle verilir: sorgu sayısı artmadan aradaki isteklere daha sık sıra gelir.
      */
-    *kayitCsvParcalari(parcaOku, { kisiler, parca = 2000 }) {
+    *kayitCsvParcalari(parcaOku, { kisiler, parca = 2000, yazim = 500 }) {
       const en = globalThis.I18N_DIL?.() === 'en', ayrac = en ? ',' : ';';
       const yaz = (satirlar) => satirlar.map((r) => r.map((v) => hucre(v, en)).join(ayrac) + '\r\n').join('');
       let sonra = null, bas = '\uFEFF' + yaz([this.kayitCsvBasliklari()]); // başlık ilk parçayla birlikte gider
       for (;;) {
         const l = parcaOku(sonra, parca);
-        if (l.length || bas) yield bas + yaz(l.map((k) => this.kayitCsvSatiri(k, { kisiler })));
-        bas = '';
+        for (let i = 0; i < l.length || bas; i += yazim) {
+          yield bas + yaz(l.slice(i, i + yazim).map((k) => this.kayitCsvSatiri(k, { kisiler })));
+          bas = '';
+        }
         if (l.length < parca) return;
         sonra = { baslangic: l[l.length - 1].baslangic, id: l[l.length - 1].id };
       }
