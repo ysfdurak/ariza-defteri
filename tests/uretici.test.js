@@ -97,6 +97,7 @@ test('desen: aşınan türler bakım yaklaştıkça ve bakım gecikince sıklaş
 test('vardiya üretimi tutarlı: duruş ≤ planlı süre, hatalı ≤ üretilen, performans makul', async () => {
   const { vardiyaUretimi } = await import('../src/cekirdek/uretici.js');
   const { TIPLER, DURUS_KAYIPLARI } = await import('../src/cekirdek/katalog.js');
+  let durus = 0, ud = 0;
   for (const g of yil('2026-10-01', 20)) {
     const k = gunuUret(g);
     const u = vardiyaUretimi(g, k);
@@ -109,11 +110,12 @@ test('vardiya üretimi tutarlı: duruş ≤ planlı süre, hatalı ≤ üretilen
     }
     // Duruş = arıza, ayar, küçük duruş, başlangıç. Hız ve kalite kaybının süresi duruşa girmez (performans ve kalitede
     // düşer; ikisine birden girerse aynı kayıp iki kez sayılır, docs/KIYAS.md).
-    const durus = k.filter((x) => DURUS_KAYIPLARI.has(x.kayip)).reduce((t, x) => t + x.sure_dk, 0);
-    // Vardiyadaki duruş, ekipmanın o vardiyada kullanılan süresiyle sınırlı (surum 4): toplam biraz azalabilir, artamaz
-    const ud = u.reduce((t, r) => t + r.durus_dk, 0);
-    assert.ok(ud <= durus && ud >= durus * 0.8, `duruşlar vardiyalara dağıtılmış: ${ud} / ${durus}`);
+    durus += k.filter((x) => DURUS_KAYIPLARI.has(x.kayip)).reduce((t, x) => t + x.sure_dk, 0);
+    ud += u.reduce((t, r) => t + r.durus_dk, 0);
   }
+  // Vardiyadaki duruş, ekipmanın o vardiyada kullanılan süresiyle sınırlı (surum 4) ve vardiya sınırını aşan kısım öteki vardiyaya,
+  // gece yarısını aşan ertesi güne yazılır (surum 8): dönem toplamı biraz azalabilir, artamaz. Gün gün eşitlik: sayilar-ocak-2027.test.js
+  assert.ok(ud <= durus && ud >= durus * 0.8, `duruşlar vardiyalara dağıtılmış: ${ud} / ${durus}`);
 });
 
 test('desen: forkliftlerde otonom bakım başladıktan sonra büyük arızalar azalır', () => {

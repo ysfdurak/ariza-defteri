@@ -1,7 +1,7 @@
 {
  "_aciklama": "Bozma testi (ysfdurak.com/araclar/bozma): her satır bir iş kuralı; kural bozulunca testler kırmızı olmalı.",
  "komut": "npm test",
- "hizli": "node --disable-warning=ExperimentalWarning --test tests/analiz.test.js tests/csv.test.js tests/denetim-24.test.js tests/durum-belgesi.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/ileri-saat.test.js tests/karar-19.test.js tests/karar.test.js tests/kip.test.js tests/kurulum-ayarlari.test.js tests/ortak-ice-aktarma.test.js tests/pano.test.js tests/saha.test.js tests/sayfa-betikleri.test.js tests/sira.test.js tests/sorgu-butcesi.test.js tests/statik.test.js tests/store.test.js tests/surum-gecisi.test.js tests/tanimlar.test.js tests/tur2.test.js tests/uretici.test.js tests/yeniden-ac.test.js tests/zaman.test.js",
+ "hizli": "node --disable-warning=ExperimentalWarning --test tests/analiz.test.js tests/csv.test.js tests/denetim-24.test.js tests/durum-belgesi.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/ileri-saat.test.js tests/karar-19.test.js tests/karar.test.js tests/kip.test.js tests/kurulum-ayarlari.test.js tests/ortak-ice-aktarma.test.js tests/pano.test.js tests/saha.test.js tests/sayfa-betikleri.test.js tests/sayilar-ocak-2027.test.js tests/sira.test.js tests/sorgu-butcesi.test.js tests/statik.test.js tests/store.test.js tests/surum-gecisi.test.js tests/tanimlar.test.js tests/tur2.test.js tests/uretici.test.js tests/yeniden-ac.test.js tests/zaman.test.js",
  "rastgele": {
   "kaynak": [
    "server/servis.js",
@@ -11,6 +11,13 @@
  },
  "kurallar": [
   {"id": "ileri-saat", "dosya": "server/servis.js", "eski": "return Math.min(ms, simdi);", "yeni": "return ms;", "kural": "Saati ileri olan istemcinin kaydı şimdi yazılır, hemen görünür"},
+  {"id": "iptal-veri-basi", "dosya": "server/store.js", "eski": "kaynak = 'gercek' AND iptal = 0\").get()?.g", "yeni": "kaynak = 'gercek'\").get()?.g", "kural": "İptal edilen kayıt planlı sürenin başlangıcını değiştirmez"},
+  {"id": "bakimda-ariza", "dosya": "src/cekirdek/analiz.js", "eski": "dagit(b, s, -1);", "yeni": ";", "kural": "Planlı bakım sırasındaki duruş planlı süredeki duruşa sayılmaz: özet"},
+  {"id": "bakimda-ariza-uretim", "dosya": "server/toplu.js", "eski": "ms -= t - b;", "yeni": ";", "kural": "Planlı bakım sırasındaki duruş sayılmaz: vardiya üretimi"},
+  {"id": "mtbf-planli-sifir", "dosya": "src/cekirdek/analiz.js", "eski": "x.ariza && p.planliDk > 0 ?", "yeni": "x.ariza ?", "kural": "Planlı süre yoksa MTBF hesaplanmaz"},
+  {"id": "donem-sonrasi-acik", "dosya": "server/servis.js", "eski": "(k.baslangic < sec.simdi || k.bitis == null)", "yeni": "(k.baslangic < sec.simdi)", "kural": "Dönemden sonra başlayan açık arıza tabloda da açık"},
+  {"id": "saniyeli-yinelenen", "dosya": "server/toplu.js", "eski": "|| dakikalar.has(a)", "yeni": "", "kural": "Dışa aktarılan dosya geri alınınca saniyeli kayıt çift yazılmaz"},
+  {"id": "ornek-vardiya-payi", "dosya": "src/cekirdek/uretici.js", "eski": "onceki = gunuUret(gunEkle(gun, -1), senaryo)", "yeni": "onceki = []", "kural": "Örnek üretimde gece yarısını aşan duruş ertesi günün vardiyasına yazılır"},
   {"id": "oran-100", "dosya": "src/cekirdek/analiz.js", "eski": "Math.min(kayipVar ? 0.999 : 1, yuvarla(x, 3))", "yeni": "yuvarla(x, 3)", "kural": "Duran ekipman yüzde yüz çalışmış görünmez"},
   {"id": "planli-ariza-degil", "dosya": "src/cekirdek/analiz.js", "eski": "const kayipMi = (k) => k.kayip !== 'planli';", "yeni": "const kayipMi = (k) => true;", "kural": "Planlı bakım arıza sayılmaz"},
   {"id": "cakisan-tek", "dosya": "src/cekirdek/analiz.js", "eski": "if (c && (c.bitis == null || k.baslangic < c.bitis)) {", "yeni": "if (false) {", "kural": "Aynı ekipmanda aynı türden çakışan kayıt tek arızadır"},

@@ -35,7 +35,7 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `GET /v1/arizalar/{id}` | – | tek kayıt (saati gelmemişse 404; iptal edildiyse `iptal: true`, `durum: "iptal"`) |
 | `GET /v1/arizalar/{id}/iz` | – | kaydın geçmişi: `ekle`, `kapat`, `yeniden_ac`, `duzelt` (`onceki`/`sonraki` değerleriyle), `iptal`; her satırda uygulama, zaman, gerekçe |
 | `GET /v1/ozet` | `gun` (30), `tip`, `ekipman` | ekipman başına arıza, duruş, MTTR, MTBF, kullanılabilirlik, bakım; Pareto; 6 büyük kayıp |
-| `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk`, `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
+| `GET /v1/uretim` | `gun` (30), `ekipman` | biten vardiyalar: `planli_dk` (ekipmanın o vardiyada kullanıldığı süre, planlı bakım düşülmüş; surum 4), `durus_dk` (o vardiyaya düşen duruş; planlı bakım sırasında geçen kısmı sayılmaz), `uretilen`, `hatali`; tiplerin `idealHiz` ve `birim` değeri |
 | `GET /v1/cozenler` | `gun` (180) | ekipman tipi başına teknisyen payları ve risk; `rolUyusmuyor`: çözeni operatör olup arızası operatörün gidereceği türden olmayan kayıt sayısı (paya girmez) (`yuksek` ≥ %70, `orta` ≥ %50); `veriAz: true` (5'ten az onarım) ise risk bir şey söylemez. **Kişi bazlı ölçü:** demoda açık; kurumda `KIM_COZUYOR=kapali` (varsayılan) iken `404`, `KIM_COZUYOR=anahtar` iken `Authorization: Bearer <OKUMA_ANAHTARLARI ya da YONETICI_ANAHTARLARI>` ister (`401`) |
 | `GET /v1/bulgular` | `gun` (180; gerçek sıklıkta desen görmek için 6 ay gerekir) | tekrarlayan gün, tek kişiye bağımlılık, geciken bakım. "Tek kişiye bağımlılık" (kişinin adı ve payı) yalnız "Kim çözüyor"u okuyabilene döner |
 | `GET /v1/pano` | – | arayüzün tek isteği (dakikada bir hesaplanır). `kimCozuyor`: `acik`, `anahtar`, `kapali`; `acik` değilse `cozenler` `null` |
@@ -49,9 +49,9 @@ Temel adres: `https://ariza.ysfdurak.com` (iç ağdan: `http://ariza-defteri:808
 | `planliDk` | Dönemin başından **şu ana** kadar planlı süre: `/v1/uretim`'deki `planli_dk` (vardiyadaki kullanım, planlı bakım düşülmüş) + süren vardiyanın geçen kısmı |
 | `planliKaynak` | `uretim`: yukarıdaki. `varsayim`: üretim verisi yok (`SENTETIK=false`); ekipmanın her vardiyası takvimdeki süresiyle tam dolu (varsayılan 8 saat) sayılır, MTBF ve kullanılabilirlik bu varsayıma dayanır |
 | `durusDk` | Döneme düşen duruş (arıza, ayar, küçük duruş, başlangıç). Süren arıza şu ana kadar sayılır; çakışan kayıtlar bir kez; gece yarısını aşan arızanın yalnız döneme düşen dakikası |
-| `planliSuredeDurusDk` | Duruşun planlı süreye denk gelen kısmı (vardiya başına en çok o vardiyanın planlı süresi) |
+| `planliSuredeDurusDk` | Duruşun planlı süreye denk gelen kısmı (vardiya başına en çok o vardiyanın planlı süresi). Planlı bakım sürerken geçen dakika sayılmaz: planlı süreden zaten düşülmüştür |
 | `kullanilabilirlik` | 1 − `planliSuredeDurusDk` / `planliDk`; kayıp varken en çok 0,999 |
-| `mtbfSaat` | (`planliDk` − `planliSuredeDurusDk`) / `arizaSayisi` |
+| `mtbfSaat` | (`planliDk` − `planliSuredeDurusDk`) / `arizaSayisi`; planlı süre 0 ise `null` |
 | `kartlar.baskaVardiyadanDk` | (`/v1/pano`) Vardiya süzgecinde `durusDk`'nın başka vardiyada başlayan kayıtlardan gelen kısmı |
 | `mttrDk` | Dönemde başlayıp **biten** arızaların ortalama onarım süresi |
 | `arizaSayisi`, `digerKayipSayisi` | Dönemde **başlayan** kayıtlar. Aynı ekipmanda aynı türden, öncekinin bitişinden önce başlayan ikinci kayıt aynı arızadır (çift bildirim): bir kez sayılır, onarımı ilk başlangıçtan son bitişe (18 Aralık 2026). Pareto, kayıp dağılımı, MTTR, "Kim çözüyor" ve bulgular da aynı kuralı kullanır. İptal edilen kayıt hiçbir göstergeye girmez |
@@ -122,7 +122,7 @@ Kurallar: Tür ekipmanın tipine ait olmalı. Kişi alanları kişi kodu olmalı
 
 **Kurum kurulumunda planlı süre (`SENTETIK=false`):** varsayım (her vardiya, vardiya takvimindeki süresi kadar; varsayılan 8 saat), kurulum gününden (ya da daha eski ilk gerçek kayıttan) ve ekipmanın devreye alma tarihinden başlar; ondan önceki kayıtsız günler kullanılabilirliğe "hiç durmadı" diye girmez.
 
-**Vardiya takvimi:** `POST /v1/tanimlar/takvim` `{ "vardiyalar": [{ "bas": "07:00", "bit": "15:00" }, …], "calismaGunleri": [1,2,3,4,5,6], "tatiller": ["2027-01-01"] }` (Tanımlar anahtarıyla; örnek veri açıkken `409`).
+**Vardiya takvimi:** `POST /v1/tanimlar/takvim` `{ "vardiyalar": [{ "bas": "07:00", "bit": "15:00" }, …], "calismaGunleri": [1,2,3,4,5,6], "tatiller": ["2027-01-01"] }` (Tanımlar anahtarıyla; örnek veri açıkken `409`). Gönderilmeyen bölüm olduğu gibi kalır.
 
 **Tanımlar:** `POST /v1/tanimlar/<tür>` gövdesi `{ "kayit": {...}, "yeni": true }` ise yalnız ekler; kod varsa `409` (`kod: alan:kod`) ve kaydın adı döner. `yeni` yoksa var olan kayıt düzeltilir (ekrandaki Düzenle ve Excel'den alma).
 

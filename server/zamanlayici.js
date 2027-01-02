@@ -14,13 +14,14 @@ import { gunEkle, istanbulGunu } from '../src/cekirdek/zaman.js';
 export function uretimiTamamla({ store, simdi = Date.now(), gecmisGun = 180, senaryo = varsayilanSenaryo, yeniden = false, log = () => {} }) {
   const bugun = istanbulGunu(simdi);
   const varolan = yeniden ? new Map() : store.uretilenGunler();
-  let uretilenGun = 0, kayit = 0;
+  let uretilenGun = 0, kayit = 0, dun = null; // dün: gece yarısını aşan arıza ertesi günün vardiyasına da yazılır
   for (let i = -gecmisGun; i <= 1; i++) {
     const gun = gunEkle(bugun, i);
     // Üretici sürümü değiştiyse (senaryo.json "surum") gün yeniden üretilir; gerçek kayıtlara dokunulmaz.
-    if (varolan.get(gun) === senaryo.surum) continue;
+    if (varolan.get(gun) === senaryo.surum) { dun = null; continue; }
     const kayitlar = gunuUret(gun, senaryo);
-    kayit += store.gunuYaz(gun, kayitlar, senaryo.surum, simdi, vardiyaUretimi(gun, kayitlar, senaryo));
+    kayit += store.gunuYaz(gun, kayitlar, senaryo.surum, simdi, vardiyaUretimi(gun, kayitlar, senaryo, dun ?? undefined));
+    dun = kayitlar;
     uretilenGun++;
   }
   const silinen = store.temizle(gunEkle(bugun, -senaryo.saklamaGun));

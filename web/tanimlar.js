@@ -60,6 +60,8 @@ const yazabilir = () => V && (V.duzenleme === 'acik' || (V.duzenleme === 'anahta
 
 function hata(m) { $('hata').textContent = m ? __d(m) : ''; $('hata').classList.toggle('gizli', !m); }
 
+/** 200 durumuyla JSON olmayan yanıt: araya ağın giriş ya da vekil sayfası girmiştir, kayıt yapılmamıştır. */
+const yanitOku = (r) => r.json().catch(() => { if (r.ok) throw new Error(__('Sunucudan beklenmeyen bir yanıt geldi, kaydedilmemiş olabilir: araya ağın giriş sayfası girmiş olabilir. Sayfayı yenileyip kontrol et.')); return {}; });
 // Anonim ölçüm (1 Ocak 2027): yalnız işlemin adı gider. olcumKuyruk yalnız resmî demo adresinde vardır, kurumda hiçbir şey yapmaz.
 const olcumIslem = (ad) => { if (window.olcumKuyruk) window.olcumKuyruk.push(['olay', ad]); };
 async function api(yol, govde) {
@@ -68,7 +70,7 @@ async function api(yol, govde) {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(anahtar() ? { Authorization: 'Bearer ' + anahtar() } : {}) },
     body: JSON.stringify(govde),
   });
-  const g = await r.json().catch(() => ({}));
+  const g = await yanitOku(r);
   if (!r.ok) { const e = new Error(g.hata || __('İstek tamamlanamadı ({0}).', [r.status])); e.kod = g.kod; e.satirSorunlari = g.satirSorunlari; throw e; }
   return g;
 }
@@ -211,24 +213,31 @@ function form(tur, x) {
     ...alanlar,
     el('div', { class: 'dugmeler' }, el('button', { type: 'submit', class: 'dugme birincil' }, yeni ? __('Ekle') : __('Kaydet')),
       el('button', { type: 'button', class: 'dugme', onclick: () => { acik = null; ciz(); } }, __('Vazgeç'))), ileti);
+  // Form açılırkenki değerler: düzenlemede yalnız değişen alan gönderilir. Bütün alanlar gidince iki sekmeden (ya da iki yöneticiden)
+  // ikinci kayıt, birincinin değiştirdiği adı sessizce eski hâline döndürüyordu (1 Ocak 2027).
+  const ilk = new FormData(f);
+  const degisti = (...adlar) => yeni || adlar.some((a) => (ilk.get(a) ?? '') !== (new FormData(f).get(a) ?? ''));
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = new FormData(f);
     const g = { kod: yeni ? String(d.get('kod') ?? '').trim() : x.kod };
     for (const a of ['ad', 'tip', 'bolge', 'devreye', 'kayip', 'uzmanlik', 'onem', 'rol', 'vardiya', 'onek', 'bakimGun', 'idealHiz', 'birim']) {
       const el2 = f.elements.namedItem(a);
-      if (el2 && !el2.disabled && d.get(a) != null && d.get(a) !== '') g[a] = String(d.get(a));
+      if (!el2 || el2.disabled || !degisti(a)) continue;
+      const deger = String(d.get(a) ?? '').trim();
+      if (deger) g[a] = deger;
+      else if (!yeni) { ileti.textContent = __('{0} boş bırakılamaz.', [f.querySelector(`label[for="a-${a}"]`)?.textContent ?? a]); el2.focus(); return; }
     }
-    if (g.ad && !yeni && g.ad === __d(x.ad)) g.ad = x.ad; // çevrilmiş adı geri yazma
-    if (tur === 'tur' && !kilit) g.operator = d.get('operator') === 'on';
-    if (tur === 'kisi' && !kilit) g.ayrilis = String(d.get('ayrilis') ?? '');
-    if (tur === 'kisi' && !kilit) g.uzmanlik = Object.fromEntries(Object.keys(UZMANLIK).map((k) => [k, Number(String(d.get(`uz-${k}`) ?? '').replace(',', '.'))]).filter(([, v]) => v > 0));
-    if (tur === 'tip' && !kilit) g.vardiyalar = [1, 2, 3].filter((v) => d.get(`v-${v}`) === 'on');
+    if (tur === 'tur' && !kilit && degisti('operator')) g.operator = d.get('operator') === 'on';
+    if (tur === 'kisi' && !kilit && degisti('ayrilis')) g.ayrilis = String(d.get('ayrilis') ?? '');
+    if (tur === 'kisi' && !kilit && degisti(...Object.keys(UZMANLIK).map((k) => `uz-${k}`))) g.uzmanlik = Object.fromEntries(Object.keys(UZMANLIK).map((k) => [k, Number(String(d.get(`uz-${k}`) ?? '').replace(',', '.'))]).filter(([, v]) => v > 0));
+    if (tur === 'tip' && !kilit && degisti('v-1', 'v-2', 'v-3')) g.vardiyalar = [1, 2, 3].filter((v) => d.get(`v-${v}`) === 'on');
     if (tur === 'tip' && g.onek) g.onek = g.onek.toUpperCase();
-    if (tur !== 'tip' && !yeni) g.pasif = d.get('pasif') === 'on';
+    if (tur !== 'tip' && !yeni && degisti('pasif')) g.pasif = d.get('pasif') === 'on';
     // Kaydedilirken ikinci basış ikinci istek göndermez (art arda 10 basış 1 ekleme + 9 düzeltme izi bırakıyordu)
     const gonder = f.querySelector('button[type=submit]');
     if (gonder.disabled) return;
+    if (Object.keys(g).length === 1) { acik = null; ciz(); return; } // hiçbir alan değişmedi
     gonder.disabled = true;
     ileti.textContent = __('Kaydediliyor…');
     try {
@@ -334,14 +343,19 @@ function takvimCiz(kart) {
       el('small', { class: 'soluk' }, __('Aralarına boşluk koyarak yaz (GG.AA.YYYY). Kapalı günde kontrol beklenmez, planlı süre sayılmaz.'))),
     kilit ? null : el('div', { class: 'dugmeler' }, el('button', { type: 'submit', class: 'dugme birincil' }, __('Kaydet'))), ileti);
   f.elements.namedItem('tatiller').value = t.tatiller.map((g) => `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}`).join(' ');
-  f.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
+  const takvimOku = () => {
     const d = new FormData(f), vardiyalar = [];
     for (const i of [0, 1, 2]) { const bas = d.get(`bas-${i}`), bit = d.get(`bit-${i}`); if (bas || bit) vardiyalar.push({ bas, bit }); }
     const tatiller = String(d.get('tatiller')).split(/[\s,;]+/).filter(Boolean).map((x) => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(x); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : x; });
+    return { vardiyalar, calismaGunleri: GUNLER.map(([g]) => g).filter((g) => d.get(`g-${g}`) === 'on'), tatiller };
+  };
+  const ilk = takvimOku(); // yalnız değişen bölüm gönderilir: başka sekmede eklenen tatil, saat düzeltince silinmesin
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
     ileti.textContent = __('Kaydediliyor…');
     try {
-      const r = await api('/v1/tanimlar/takvim', { vardiyalar, calismaGunleri: GUNLER.map(([g]) => g).filter((g) => d.get(`g-${g}`) === 'on'), tatiller });
+      const yeni = takvimOku();
+      const r = await api('/v1/tanimlar/takvim', Object.fromEntries(Object.entries(yeni).filter(([a, v]) => JSON.stringify(v) !== JSON.stringify(ilk[a]))));
       V.takvim = r.takvim;
       await yukle();
       const son = $('ozel-kart').querySelector('.form-ileti');
@@ -358,7 +372,7 @@ function takvimCiz(kart) {
 const yoneticiAnahtari = () => { try { return sessionStorage.getItem('yonetici-anahtari') || ''; } catch { return ''; } };
 async function topluGonder(yol, govde) {
   const r = await fetch(yol, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${yoneticiAnahtari()}` }, body: JSON.stringify(govde) });
-  const g = await r.json().catch(() => ({}));
+  const g = await yanitOku(r);
   if (!r.ok) throw Object.assign(new Error(r.status === 401 ? __('Anahtar tanınmadı. Kurulumdaki YONETICI_ANAHTARLARI değerini gir.') : g.hata || __('İstek tamamlanamadı ({0}).', [r.status])), { satirSorunlari: g.satirSorunlari });
   return g;
 }

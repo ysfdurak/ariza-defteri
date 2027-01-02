@@ -1,7 +1,7 @@
 // Toplu giriş (24 Aralık 2026): geçmiş arıza kayıtları (AD-05) ve vardiya üretimi (NB-05). İkisi de Excel'in CSV'sinden
 // gelir, önce denetlenir (dene), bir satır hatalıysa hiçbiri yazılmaz. Kapı yetkiyi denetler (app.js).
 import { EKIPMANLAR, ARIZA_TURLERI, KISILER, TIPLER, planliKod, turBul } from '../src/cekirdek/katalog.js';
-import { bakimAraliklari, bakimDakikasi, dakikaSayaci } from '../src/cekirdek/analiz.js';
+import { bakimAraliklari, bakimDakikasi, dakikaSayaci, ortakAraliklar } from '../src/cekirdek/analiz.js';
 import { tamVardiyaDk } from '../src/cekirdek/uretici.js';
 import { VARDIYALAR, vardiyaBasi, vardiyaBul, vardiyaSonu } from '../src/cekirdek/vardiya.js';
 import { GUN_MS, anMs, gecerliGun, gunEkle, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
@@ -153,7 +153,9 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
       // Yazılmayan satırlar dosyadaki hâliyle döner: düzeltilip yeniden alınabilir (ekrandaki "indir")
       const no = new Map(belirsizAdlar.map((x) => [x.satir, x])), yazilmayan = { basliklar, satirlar: satirlar.filter((x) => no.has(x.satir)).map((x) => ({ satir: x.satir, hucreler: x.hucreler })) };
       const var1 = store.gercekAnahtarlari();
-      const yeni = kayitlar.filter((k) => { const a = `${k.ekipman}|${k.tur}|${k.baslangic}`; if (var1.has(a)) return false; var1.add(a); return true; });
+      // Dışa aktarılan dosya dakikaya kadar yazar; kayıt saniyeliyse (Nabız'dan gelenler) dosyadaki "08:00" o dakikadaki kayıttır.
+      const dakikalar = new Set([...var1].map((a) => { const i = a.lastIndexOf('|') + 1, ms = Number(a.slice(i)); return a.slice(0, i) + (ms - ms % 60_000); }));
+      const yeni = kayitlar.filter((k) => { const a = `${k.ekipman}|${k.tur}|${k.baslangic}`; if (var1.has(a) || dakikalar.has(a)) return false; var1.add(a); return true; });
       // okunan + adsiz (adı belirsiz, yazılmayan) = dosyadaki veri satırı (dosyaSatiri); atlanan: daha önce alınmış (aynı ekipman, tür, başlangıç) kayıtlar
       const ozet = { ...bilgi, ...(yakinAdlar.length ? { yakinAdlar } : {}), ...(esadli.length ? { esadli } : {}), ...(adsiz ? { adsiz, belirsizAdlar, yazilmayan } : {}), uyarilar: [...bilgi.uyarilar, ...adUyarilari], okunan: kayitlar.length, yeni: yeni.length, atlanan: kayitlar.length - yeni.length, planliBakim: yeni.filter((k) => k.kayip === 'planli').length,
         ilkGun: yeni.reduce((m, k) => (!m || k.gun < m ? k.gun : m), null), sonGun: yeni.reduce((m, k) => (!m || k.gun > m ? k.gun : m), null) };
@@ -254,7 +256,7 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
         while (ilk < l.length && l[ilk].vs <= d.bas) ilk++; // sayılan duruşlar başlangıç sırasıyla gelir
         for (let i = ilk; i < l.length && l[i].vb < d.bit; i++) {
           const o = Math.min(l[i].vs, d.bit) - Math.max(l[i].vb, d.bas);
-          if (o > 0) l[i].ms += o;
+          if (o > 0) { l[i].ms += o; (l[i].duruslar ??= []).push(Math.max(l[i].vb, d.bas), Math.min(l[i].vs, d.bit)); }
         }
       }
       // Planlı bakım: özetle aynı işlevler (analiz.js); iki ayrı hesap birbirinden ayrılmıştı
@@ -264,7 +266,9 @@ export function topluIslemler({ store, simdi, Hata, ornekVeri, degisti }) {
         const e = liste.get(kod), araliklar = bakimAraliklari(bakimlar.get(kod) ?? [], an);
         yield;
         if (!e || !TIPLER[e.tip]) continue;
-        for (const { s, vb, vs, ms } of l2) {
+        for (const { s, vb, vs, ms: hepsi, duruslar } of l2) {
+          let ms = hepsi;
+          if (duruslar && araliklar.length) for (const [b, t] of ortakAraliklar(duruslar, araliklar)) ms -= t - b; // bakım sırasındaki duruş sayılmaz
           if (!(s.planli_dk >= 0)) s.planli_dk = Math.max(0, Math.round((tamVardiyaDk(e, s.gun, s.vardiya) || Math.round((vs - vb) / 60_000)) - bakimDakikasi(araliklar, vb, vs)));
           s.durus_dk = Math.min(s.planli_dk, Math.round(ms / 60_000));
           tamam.add(s);
